@@ -52,7 +52,6 @@ import com.ay.briefyou.infrastructure.preference.LocalOpenLinkSpecificBrowser
 import com.ay.briefyou.ui.component.EditFeedDialog
 import com.ay.briefyou.ui.component.FeedIcon
 import com.ay.briefyou.ui.component.RenameDialog
-import com.ay.briefyou.ui.component.base.BottomDrawer
 import com.ay.briefyou.ui.component.base.TextFieldDialog
 import com.ay.briefyou.ui.ext.collectAsStateValue
 import com.ay.briefyou.ui.ext.openURL

@@ -244,6 +244,7 @@ fun InWindowAlertDialog(
         val blur = remember { Animatable(0f) }
         LaunchedEffect(closing) { blur.animateTo(if (closing) 0f else 1f, tween(220)) }
         PageBlur(blur.value)
+        LaunchedEffect(Unit) { com.ay.briefyou.brief.perf.PerfLog.action("Open a dialog") } // Nightly stutter log
         DialogScaffold(
             onDismissRequest = onDismissRequest,
             confirmButton = confirmButton,

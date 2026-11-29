@@ -56,6 +56,30 @@ object PerfLog {
         var lastEvent: String? = null
         var lastEventAt = 0L
         var lastEventRepeats = 0
+        /** Garbage collections and the heap when the action began and when its window ended. */
+        var gcStart: LongArray? = null
+        var gcEnd: LongArray? = null
+    }
+
+    /** One screen's frames over the whole session (not only after marked actions): how often it misses its turn. */
+    private class ScreenStats {
+        var frames = 0
+        var late = 0
+        var over32 = 0
+        var over100 = 0
+        var worst = 0L
+        var worstAt = ""
+    }
+
+    private val screens = LinkedHashMap<String, ScreenStats>()
+    @Volatile private var startedToFirstFrame = -1L
+    private var bg: Handler? = null
+
+    /** [GC count, blocking GC count, GC time ms, heap used KB, heap max KB]. */
+    private fun gcNow(): LongArray {
+        fun stat(key: String) = runCatching { android.os.Debug.getRuntimeStat(key).toLong() }.getOrDefault(0L)
+        val rt = Runtime.getRuntime()
+        return longArrayOf(stat("art.gc.gc-count"), stat("art.gc.blocking-gc-count"), stat("art.gc.gc-time"), (rt.totalMemory() - rt.freeMemory()) / 1024, rt.maxMemory() / 1024)
     }
 
     private val actions = ArrayDeque<Action>()
@@ -81,6 +105,8 @@ object PerfLog {
             }
         }
         current = a
+        a.gcStart = gcNow()
+        bg?.postDelayed({ a.gcEnd = gcNow() }, windowMs)
         lastFrameAt = a.at
         // The frame tick runs only during an action's window (so it costs nothing the rest of the time).
         val t = tick ?: return
@@ -128,16 +154,33 @@ object PerfLog {
     fun attach(activity: Activity) {
         if (!enabled || attached || Build.VERSION.SDK_INT < 26) return
         attached = true
+        appContext = activity.applicationContext
         val thread = HandlerThread("perf-log").also { it.start() }
         val handler = Handler(thread.looper)
+        bg = handler
 
         // Every frame's parts, for the frames right after an action.
         activity.window.addOnFrameMetricsAvailableListener(
             { _, m, _ ->
                 val now = SystemClock.uptimeMillis()
-                val a = live(now) ?: return@addOnFrameMetricsAvailableListener
                 fun ms(id: Int) = m.getMetric(id) / 1_000_000
                 val total = ms(FrameMetrics.TOTAL_DURATION)
+                if (startedToFirstFrame < 0) startedToFirstFrame = now - android.os.Process.getStartUptimeMillis()
+                // Every frame counts towards its screen's summary, marked action or not.
+                val screenLate =
+                    if (Build.VERSION.SDK_INT >= 31) m.getMetric(FrameMetrics.TOTAL_DURATION) > m.getMetric(FrameMetrics.DEADLINE) else total >= 17
+                synchronized(this) {
+                    val st = screens.getOrPut(screen) { ScreenStats() }
+                    st.frames++
+                    if (screenLate) st.late++
+                    if (total >= 32) st.over32++
+                    if (total >= 100) st.over100++
+                    if (total > st.worst) {
+                        st.worst = total
+                        st.worstAt = "${(now - android.os.Process.getStartUptimeMillis()) / 1000} s after the app started"
+                    }
+                }
+                val a = live(now) ?: return@addOnFrameMetricsAvailableListener
                 // Late: past the phone's own deadline for the frame (about 8 ms at 120 Hz), so it
                 // missed its turn on screen. Before Android 12, a 60 Hz frame's 17 ms.
                 val late =
@@ -212,6 +255,27 @@ object PerfLog {
         return "$top | ${inner ?: ""} | ${app.ifEmpty { "(no app code)" }}"
     }
 
+    /** What the phone itself is doing that can slow the app: refresh rate, battery saver, heat, low memory. */
+    private fun phoneState(): String {
+        val ctx = appContext ?: return "?"
+        val pm = ctx.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+        val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+        val mem = android.app.ActivityManager.MemoryInfo().also { am?.getMemoryInfo(it) }
+        val thermal = if (Build.VERSION.SDK_INT >= 29) pm?.currentThermalStatus?.let { "thermal $it (0 none, 1 light, 2 moderate, 3 severe)" } else null
+        val hz =
+            (ctx.getSystemService(Context.DISPLAY_SERVICE) as? android.hardware.display.DisplayManager)
+                ?.getDisplay(android.view.Display.DEFAULT_DISPLAY)?.refreshRate?.toInt()
+        return listOfNotNull(
+            hz?.let { "$it Hz" },
+            if (pm?.isPowerSaveMode == true) "battery saver ON" else "battery saver off",
+            thermal,
+            "free memory ${mem.availMem / 1_048_576} MB" + if (mem.lowMemory) " (LOW)" else "",
+            "animations x${android.provider.Settings.Global.getFloat(ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)}",
+        ).joinToString(", ")
+    }
+
+    @Volatile private var appContext: Context? = null
+
     @Synchronized
     fun text(): String = buildString {
         appendLine("Brief You stutter log (${Build.MODEL}, Android ${Build.VERSION.RELEASE}, ${BuildConfig.VERSION_NAME})")
@@ -219,9 +283,25 @@ object PerfLog {
         appendLine("main thread was running while stuck (each sample is about $SAMPLE_EVERY_MS ms).")
         appendLine("\"draw\" includes Compose measuring and building list rows; \"wait before\" is the")
         appendLine("main thread busy before the frame could start.")
+        appendLine()
+        appendLine("Phone now: ${phoneState()}")
+        if (startedToFirstFrame >= 0) appendLine("Process start to first frame: $startedToFirstFrame ms")
+        val g = gcNow()
+        appendLine("Since the app started: ${g[0]} garbage collections (${g[1]} blocking), ${g[2]} ms in them; heap ${g[3] / 1024} of ${g[4] / 1024} MB")
+        appendLine()
+        appendLine("== Screens, all frames of the session (late = past the phone's deadline; slow = 32 ms or more; freeze = 100 ms or more)")
+        screens.entries.filter { it.value.frames > 0 }.sortedByDescending { it.value.late }.forEach { (name, st) ->
+            val pct = if (st.frames == 0) 0 else st.late * 100 / st.frames
+            appendLine("  $name: ${st.frames} frames, $pct% late (${st.late}), ${st.over32} slow, ${st.over100} freezes, worst ${st.worst} ms at ${st.worstAt}")
+        }
         for (a in actions) {
             appendLine()
             appendLine("== ${a.name} (${a.window / 1000.0} s, ${a.lateCount} of ${a.frameCount} frames late, stuck ~${a.sampleCount * SAMPLE_EVERY_MS} ms)")
+            val g0 = a.gcStart
+            val g1 = a.gcEnd
+            if (g0 != null && g1 != null) {
+                appendLine("  GC in the window: ${g1[0] - g0[0]} collections (${g1[1] - g0[1]} blocking), ${g1[2] - g0[2]} ms; heap ${g0[3] / 1024} to ${g1[3] / 1024} MB")
+            }
             a.frames.forEach { appendLine("  $it") }
             if (a.events.isNotEmpty()) {
                 appendLine("  what happened:")

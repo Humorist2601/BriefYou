@@ -15,6 +15,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue // Brief You
+import androidx.compose.runtime.remember // Brief You
+import androidx.compose.runtime.setValue // Brief You
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
@@ -73,6 +76,7 @@ fun Content(
             }
         }
 
+    var textShown by remember(link) { androidx.compose.runtime.mutableStateOf(false) } // Brief You
     if (isLoading) {
         Column { LoadingIndicator(modifier = Modifier.size(56.dp)) }
     } else {
@@ -100,8 +104,12 @@ fun Content(
                         refererDomain = link.extractReferer(), // Brief You: a real address (#1347)
                         onImageClick = onImageClick,
                         scrolling = { scrollState.isScrollInProgress }, // Brief You: loading shapes hold still meanwhile
+                        onTextShown = { textShown = true }, // Brief You
                     )
-                    afterArticle?.invoke() // Brief You
+                    // Brief You: the closing line and the next article come in once the text is there, not before it.
+                    androidx.compose.animation.AnimatedVisibility(visible = textShown, enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(250))) {
+                        Column { afterArticle?.invoke() }
+                    }
                     Spacer(modifier = Modifier.height(128.dp))
                     Spacer(
                         modifier = Modifier.height(contentPadding.calculateBottomPadding())

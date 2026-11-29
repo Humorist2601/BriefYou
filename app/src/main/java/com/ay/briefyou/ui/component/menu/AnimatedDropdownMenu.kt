@@ -81,6 +81,7 @@ fun AnimatedDropdownMenu(
 ) {
     val expandedState = remember { MutableTransitionState(false) }
     expandedState.targetState = expanded
+    androidx.compose.runtime.LaunchedEffect(expanded) { if (expanded) com.ay.briefyou.brief.perf.PerfLog.action("Open a menu") } // Nightly stutter log
     if (dim) MenuDim(expanded, onDismissRequest)
 
     if (expandedState.currentState || expandedState.targetState) {

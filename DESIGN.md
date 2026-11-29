@@ -147,12 +147,15 @@ is the **last step**, after the whole design is done and the owner says so. Do n
 **Order (agreed as a suggestion; the owner picks each next one):**
 
 1. **Shared sheet and dialog building blocks** (`brief/ui`: `OptionSheet`, `ChoiceSheet`, `NumberSheet`, `SpeedSheet`, `SheetParts`,
-   `InWindowSheet`, `InWindowDialog`; `ui/component/base`: `BYDialog`, `RadioDialog`, `TextFieldDialog`, `BottomDrawer`).
+   `InWindowSheet`, `InWindowDialog`; `ui/component/base`: `BYDialog`, `RadioDialog`, `TextFieldDialog`).
    Restyle these once and about 23 sheets and 55 dialogs follow.
 2. **Article list** (`ui/page/home/flow`, `brief/list`): list, day headers, Read all bar, search, pull to sync / load. It is where the hero card leads.
 3. **Reading page** (`brief/reading`): header, top bar, reading bar, images, extras.
 4. **Settings pages** (about 20 routes under `ui/page/settings` plus Filters, Notifications, Reading stats, AI model): reuse the joined group cards.
 5. **Triage** (`brief/triage`): has its own style; the owner decides how much to change.
+   **To do with it:** the Triage places sheet (`InWindowModalSheet`) has no blur behind it yet. It is drawn inside the app's own window,
+   so the window-wide blur (`PageBlur`) would blur the sheet too; it needs a way that blurs only the screen under it (for example a blur
+   on the screen's content layer while the sheet is open). Every other sheet, dialog and menu already blurs.
 6. **Startup and first run** (splash, restore backup, AI check, tour, hints).
 7. **Player** (now-playing pill and card, controls, video), **recaps** (month and year), **Newspaper** share page.
 
@@ -182,7 +185,7 @@ values below are the Compose defaults the app already uses. Dialogs are in §10.
 
 ### 10.2 Container
 
-- `ModalBottomSheet` with `SheetShape` (top corners **Banner 32 dp**), Material's `surfaceContainerLow`, default scrim and handle, no divider,
+- `ModalBottomSheet` with `SheetShape` (top corners **Banner 32 dp**), Material's `surfaceContainerLow`, default scrim (and the page behind blurred, as behind a dialog, through `brief/ui/BlurSheet.kt`) and handle, no divider,
   centred and at most 640 dp wide on a tablet. Full-height state only (`rememberFullSheetState`); the sheet wraps its content.
 - Cards inside are `surfaceContainerHigh` (as Home's cards on `surface`); quiet pills and fields inside cards are `surfaceContainerHighest`.
 - The player sheet keeps its cover colours and Triage keeps its own window, but both follow the same anatomy and corner.

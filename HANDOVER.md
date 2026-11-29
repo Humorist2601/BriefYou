@@ -97,7 +97,7 @@ These are the owner's standing preferences. A new assistant should follow them.
    identity: Rome's reflective `equals` over every entry made each tap in the found-feed dialog lag. Every `InWindowAlertDialog` (so BYDialog and
    TextFieldDialog too) is drawn in a full-screen window of its own that doesn't move for the keyboard: the
    dialog moves above it inside, the cursor's handle stays put, and nothing behind is re-laid out per keyboard
-   frame. `DialogHost` now only carries `ScreenOverlay`; `OptionSheetDialogs` is kept but no longer needed. Read You's `FeedOptionView` and `BottomDrawer` are no longer used
+   frame. `DialogHost` now only carries `ScreenOverlay`; `OptionSheetDialogs` is kept but no longer needed. Read You's `FeedOptionView` is no longer used (`BottomDrawer`, its old sheet wrapper, has been deleted)
    by the feeds page. Empty lists: `EmptyListState`
    (`brief/list/EmptyState.kt`, shown from `BriefFlowOverlays`). Card colour: surfaceContainerHigh. Number tiles (Filters, Reading stats) are one `StatTile` (`brief/ui/StatTile.kt`):
    icon on a cookie, wide number, left-aligned.
@@ -389,6 +389,9 @@ them with an output folder, the Material Symbols rounded SVG folder (npm
   (`PerfLog.note`: new pager, list rows, row built, slide done, feed colour ready). On Android
   "draw" includes Compose measure/layout and building lazy rows; "wait before" = main thread busy
   before the frame.
+  It also gives a **per-screen summary of the whole session** (frames late, slow = 32 ms or more, freezes = 100 ms or more, the worst one and when), garbage
+  collection and heap use around each action, the phone's state (refresh rate, battery saver, heat, free memory, animation scale) and the time from
+  process start to the first frame. Marked actions now include opening a dialog, a sheet and a menu (to see what the page blur costs).
 
 ---
 

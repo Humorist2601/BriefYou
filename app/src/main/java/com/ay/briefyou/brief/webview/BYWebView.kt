@@ -56,6 +56,8 @@ fun BYWebView(
     onImageClick: ((imgUrl: String, altText: String) -> Unit)? = null,
     /** Whether the reading page is scrolling (the pictures' loading shapes hold still meanwhile). */
     scrolling: () -> Boolean = { false },
+    /** Called when the article's text is shown (or given up waiting for), so what belongs after it can appear then. */
+    onTextShown: () -> Unit = {},
 ) {
     val context = LocalContext.current
     // Opens links the way chosen in the settings ("open links in").
@@ -172,6 +174,7 @@ fun BYWebView(
             kotlinx.coroutines.delay(700)
             if (!drawn) com.ay.briefyou.brief.perf.PerfLog.note("text shown after 0.7 s without the page saying it was drawn") // Nightly stutter log
             drawn = true
+            onTextShown()
         }
         // What the web view currently shows: its content, styles and script (kept apart, so a
         // redraw doesn't join the whole article into a new string just to compare it).
@@ -202,6 +205,7 @@ fun BYWebView(
         pageReady[0] = {
             if (!drawn) com.ay.briefyou.brief.perf.PerfLog.note("text fades in (fonts loaded, text drawn)") // Nightly stutter log
             drawn = true
+            onTextShown()
             pageIsReady[0] = true
             // Styles that changed while the page was loading (the picture's colour arriving late).
             val wanted = wantedCss[0]

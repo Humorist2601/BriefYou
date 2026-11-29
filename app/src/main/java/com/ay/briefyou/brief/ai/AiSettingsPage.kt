@@ -321,7 +321,7 @@ private fun PromptDialog(
     val fieldState = androidx.compose.foundation.text.input.rememberTextFieldState(initial)
     val state = com.ay.briefyou.brief.ui.rememberFullSheetState()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    androidx.compose.material3.ModalBottomSheet(
+    com.ay.briefyou.brief.ui.ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = state,
         shape = com.ay.briefyou.brief.ui.SheetShape,
