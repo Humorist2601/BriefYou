@@ -117,7 +117,7 @@ fun BriefMetadataChips(
                 leading = feedIconUrl?.let { url -> { com.ay.briefyou.ui.component.FeedIcon(feedName = feedName, iconUrl = url, size = 16.dp) } },
             )
         }
-        readingLabel?.let { HeaderChip(text = it, boldNumber = readingMinutes?.toString()) }
+        readingLabel?.let { HeaderChip(text = it, boldNumber = readingMinutes.toString()) }
         // The article's comments, when its feed links to them: opened like other links.
         com.ay.briefyou.brief.player.LocalArticleExtras.current?.comments?.let { com.ay.briefyou.brief.media.WebUrl.of(it) }?.let { comments ->
             val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current

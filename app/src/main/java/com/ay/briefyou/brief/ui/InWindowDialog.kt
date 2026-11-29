@@ -29,7 +29,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.blur
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.LocalContentColor
@@ -82,43 +81,42 @@ import androidx.compose.ui.window.DialogProperties
 /** Where in-window dialogs are drawn: one host at the root of the app, above everything. */
 class DialogHostState {
     internal val entries = mutableStateListOf<DialogEntry>()
-    /** How much each dialog or menu asks the page behind to be blurred (0..1); the strongest wins. */
-    internal val blurs = androidx.compose.runtime.mutableStateMapOf<Any, Float>()
+}
+
+/** What each dialog or menu asks of the page blur (0..1), per activity; the strongest wins. */
+private object PageBlurAsks {
+    val asks = HashMap<Any, Float>()
 }
 
 /**
  * Blurs the app's page behind a dialog or menu (Android 12 and up; elsewhere the dim alone). [amount] is 0..1 and
- * follows the dim's fade. It blurs the page itself rather than asking the window manager, which a device may refuse
- * (and a menu's popup window ignores).
+ * follows the dim's fade. It blurs the app window's own picture (a render effect on its root view), so it does not
+ * depend on the device allowing window blur, on a menu's popup window honouring it, or on where the dialog was
+ * opened from (a sheet's dialogs have no host).
  */
 @Composable
 fun PageBlur(amount: Float) {
-    val host = LocalDialogHost.current ?: return
+    if (android.os.Build.VERSION.SDK_INT < 31) return
+    val context = androidx.compose.ui.platform.LocalContext.current
     val owner = remember { Any() }
-    SideEffect { host.blurs[owner] = amount }
-    DisposableEffect(host, owner) { onDispose { host.blurs.remove(owner) } }
-}
-
-internal class DialogEntry {
-    var content by mutableStateOf<@Composable () -> Unit>({})
-}
-
-val LocalDialogHost = staticCompositionLocalOf<DialogHostState?> { null }
-
-/** Put at the root of the app; dialogs from anywhere below show on top of [content]. */
-@Composable
-fun DialogHost(state: DialogHostState = remember { DialogHostState() }, content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalDialogHost provides state) {
-        val blurAmount = state.blurs.values.maxOrNull() ?: 0f
-        Box(modifier = Modifier.fillMaxSize()) {
-            Box(
-                modifier =
-                    Modifier.fillMaxSize().then(
-                        if (blurAmount > 0f && android.os.Build.VERSION.SDK_INT >= 31) Modifier.blur(20.dp * blurAmount)
-                        else Modifier
-                    )
-            ) { content() }
-            state.entries.forEach { entry -> key(entry) { entry.content() } }
+    val radius = with(LocalDensity.current) { 20.dp.toPx() }
+    fun apply() {
+        var c: android.content.Context? = context
+        while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
+        val root = (c as? android.app.Activity)?.window?.decorView ?: return
+        val r = (PageBlurAsks.asks.values.maxOrNull() ?: 0f) * radius
+        root.setRenderEffect(
+            if (r >= 0.5f) android.graphics.RenderEffect.createBlurEffect(r, r, android.graphics.Shader.TileMode.CLAMP) else null
+        )
+    }
+    SideEffect {
+        PageBlurAsks.asks[owner] = amount
+        apply()
+    }
+    DisposableEffect(owner) {
+        onDispose {
+            PageBlurAsks.asks.remove(owner)
+            apply()
         }
     }
 }

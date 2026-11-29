@@ -101,7 +101,6 @@ fun Content(
                         onImageClick = onImageClick,
                         scrolling = { scrollState.isScrollInProgress }, // Brief You: loading shapes hold still meanwhile
                     )
-                    com.ay.briefyou.brief.reading.ReadOriginalRow(link) // Brief You: a way to the original page
                     afterArticle?.invoke() // Brief You
                     Spacer(modifier = Modifier.height(128.dp))
                     Spacer(
