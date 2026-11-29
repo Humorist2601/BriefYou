@@ -106,21 +106,21 @@ class FeedsViewModel @Inject constructor(
             .map<List<com.ay.briefyou.domain.model.group.GroupWithFeed>, Boolean?> { groups -> groups.any { it.feeds.isNotEmpty() } }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** Brief You: when the oldest unread article was published (milliseconds), for the hero card. */
+    /** Brief You: the oldest unread article (its date and feed), for the hero card; one query for both. */
     @OptIn(kotlinx.coroutines.FlowPreview::class)
-    val oldestUnread: StateFlow<Long?> =
+    private val oldestRow: StateFlow<com.ay.briefyou.domain.repository.OldestUnreadRow?> =
         accountFlow
             .filterNotNull()
-            .flatMapLatest { articleDao.queryOldestUnreadDate(it.id ?: -1).debounce(500) } // the screen follows at most twice a second during a sync
+            .flatMapLatest { articleDao.queryOldestUnread(it.id ?: -1).debounce(500) } // the screen follows at most twice a second during a sync
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** Brief You: when the oldest unread article was published (milliseconds), for the hero card. */
+    val oldestUnread: StateFlow<Long?> =
+        oldestRow.map { it?.date }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     /** Brief You: the feed of the oldest unread article, for the hero card. */
-    @OptIn(kotlinx.coroutines.FlowPreview::class)
     val oldestFeedId: StateFlow<String?> =
-        accountFlow
-            .filterNotNull()
-            .flatMapLatest { articleDao.queryOldestUnreadFeedId(it.id ?: -1).debounce(500) }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        oldestRow.map { it?.feedId }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val newSince = MutableStateFlow(0L)
 

@@ -4,6 +4,7 @@ package com.ay.briefyou.brief.feeds
 
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -24,6 +25,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -55,6 +57,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.flow.sample
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,6 +98,7 @@ import java.util.Date
  * openers (squeeze, tighter corners, the cookie turns one bump). Only the faint cookies behind it
  * move (a 12-sided cookie, a pill and a rounded square turning slowly); the main cookie keeps still.
  */
+@OptIn(kotlinx.coroutines.FlowPreview::class)
 @Composable
 fun HomeHero(
     filter: Filter,
@@ -125,7 +129,9 @@ fun HomeHero(
     accountSignsIn: Boolean = true, // false for a phone-only account, which has no sign-in
 ) {
     // Read here, not in the page: a sync reports each feed it finishes, and that must not redraw the whole page.
-    val sync by com.ay.briefyou.brief.app.SyncStatus.state.collectAsState()
+    // A sync reports every feed it finishes, several a second; the card follows at most about six times a second.
+    val syncFlow = remember { com.ay.briefyou.brief.app.SyncStatus.state.sample(150L) }
+    val sync by syncFlow.collectAsState(initial = com.ay.briefyou.brief.app.SyncStatus.state.value)
     val progressDone = sync.done
     val progressTotal = sync.total
     // A phone-only account has no sign-in: one blocked feed (403) is just a failed sync.
@@ -551,13 +557,12 @@ private fun fontScaleOf(density: androidx.compose.ui.unit.Density): Float = dens
 /** The card's sentence: numbers in bold, and a group's name under a wavy line. */
 @Composable
 private fun HeroSentence(text: String, name: String?, ink: Color, animate: Boolean = true) {
-    // The wavy line drifts sideways, one wave per 1.6 s; only its drawing changes, nothing recomposes.
-    val wave = androidx.compose.animation.core.rememberInfiniteTransition(label = "wave").animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1600, easing = androidx.compose.animation.core.LinearEasing)),
-        label = "wavePhase",
-    )
+    // The wavy line drifts sideways, one wave per 1.6 s, only while the screen is in front and motion is allowed.
+    // It is drawn in a small layer of its own over the text, from a path built once, so the text is not
+    // redrawn with it and nothing is allocated per frame.
+    val resumed = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+        .currentStateFlow.collectAsState().value.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+    val wave = rememberWavePhase(animate && resumed && rememberMotionAllowed(resumed))
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val start = if (name.isNullOrEmpty()) -1 else text.indexOf(name)
     val annotated: AnnotatedString =
@@ -577,44 +582,87 @@ private fun HeroSentence(text: String, name: String?, ink: Color, animate: Boole
                 }
             }
         }
-    Text(
-        text = annotated,
-        style = MaterialTheme.typography.bodyMedium,
-        color = ink.copy(alpha = 0.8f),
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-        onTextLayout = { layout = it },
-        modifier =
-            Modifier.padding(top = 3.dp).drawBehind {
-                val l = layout ?: return@drawBehind
-                if (start < 0) return@drawBehind
-                val end = (start + name!!.length).coerceAtMost(l.layoutInput.text.length)
-                if (end <= start) return@drawBehind
-                // Under each line of the name, a wavy line.
-                for (line in l.getLineForOffset(start)..l.getLineForOffset(end - 1)) {
-                    val from = if (line == l.getLineForOffset(start)) l.getHorizontalPosition(start, true) else l.getLineLeft(line)
-                    val to = if (line == l.getLineForOffset(end - 1)) l.getHorizontalPosition(end, true) else l.getLineRight(line)
-                    val y = l.getLineBottom(line) + 1.dp.toPx()
-                    val half = 3.dp.toPx()
-                    val amp = 1.6.dp.toPx()
-                    val shift = if (animate) wave.value * half * 2 else 0f
-                    val path = Path().apply {
-                        val x0 = from - half * 2 + shift
-                        moveTo(x0, y)
-                        var x = x0
-                        var up = true
-                        while (x < to + half) {
-                            quadraticTo(x + half / 2, y + if (up) -amp * 2 else amp * 2, x + half, y)
-                            x += half
-                            up = !up
+    Box(Modifier.padding(top = 3.dp)) {
+        Text(
+            text = annotated,
+            style = MaterialTheme.typography.bodyMedium,
+            color = ink.copy(alpha = 0.8f),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            onTextLayout = { layout = it },
+        )
+        if (start >= 0) {
+            Spacer(
+                Modifier.matchParentSize()
+                    .graphicsLayer()
+                    .drawWithCache {
+                        val l = layout
+                        val end = (start + name!!.length).coerceAtMost(text.length)
+                        val half = 3.dp.toPx()
+                        val amp = 1.6.dp.toPx()
+                        val stroke = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round)
+                        // One wavy line under each line of the name: its span, and the wave drawn once from just left of it.
+                        class Underline(val from: Float, val to: Float, val y: Float, val path: Path)
+                        val lines =
+                            if (l == null || end <= start || l.layoutInput.text.length < end) emptyList()
+                            else
+                                (l.getLineForOffset(start)..l.getLineForOffset(end - 1)).map { line ->
+                                    val from = if (line == l.getLineForOffset(start)) l.getHorizontalPosition(start, true) else l.getLineLeft(line)
+                                    val to = if (line == l.getLineForOffset(end - 1)) l.getHorizontalPosition(end, true) else l.getLineRight(line)
+                                    val y = l.getLineBottom(line) + 1.dp.toPx()
+                                    val path =
+                                        Path().apply {
+                                            var x = from - half * 2
+                                            moveTo(x, y)
+                                            var up = true
+                                            while (x < to + half) {
+                                                quadraticTo(x + half / 2, y + if (up) -amp * 2 else amp * 2, x + half, y)
+                                                x += half
+                                                up = !up
+                                            }
+                                        }
+                                    Underline(from, to, y, path)
+                                }
+                        onDrawBehind {
+                            val shift = wave.value * half * 2
+                            for (u in lines) {
+                                clipRect(u.from, u.y - amp * 3, u.to, u.y + amp * 3) {
+                                    translate(left = shift) { drawPath(u.path, ink.copy(alpha = 0.7f), style = stroke) }
+                                }
+                            }
                         }
                     }
-                    clipRect(from, y - amp * 3, to, y + amp * 3) {
-                        drawPath(path, ink.copy(alpha = 0.7f), style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round))
-                    }
-                }
-            },
-    )
+            )
+        }
+    }
+}
+
+/** The wavy line's phase, 0 to 1 once per 1.6 s while [running]; it stays where it is when not. */
+@Composable
+private fun rememberWavePhase(running: Boolean): State<Float> {
+    val phase = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(running) {
+        if (!running) return@LaunchedEffect
+        while (true) {
+            phase.snapTo(0f)
+            phase.animateTo(1f, tween(1600, easing = LinearEasing))
+        }
+    }
+    return phase.asState()
+}
+
+/**
+ * Whether the card may keep moving: not when the system's animations are switched off or battery saver is on.
+ * Looked at again each time the screen comes to the front.
+ */
+@Composable
+private fun rememberMotionAllowed(resumed: Boolean): Boolean {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    return remember(resumed) {
+        val scale = android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        val saving = (context.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager)?.isPowerSaveMode == true
+        scale > 0f && !saving
+    }
 }
 
 /**
@@ -625,16 +673,16 @@ private fun HeroSentence(text: String, name: String?, ink: Color, animate: Boole
  */
 @Composable
 private fun FaintCookies(animate: Boolean, modifier: Modifier = Modifier) {
-    val cookie = MaterialShapes.Cookie12Sided.toPath()
-    val pill = MaterialShapes.Pill.toPath()
-    val square = MaterialShapes.Square.toPath()
+    val cookie = remember { MaterialShapes.Cookie12Sided.toPath() }
+    val pill = remember { MaterialShapes.Pill.toPath() }
+    val square = remember { MaterialShapes.Square.toPath() }
     // Turning only while the screen is in front and nothing is opening over it.
     val resumed = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
         .currentStateFlow.collectAsState().value.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
-    val running = animate && resumed
-    val cookieTurn = rememberTurn(running, 36_000, 1f)
-    val pillTurn = rememberTurn(running, 28_000, -1f)
-    val squareTurn = rememberTurn(running, 44_000, 1f)
+    val running = animate && resumed && rememberMotionAllowed(resumed)
+    val cookieTurn = rememberSlowTurn(running, 36_000, 1f)
+    val pillTurn = rememberSlowTurn(running, 28_000, -1f)
+    val squareTurn = rememberSlowTurn(running, 44_000, 1f)
     val dark = com.ay.briefyou.infrastructure.preference.LocalDarkTheme.current.isDarkTheme()
     val light = Color.White.copy(alpha = if (dark) 0.11f else 0.34f) // lighter than the card, so it needs more on a light card
     val shade = Color.Black.copy(alpha = if (dark) 0.12f else 0.08f)
@@ -656,6 +704,27 @@ private fun rememberTurn(running: Boolean, millis: Int, direction: Float): State
     }
     return angle.asState()
 }
+
+/**
+ * Like [rememberTurn] for the card's slow background shapes: it moves in steps of 50 ms (20 a second) instead of on
+ * every frame. A turn takes half a minute, so a step is under a degree and the eye can't tell, but the app is
+ * woken a third as often (a sixth on a 120 Hz screen).
+ */
+@Composable
+private fun rememberSlowTurn(running: Boolean, millis: Int, direction: Float): State<Float> {
+    val angle = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    LaunchedEffect(running) {
+        if (!running) return@LaunchedEffect
+        val step = 360f * direction * SLOW_STEP_MS / millis
+        while (true) {
+            kotlinx.coroutines.delay(SLOW_STEP_MS.toLong())
+            angle.floatValue = (angle.floatValue + step) % 360f
+        }
+    }
+    return angle
+}
+
+private const val SLOW_STEP_MS = 50
 
 /** [base] at [widthFraction] of the card's width, centred on ([cx], [cy]) (fractions of the card), turning about that centre. */
 @Composable

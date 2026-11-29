@@ -164,8 +164,8 @@ object FeedAccent {
             val bmp = renderEmoji(emoji)
             var sum = 0.0
             var n = 0
-            for (y in 0 until bmp.height) for (x in 0 until bmp.width) {
-                val px = bmp.getPixel(x, y)
+            val pixels = IntArray(bmp.width * bmp.height).also { bmp.getPixels(it, 0, bmp.width, 0, 0, bmp.width, bmp.height) }
+            for (px in pixels) {
                 if ((px ushr 24) < 128) continue
                 sum += argbToLab(px)[0]
                 n++

@@ -86,6 +86,8 @@ class DialogHostState {
 /** What each dialog or menu asks of the page blur (0..1), per activity; the strongest wins. */
 private object PageBlurAsks {
     val asks = HashMap<Any, Float>()
+    /** The radius last put on the window, so an unchanged blur is not set again (a recomposition per keystroke would). */
+    var applied = -1f
 }
 
 /**
@@ -105,6 +107,8 @@ fun PageBlur(amount: Float) {
         while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
         val root = (c as? android.app.Activity)?.window?.decorView ?: return
         val r = (PageBlurAsks.asks.values.maxOrNull() ?: 0f) * radius
+        if (kotlin.math.abs(r - PageBlurAsks.applied) < 0.5f && (r >= 0.5f) == (PageBlurAsks.applied >= 0.5f)) return
+        PageBlurAsks.applied = r
         root.setRenderEffect(
             if (r >= 0.5f) android.graphics.RenderEffect.createBlurEffect(r, r, android.graphics.Shader.TileMode.CLAMP) else null
         )

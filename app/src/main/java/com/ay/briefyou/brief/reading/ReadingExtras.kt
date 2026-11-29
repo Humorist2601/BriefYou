@@ -103,12 +103,12 @@ fun NextArticleCard(
     val preview by
         produceState<Result<ArticleWithFeed?>?>(initialValue = null, nextId) {
             delay(SETTLE_MS)
-            value = Result.success(nextId?.let { load(it) })
+            value = runCatching { nextId?.let { load(it) } }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
         }
     Column {
         ArticleEndMark()
         AnimatedVisibility(visible = preview != null, enter = fadeIn(tween(250))) {
-            NextArticleContent(next = preview?.getOrNull(), onNext = onNext)
+            NextArticleContent(next = preview?.getOrNull(), hasNext = nextId != null, onNext = onNext)
         }
     }
 }
@@ -135,7 +135,9 @@ private fun ArticleEndMark() {
 private const val SETTLE_MS = 500L
 
 @Composable
-private fun NextArticleContent(next: ArticleWithFeed?, onNext: () -> Unit) {
+private fun NextArticleContent(next: ArticleWithFeed?, hasNext: Boolean, onNext: () -> Unit) {
+    // There is a next article but it could not be loaded: show nothing rather than "All caught up", which would be untrue.
+    if (next == null && hasNext) return
     Box(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp)) {
         if (next != null) NextArticle(next, onNext) else AllCaughtUp()
     }

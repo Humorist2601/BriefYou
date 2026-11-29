@@ -147,6 +147,13 @@ pre code { background: transparent !important; padding: 0 !important; margin: 0 
     border: 0 !important;
     border-collapse: collapse !important;
 }
+/* the base style also makes rows blocks and lets cells sit inline, which is what ran the columns together */
+.brief-table tr { display: table-row !important; background-color: transparent !important; }
+.brief-table th, .brief-table td {
+    display: table-cell !important;
+    text-align: start !important;
+    vertical-align: top;
+}
 table th, table td {
     border: 0 !important;
     border-top: 1px solid color-mix(in srgb, var(--text-color) 14%, transparent) !important;
