@@ -105,8 +105,30 @@ fun NextArticleCard(
             delay(SETTLE_MS)
             value = Result.success(nextId?.let { load(it) })
         }
-    AnimatedVisibility(visible = preview != null, enter = fadeIn(tween(250))) {
-        NextArticleContent(next = preview?.getOrNull(), onNext = onNext)
+    Column {
+        ArticleEndMark()
+        AnimatedVisibility(visible = preview != null, enter = fadeIn(tween(250))) {
+            NextArticleContent(next = preview?.getOrNull(), onNext = onNext)
+        }
+    }
+}
+
+/** Closes the article: a hairline with a short accent bar in the middle. */
+@Composable
+private fun ArticleEndMark() {
+    Box(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 28.dp)) {
+        Box(
+            Modifier.fillMaxWidth()
+                .height(1.dp)
+                .align(Alignment.Center)
+                .background(MaterialTheme.colorScheme.outlineVariant)
+        )
+        Box(
+            Modifier.size(width = 40.dp, height = 3.dp)
+                .align(Alignment.Center)
+                .clip(RoundedCornerShape(2.dp))
+                .background(MaterialTheme.colorScheme.primary)
+        )
     }
 }
 
@@ -114,7 +136,7 @@ private const val SETTLE_MS = 500L
 
 @Composable
 private fun NextArticleContent(next: ArticleWithFeed?, onNext: () -> Unit) {
-    Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 24.dp)) {
+    Box(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp)) {
         if (next != null) NextArticle(next, onNext) else AllCaughtUp()
     }
 }

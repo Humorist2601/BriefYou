@@ -132,17 +132,25 @@ pre code { background: transparent !important; padding: 0 !important; margin: 0 
     font: 600 11.5px/28px var(--font-family);
 }
 
-table {
+/* The card is the scrolling box FeedContent wraps around each table; the table inside is a real table again
+   (the base style makes it a block, which collapses its columns and drops the cell padding). */
+.brief-table {
     background: $card;
     border-radius: 20px;
-    overflow: auto;
+    margin: 8px 0 16px 0 !important;
+}
+.brief-table table {
+    display: table !important;
+    width: 100% !important;
+    background: transparent !important;
+    margin: 0 !important;
     border: 0 !important;
-    margin-top: 8px !important;
-    margin-bottom: 16px !important;
+    border-collapse: collapse !important;
 }
 table th, table td {
     border: 0 !important;
     border-top: 1px solid color-mix(in srgb, var(--text-color) 14%, transparent) !important;
+    padding: 10px 14px !important;
 }
 table tr:first-child th, table tr:first-child td { border-top: 0 !important; }
 table th {
@@ -160,12 +168,17 @@ figcaption {
 }
 
 hr {
-    width: 54px !important;
-    height: 12px !important;
-    margin: 22px auto !important;
+    /* a hairline with a small accent dot in the middle */
+    width: auto !important;
+    height: 8px !important;
+    border: 0 !important;
+    margin: 22px 0 !important;
     opacity: 1 !important;
     border-radius: 0 !important;
-    background: radial-gradient(circle at 6px 6px, $a 3px, transparent 3.5px) 0 0 / 18px 12px repeat-x !important;
+    background:
+        radial-gradient(circle at 50% 50%, $a 3px, transparent 3.5px),
+        linear-gradient(color-mix(in srgb, var(--text-color) 22%, transparent), color-mix(in srgb, var(--text-color) 22%, transparent)) left center / calc(50% - 14px) 1px no-repeat,
+        linear-gradient(color-mix(in srgb, var(--text-color) 22%, transparent), color-mix(in srgb, var(--text-color) 22%, transparent)) right center / calc(50% - 14px) 1px no-repeat !important;
 }
 """
     }
