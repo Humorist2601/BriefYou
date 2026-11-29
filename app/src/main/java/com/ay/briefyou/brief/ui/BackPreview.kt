@@ -414,6 +414,8 @@ fun BackPreviewPage(key: Any, content: @Composable () -> Unit) {
         // Nightly stutter log: when each screen's slide starts and ends.
         LaunchedEffect(moving) {
             com.ay.briefyou.brief.perf.PerfLog.note("${key::class.simpleName}: " + if (moving) "slide" else "slide done")
+            // The screen in front, for the log's per-screen summary.
+            if (!moving) com.ay.briefyou.brief.perf.PerfLog.screen = key::class.simpleName ?: "?"
         }
     }
     DisposableEffect(key) {

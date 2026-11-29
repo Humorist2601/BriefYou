@@ -288,7 +288,7 @@ fun BYWebView(
                 if (pageChanged && !screenSettled()) return@AndroidView
                 if (pageChanged) {
                     pageIsReady[0] = false
-                    com.ay.briefyou.brief.perf.PerfLog.note("page load starts (${content.length / 1000} k characters${if (shown[0] != null) ", a reload" else ""})") // Nightly stutter log
+                    com.ay.briefyou.brief.perf.PerfLog.note("page load starts (${content.length / 1000} k characters${if (shown[0] != null) ", a reload: " + reloadReason(shown[0], content, shown[2], script) else ""})") // Nightly stutter log
                     val handing = android.os.SystemClock.uptimeMillis()
                     it.loadDataWithBaseURL(
                         null,
@@ -329,6 +329,19 @@ fun BYWebView(
         }
         }
     }
+}
+
+/** Nightly stutter log: why the page is loaded again (what differs between the old and the new). */
+private fun reloadReason(oldContent: String?, content: String, oldScript: String?, script: String): String {
+    if (!com.ay.briefyou.brief.perf.PerfLog.enabled) return ""
+    if (oldContent != content && oldContent != null) {
+        var i = 0
+        while (i < oldContent.length && i < content.length && oldContent[i] == content[i]) i++
+        fun cut(x: String) = x.substring(i.coerceAtMost(x.length), (i + 50).coerceAtMost(x.length)).replace('\n', ' ')
+        return "the article text changed at character $i (${oldContent.length} to ${content.length}): '${cut(oldContent)}' became '${cut(content)}'"
+    }
+    if (oldScript != script) return "the page script changed (${oldScript?.length} to ${script.length} characters)"
+    return "no difference found"
 }
 
 /** The tallest an article page is laid out (pixels); see the web view's layout. */

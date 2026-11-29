@@ -108,6 +108,7 @@ fun PageBlur(amount: Float) {
         val root = (c as? android.app.Activity)?.window?.decorView ?: return
         val r = (PageBlurAsks.asks.values.maxOrNull() ?: 0f) * radius
         if (kotlin.math.abs(r - PageBlurAsks.applied) < 0.5f && (r >= 0.5f) == (PageBlurAsks.applied >= 0.5f)) return
+        if ((r >= 0.5f) != (PageBlurAsks.applied >= 0.5f)) com.ay.briefyou.brief.perf.PerfLog.note(if (r >= 0.5f) "page blur on" else "page blur off") // Nightly stutter log
         PageBlurAsks.applied = r
         root.setRenderEffect(
             if (r >= 0.5f) android.graphics.RenderEffect.createBlurEffect(r, r, android.graphics.Shader.TileMode.CLAMP) else null
