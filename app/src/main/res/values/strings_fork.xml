@@ -667,6 +667,21 @@
     <string name="hero_first_sync_desc">getting your articles…</string>
     <string name="hero_new">new</string>
     <string name="hero_new_desc">since you last opened</string>
+    <string name="hero_new_overnight">overnight</string>
+    <string name="hero_new_morning">since this morning</string>
+    <string name="hero_new_yesterday">since yesterday</string>
+    <string name="hero_new_since_day">since %1$s</string>
+    <string name="hero_watched_more">%1$s +%2$d</string>
+    <plurals name="hero_failed_feeds">
+        <item quantity="one">%1$s couldn’t update</item>
+        <item quantity="other">%1$d feeds couldn’t update</item>
+    </plurals>
+    <string name="hero_chip_retry">retry</string>
+    <string name="hero_backlog">over %1$s waiting</string>
+    <string name="hero_backlog_old">most are over a month old</string>
+    <string name="hero_chip_triage">triage them</string>
+    <string name="hero_chip_tidy">mark old as read</string>
+    <string name="hero_chip_tidy_confirm">mark %1$s as read?</string>
     <string name="hero_syncing_desc">syncing your feeds…</string>
     <string name="hero_chip_syncing">syncing</string>
     <string name="hero_chip_progress">%1$d of %2$d</string>

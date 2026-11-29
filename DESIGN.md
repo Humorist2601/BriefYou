@@ -61,13 +61,23 @@ Group corners: `Group.Outer` 24 / `Group.Inner` 6 / `Group.Gap` 3 (nested lists 
   the width of its longest text. Error chips use the error colours.
 - A tap gives the app's click sound and a short context-click vibration, then opens the article list (or Add feed when there are no feeds).
 
+### Menu on an article row
+
+The long-press menu dims and blurs the page, but the pressed row is drawn again inside the menu's own window (`AnimatedDropdownMenu`
+`highlight` + `highlightBounds`, `MenuDim`), so it stays sharp and bright; a tap on it closes the menu. Windows other than the activity's are not blurred.
+
 ### States (first match wins)
 
 1. **Setup:** no feeds ("+" cookie, "add a feed"); counting (dots, "counting…"); first sync (dots, "first sync", "getting your articles…").
 2. **Sync and connection** (replace the sentence and chip, in this order): syncing; sign-in expired (red, tap opens the account, accounts with a server only);
-   offline (also a Wi-Fi without internet); sync failed (red, tap retries).
-3. **Unread page:** caught up (tick) · new since you last opened · oldest is N days old (30 or more) · mostly from <feed> (one group) ·
+   offline (also a Wi-Fi without internet); sync failed (red, tap retries); **feeds that could not update** (red "retry" chip, shown for about 2 minutes after the sync, then the card goes back to its normal sentence; one feed is
+   named and underlined, several say "3 feeds couldn't update"; local accounts only, reported by `RssHelper.queryRssXml` into `SyncStatus.failedFeeds`).
+3. **Unread page:** caught up (tick) · new, worded by how long you were away (only after 3 hours or more; overnight / since this morning / since yesterday / since <weekday> / since you last opened) ·
+   **backlog, over 500 unread:** "over 500 waiting" with a "triage them" chip (Style icon, opens Triage), or "most are over a month old" with
+   "mark old as read" (asks once more: "mark 640 as read?", forgets after 4 s) when half or more are over 30 days old ·
+   **watched words:** "2 about Pixel, Gemma" (two words, then "+N") · oldest is N days old (30 or more) · mostly from <feed> (one group) ·
    mostly in <group> (that group holds at least 40%) or <group> has the most · in <group>.
+   The full picture of every state, light and dark, is the mock-up sheet `hc91_all` (kept in the toolkit; redo it when a state is added).
 4. **Starred page:** the same group wording; nothing starred (star icon, "no stars yet").
 5. **All page:** "articles", "N came out today" (or "nothing new today").
 6. **Chip when nothing is wrong:** the age of the last sync ("just now", "5m ago", "2h ago", "3d ago"); grey with a cloud-off icon and

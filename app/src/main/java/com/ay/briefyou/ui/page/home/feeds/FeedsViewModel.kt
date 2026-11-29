@@ -122,6 +122,34 @@ class FeedsViewModel @Inject constructor(
     val oldestFeedId: StateFlow<String?> =
         oldestRow.map { it?.feedId }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** Brief You: unread articles older than 30 days, for the hero card's "mark old as read" (one count, at most twice a second). */
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
+    val oldUnreadCount: StateFlow<Int> =
+        accountFlow
+            .filterNotNull()
+            .flatMapLatest { articleDao.countUnreadBefore(it.id ?: -1, System.currentTimeMillis() - OLD_DAYS_MS).debounce(500) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    /** Brief You: marks every unread article older than 30 days as read (the hero card's "mark old as read"). */
+    fun markOldAsRead() {
+        applicationScope.launch(ioDispatcher) {
+            // An account with a server may be unreachable; the phone's own copy is marked first, so that is not a crash.
+            try {
+                rssService.get().markAsRead(
+                    groupId = null,
+                    feedId = null,
+                    articleId = null,
+                    before = java.util.Date(System.currentTimeMillis() - OLD_DAYS_MS),
+                    isUnread = false,
+                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("RLog", "markOldAsRead: ${e.message}")
+            }
+        }
+    }
+
     private val newSince = MutableStateFlow(0L)
 
     /** Brief You: how many unread articles came out after [since] (milliseconds); the hero card's "new since you last opened". */
@@ -302,3 +330,6 @@ data class FeedsUiState(
     val listState: LazyListState = LazyListState(),
     val groupsVisible: SnapshotStateMap<String, Boolean> = mutableStateMapOf(),
 )
+
+/** Brief You: how old an unread article is when the hero card calls it "old" (30 days). */
+private const val OLD_DAYS_MS = 30L * 24 * 60 * 60 * 1000

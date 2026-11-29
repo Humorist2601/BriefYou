@@ -16,16 +16,32 @@ import java.net.UnknownHostException
 object SyncStatus {
     enum class Problem { None, Failed, SignIn }
 
-    data class State(val problem: Problem = Problem.None, val done: Int = 0, val total: Int = 0)
+    data class State(
+        val problem: Problem = Problem.None,
+        val done: Int = 0,
+        val total: Int = 0,
+        /** Names of feeds that could not be read in the last sync (a local account only). */
+        val failedFeeds: List<String> = emptyList(),
+        /** When the last sync ended (milliseconds), 0 while one runs or before the first. */
+        val finishedAt: Long = 0L,
+    )
 
     private val mutable = MutableStateFlow(State())
     val state: StateFlow<State> = mutable.asStateFlow()
 
     @Volatile private var signInError = false
 
+    private val failedNames = java.util.concurrent.ConcurrentLinkedQueue<String>()
+
     fun started() {
         signInError = false
+        failedNames.clear()
         mutable.value = State()
+    }
+
+    /** A feed that could not be read (feeds are read on several threads, so the names are collected safely). */
+    fun feedFailed(name: String) {
+        if (name.isNotBlank() && !failedNames.contains(name)) failedNames.add(name)
     }
 
     fun total(count: Int) {
@@ -52,6 +68,12 @@ object SyncStatus {
     }
 
     fun finished(ok: Boolean) {
-        mutable.value = State(problem = if (ok) Problem.None else if (signInError) Problem.SignIn else Problem.Failed)
+        val failed = failedNames.toList().distinct()
+        mutable.value =
+            State(
+                problem = if (ok && failed.isEmpty()) Problem.None else if (signInError) Problem.SignIn else Problem.Failed,
+                failedFeeds = failed,
+                finishedAt = System.currentTimeMillis(),
+            )
     }
 }

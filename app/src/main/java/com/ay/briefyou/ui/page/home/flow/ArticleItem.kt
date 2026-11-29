@@ -60,6 +60,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics // Brief You
@@ -378,9 +381,15 @@ fun SwipeableArticleItem(
     // list appeared), and kept after that so it can animate closed.
     var menuUsed by remember { mutableStateOf(false) } // Brief You
 
+    // Brief You: where the row is on screen, so the menu can draw it again sharp above the blur.
+    val rowCoords = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+    var rowBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     val onLongClick =
         if (isMenuEnabled) {
             {
+                rowCoords[0]?.takeIf { it.isAttached }?.let { c ->
+                    rowBounds = androidx.compose.ui.geometry.Rect(c.positionInWindow(), c.size.toSize())
+                }
                 menuUsed = true // Brief You
                 isMenuExpanded = true
             }
@@ -415,6 +424,7 @@ fun SwipeableArticleItem(
                         MaterialTheme.colorScheme.surface
                     )
                     .wrapContentSize()
+                    .onGloballyPositioned { rowCoords[0] = it } // Brief You: only remembered, read when the menu opens
         ) {
             ArticleItem(
                 articleWithFeed = articleWithFeed,
@@ -430,6 +440,8 @@ fun SwipeableArticleItem(
                         onDismissRequest = { isMenuExpanded = false },
                         offset = menuOffset,
                         bare = true,
+                        highlight = { ArticleItem(articleWithFeed = articleWithFeed, isUnread = isUnread) },
+                        highlightBounds = rowBounds,
                     ) {
                         ArticleItemMenuContent(
                             articleWithFeed = articleWithFeed,

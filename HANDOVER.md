@@ -489,7 +489,70 @@ Work from this list; tick items off here as they are done.
 11. Gradle configuration cache (up to ~1 min per build; needs a cache encryption key secret for
     `setup-gradle`).
 12. R8 full mode (`android.enableR8.fullMode`): maybe a smaller app; risky with reflection
-    (Rome, Gson), needs careful testing.
+    (Rome, Gson), needs careful testing. See P8: the blanket keep rule is the bigger part.
+
+**Performance review of the code (30 November 2026, from reading the code and two stutter logs;
+nothing measured on a device).** Ranked; P1–P7 are low risk and change nothing visible, so they go
+together as one batch (with the log additions below). Tick off here as done.
+- P1. **Sync re-parses every article it already has.** `RssHelper.queryRssXml` builds every entry
+  of every feed (a full Readability4J run for a 280-character preview, email and thumbnail regexes,
+  media record), then `insertListIfNotExist` drops the ones already stored. Fix: query each feed's
+  existing links first and build only the new ones (same results). Optionally a lighter preview text.
+  (`RssHelper.kt` `buildArticleFromSyndEntry`, `LocalRssService.kt`.)
+- P2. **Sync starts at launch at UI priority.** `initSync()` in `AndroidApp.onCreate` starts a sync
+  (sync on start) with 16 feeds in parallel on normal-priority IO threads while the first frame is
+  drawn. Fix: background-priority dispatcher, start after the first frame, 4–6 feeds in parallel
+  while the app is open. Possible cause of the slow first frame (unproven).
+- P3. **Opening an article, main thread work inside the first frame:** `BYWebView` builds the page
+  string and runs `ReadingText.looksEnglish` (regex) in `update{}`; `HandlerThread.getLooper` wait.
+  Fix: build the page and the English flag in the background (in `FeedContent.prepared`).
+- P4. **Home counts not debounced.** `pullImportant` flows re-run on every write to `article` (each
+  feed inserted in a sync, each read/unread toggle), copying every feed and redrawing Home; the hero
+  flows already wait 500 ms. Fix: debounce them; optionally an index `(accountId, isUnread, feedId)`
+  (needs a Room migration).
+- P5. **Day separators:** `ArticleFlowItem.insertSeparators` calls `formatAsString` twice per row,
+  each building a `DateFormat` and formatting three dates. Fix: once per row, compare day numbers.
+- P6. **Startup blocks the main thread:** `runBlocking` DataStore reads in `setContent`
+  (`isFirstLaunch`, `initialPage`, `languages`); ~20 singletons injected eagerly into `AndroidApp`
+  (OkHttp, Coil, Room…); first reads of several SharedPreferences files on main
+  (`EmailContent.load`, `WatchedWords.load`, `brief_migration`, `splash_night_mode`). Fix: `Lazy<>`,
+  read the values once preferences have loaded while the splash plays, pre-read prefs off main.
+- P7. **Small per-row costs:** `extractDomain` regex per feed icon per recomposition (seen in the
+  samples); row strings rebuilt each recomposition (`remember`). Regexes compiled inside functions:
+  `FeedContent.kt` ~198, 202, 366, 378 and `StringExt.kt` ~21, 30 (make them top-level vals).
+  Also: WorkManager logging level DEBUG in release; `compose-ui-tooling` is not debug-only; the
+  sync-only `queryMetadata*` queries sort with `CASE WHEN … ORDER BY` for nothing.
+- P8. **R8 cannot optimise the app's own code:** release has `-keep class com.ay.briefyou.** { *; }`,
+  `-dontobfuscate` and full mode off. Fix: targeted keep rules (Room/Gson models, workers, JNI,
+  reflection) and full mode on. Medium risk (fails only at run time): do it alone, then test every
+  feature on the phone.
+- P9. **Baseline profile marks everything hot** (wildcards over the app and all of Compose). A
+  measured profile (Macrobenchmark in CI) would be better; only if startup is still a concern.
+- P10. **Long articles:** the web view is as tall as the page (15,633 px for 8 k characters); GPU
+  hand-off cost 84 ms at open and 52–69 ms when the page finished. Structural; a real fix is a big
+  redesign.
+- P11. **Home groups:** an expanded group composes all its feeds at once; `itemsIndexed` has no key.
+  Fixing means flat lazy rows instead of the joined card (changes its structure).
+- **Hero "New" count and the notification count differ** (30 November 2026; agreed to fix, as its own
+  item, not in the P1–P7 batch because it changes what the hero shows). Today the hero counts
+  unread articles whose *published date* is after the last time Home was left (all feeds, drops an
+  article once read, shown ~10 s), while the digest counts articles a sync *inserted* (only feeds
+  with notifications on, kept until the app is opened or the digest dismissed, backfilled old posts
+  included). Fix: a "first seen" timestamp on each article set when a sync inserts it (Room
+  migration); both count "inserted since the app was last opened, still unread"; both reset when
+  the app is opened; the only difference kept is feeds with notifications off (not in the
+  notification; the hero may say "3 from muted feeds"); skip the notification for a feed's very
+  first sync. Code: `HeroSignals`, `FeedsViewModel.newSinceOpen`, `ArticleDao.countUnreadSince`,
+  `NotificationHelper.notify`.
+- **Stutter log additions** (so the next log can be trusted): upload R8's `mapping.txt` as a CI
+  artifact and retrace pasted frames (lambda frames and line numbers in the log are unreliable: R8
+  merges lambdas, one Triage frame pointed at an import line); add Android's `ApplicationStartInfo`
+  (cold/warm start, what started the process) to explain "Process start to first frame"; notes for
+  "sync running" and "AI model loading"; capture the frames of dialog and sheet windows.
+- Findings from the log that were **wrong, do not chase:** "Settings pages composed behind the back
+  gesture" (R8 frame names), "the scroll indicator draws text and a bitmap" (that frame wraps the
+  whole list's drawing), "~40 MB per filter swipe" (normal per-frame garbage; collections are short
+  and do not block).
 
 **Independence from Read You** (agreed 17 November 2026)
 16. ~~**Cut loose from Read You.** Brief You becomes its own app, built on Read You (credit and GPL-3.0
@@ -652,3 +715,14 @@ The signing key is new (secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALI
 updated in place: back up, install 1.0, restore.
 
 **Clean-up (22 November 2026, owner approved):** removed unused libraries from the version catalog (swipe, compose-bom-alpha, the test libraries), `ic_telegram`, the unused `splashscreenIconColor` colour (and the two v34 colour files that only held it), unused helpers (`combinedFeedbackClickable`, `animateZcamLchAsState`, `LocalImageContentWidth`, `MenuVerticalMargin`, `EmphasizedAccelerate/Decelerate`, `ShapeBottom32`) and every `@Preview` function (Android Studio previews). Not compiled locally: the build checks it.
+
+
+## Hero card states and the sharp menu row (added 30 November 2026; not yet run on a device)
+
+- All hero states are listed in DESIGN.md §4 (and as the mock-up sheet `hc91_all`). New: while-away wording, watched words, failed feeds named, backlog 500+ (Triage / mark old as read).
+- Code: `HomeHero.kt` (`backlogMode`, `tidyMode`, `watchedMode`, `newSentence`, `failedFeeds`), `SyncStatus.failedFeeds`/`feedFailed`, `WatchedWords.hitTotal/hitWords`,
+  `ArticleDao.countUnreadBefore`, `FeedsViewModel.oldUnreadCount/markOldAsRead`, `FeedsPage` wiring (Triage uses `BriefShortcuts.pending`).
+- Review of 30 November: fixed "since yesterday" after a 20-minute break across midnight (3 h minimum), a dead feed hiding every other sentence for good (failures show ~2 min), counts from the whole database larger than the card's own count (clamped), "over 500" at exactly 500/600, the old-sync chip hidden by backlog chips, watched words changing order between counts, "mark old as read" crashing when a server account is unreachable, the copied menu row lingering over moving rows. Open: the chip can squeeze the greeting on a small phone with large text (check "GOOD AFTERNOON" + "mark 640 as read?"); the first 0.5 s of a 500+ pile shows "triage them" before the old count loads; the chip hides the "synced" age in backlog states; Triage from the chip drops a saved Triage session like the shortcut does.
+- Check on a device: (older note) feeds that failed show the red "retry" chip;
+  "mark old as read" does not clear the new-articles notification; the sharp row sits at the row's window position (check a row half off screen and the menu's position);
+  every row now has an `onGloballyPositioned` that only stores its coordinates (watch scroll smoothness in the stutter log).

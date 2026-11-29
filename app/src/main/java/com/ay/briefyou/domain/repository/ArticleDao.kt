@@ -989,6 +989,10 @@ interface ArticleDao {
     @Query("SELECT date, feedId FROM article WHERE accountId = :accountId AND isUnread = 1 ORDER BY date ASC LIMIT 1")
     fun queryOldestUnread(accountId: Int): kotlinx.coroutines.flow.Flow<OldestUnreadRow?>
 
+    /** Brief You: unread articles published before [before] (milliseconds): the backlog the hero card offers to tidy. */
+    @Query("SELECT COUNT(*) FROM article WHERE accountId = :accountId AND isUnread = 1 AND date < :before")
+    fun countUnreadBefore(accountId: Int, before: Long): kotlinx.coroutines.flow.Flow<Int>
+
     /** Brief You: unread articles published after [since] (milliseconds): "new since you last opened". */
     @Query("SELECT COUNT(*) FROM article WHERE accountId = :accountId AND isUnread = 1 AND date > :since")
     fun countUnreadSince(accountId: Int, since: Long): kotlinx.coroutines.flow.Flow<Int>

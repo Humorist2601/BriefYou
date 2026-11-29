@@ -194,8 +194,10 @@ constructor(
                     .toList()
             }
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             e.printStackTrace()
             Log.e("RLog", "queryRssXml[${feed.name}]: ${e.message}")
+            com.ay.briefyou.brief.app.SyncStatus.feedFailed(feed.name) // Brief You: the hero card names it
             listOf()
         }
 

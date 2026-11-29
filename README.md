@@ -220,6 +220,7 @@ Brief You is a calm, private RSS reader with AI that runs **entirely on your pho
 - Deleting a feed also deletes its saved icon, unless another feed uses the same one.
 - Tiles and cards (Filters, Reading stats, the sort tiles and the recaps) squeeze and spring back when pressed, like Triage's buttons.
 - A starred article's star is shown in the accent colour beside the time.
+- New hero card states: on Unread it says how long you were away ("new · overnight", "since yesterday", "since Friday"), names the words you watch ("2 about Pixel, Gemma"), and at 500 or more unread offers "triage them" or, when most are over a month old, "mark old as read" (it asks once more before marking). A feed that can't be read is named ("Kagi News couldn't update", or "3 feeds couldn't update") with a "retry" chip. In the article list, the pressed row now stays sharp and bright above the blurred page while its menu is open.
 - The hero card's "new since you last opened" now lasts 10 seconds, or until you open a list, and then shows the normal count.
 - Marking everything read in the app now clears the new-articles notification (or shrinks it to what is still unread), and the refresh indicator on Home no longer covers the "Brief You" title.
 - The bottom bar no longer leaves a faint accent-coloured name behind while you swipe between pages, and a page chosen on the bar now stops without a bounce.

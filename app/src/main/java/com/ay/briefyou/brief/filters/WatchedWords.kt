@@ -38,16 +38,28 @@ object WatchedWords {
     var groupCounts by mutableStateOf(emptyMap<String, Int>())
         private set
 
+    /** How many unread articles have a watched word, and the words most often hit (for the hero card). */
+    var hitTotal by mutableStateOf(0)
+        private set
+
+    var hitWords by mutableStateOf(emptyList<String>())
+        private set
+
     /** Counts [titles] (the unread articles) again; called when they or the words change. */
     fun count(titles: List<com.ay.briefyou.brief.data.UnreadTitle>) {
         if (patterns.isEmpty()) {
             feedCounts = emptyMap()
             groupCounts = emptyMap()
+            hitTotal = 0
+            hitWords = emptyList()
             return
         }
-        val hits = titles.filter { match(it.title) != null }
+        val matched = titles.mapNotNull { t -> match(t.title)?.let { word -> t to word } }
+        val hits = matched.map { it.first }
         feedCounts = hits.groupingBy { it.feedId }.eachCount()
         groupCounts = hits.mapNotNull { it.groupId }.groupingBy { it }.eachCount()
+        hitTotal = matched.size
+        hitWords = matched.groupingBy { it.second }.eachCount().entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key.lowercase() }).map { it.key }
     }
 
     /** Recently watched: articles the words matched as they arrived, newest first. */

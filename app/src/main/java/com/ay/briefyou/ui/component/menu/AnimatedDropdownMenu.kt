@@ -5,6 +5,10 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.size
+import kotlin.math.roundToInt
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.rememberScrollState
@@ -77,12 +81,18 @@ fun AnimatedDropdownMenu(
     bare: Boolean = false,
     /** Brief You: dim the screen behind the menu (a tap on the dim closes it); the image viewer turns it off. */
     dim: Boolean = bare,
+    /**
+     * Brief You: the row the menu belongs to, drawn again above the dim at [highlightBounds] (window
+     * pixels), so it stays sharp and bright while the rest of the page blurs.
+     */
+    highlight: (@Composable () -> Unit)? = null,
+    highlightBounds: androidx.compose.ui.geometry.Rect? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val expandedState = remember { MutableTransitionState(false) }
     expandedState.targetState = expanded
     androidx.compose.runtime.LaunchedEffect(expanded) { if (expanded) com.ay.briefyou.brief.perf.PerfLog.action("Open a menu") } // Nightly stutter log
-    if (dim) MenuDim(expanded, onDismissRequest)
+    if (dim) MenuDim(expanded, onDismissRequest, highlight, highlightBounds)
 
     if (expandedState.currentState || expandedState.targetState) {
         val transformOriginState = remember { mutableStateOf(TransformOrigin.Center) }
@@ -121,7 +131,12 @@ fun AnimatedDropdownMenu(
  * on it closes the menu.
  */
 @Composable
-private fun MenuDim(open: Boolean, onDismissRequest: () -> Unit) {
+private fun MenuDim(
+    open: Boolean,
+    onDismissRequest: () -> Unit,
+    highlight: (@Composable () -> Unit)? = null,
+    highlightBounds: androidx.compose.ui.geometry.Rect? = null,
+) {
     // One lambda for the window's whole life: the popup re-applies its window flags whenever it gets a
     // new one, which would drop the blur below.
     val latestDismiss = androidx.compose.runtime.rememberUpdatedState(onDismissRequest)
@@ -130,6 +145,7 @@ private fun MenuDim(open: Boolean, onDismissRequest: () -> Unit) {
     androidx.compose.runtime.LaunchedEffect(open) {
         alpha.animateTo(if (open) 0.32f else 0f, androidx.compose.animation.core.tween(if (open) 200 else 180))
     }
+    val dimAlpha = alpha // (inside graphicsLayer, plain "alpha" is the layer's own)
     if (open || alpha.value > 0f) {
         Popup(
             popupPositionProvider =
@@ -147,11 +163,29 @@ private fun MenuDim(open: Boolean, onDismissRequest: () -> Unit) {
             properties = PopupProperties(focusable = false, clippingEnabled = false),
         ) {
             com.ay.briefyou.brief.ui.PageBlur((alpha.value / 0.32f).coerceIn(0f, 1f))
-            androidx.compose.foundation.layout.Box(
-                Modifier.fillMaxSize()
-                    .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = alpha.value))
-                    .pointerInput(Unit) { detectTapGestures { dismiss() } }
-            )
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+                androidx.compose.foundation.layout.Box(
+                    Modifier.fillMaxSize()
+                        .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = alpha.value))
+                        .pointerInput(Unit) { detectTapGestures { dismiss() } }
+                )
+                // The menu's own row, sharp and bright above the dim (this window is not blurred); a tap on it closes the menu.
+                if (highlight != null && highlightBounds != null) {
+                    val density = LocalDensity.current
+                    androidx.compose.foundation.layout.Box(
+                        Modifier
+                            .offset { IntOffset(highlightBounds.left.roundToInt(), highlightBounds.top.roundToInt()) }
+                            .size(with(density) { highlightBounds.width.toDp() }, with(density) { highlightBounds.height.toDp() })
+                            .graphicsLayer { this.alpha = if (open) 1f else (dimAlpha.value / 0.32f).coerceIn(0f, 1f) } // fades out with the dim, not left over the rows that move
+                            .background(androidx.compose.material3.MaterialTheme.colorScheme.surface)
+                    ) {
+                        highlight()
+                        androidx.compose.foundation.layout.Box(
+                            Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { dismiss() } }
+                        )
+                    }
+                }
+            }
         }
     }
 }

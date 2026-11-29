@@ -157,6 +157,8 @@ fun FeedsPage(
         if (lastSeen == 0L) com.ay.briefyou.brief.feeds.HeroSignals.markSeen(context) else feedsViewModel.setNewSince(lastSeen)
     }
     val oldestUnread by feedsViewModel.oldestUnread.collectAsState()
+    val oldUnreadCount by feedsViewModel.oldUnreadCount.collectAsState()
+    var heroSeen by remember { androidx.compose.runtime.mutableLongStateOf(lastSeen) } // when Home was last left, for "new … overnight"
     val newSinceOpen by feedsViewModel.newSinceOpen.collectAsState()
     // Brief You: the card's "new since you last opened" lasts 10 seconds (counted from when it first shows and no refresh is running),
     // or until you open a list; coming back to the app after being away starts it again.
@@ -200,7 +202,10 @@ fun FeedsPage(
                         feedsViewModel.refreshToday()
                         newDismissed = false // Brief You: back after being away: "new" shows again
                         newEpoch++
-                        com.ay.briefyou.brief.feeds.HeroSignals.lastSeen(context).takeIf { seen -> seen > 0L }?.let(feedsViewModel::setNewSince)
+                        com.ay.briefyou.brief.feeds.HeroSignals.lastSeen(context).takeIf { seen -> seen > 0L }?.let { seen ->
+                            feedsViewModel.setNewSince(seen)
+                            heroSeen = seen
+                        }
                     }
 
                     else -> {
@@ -337,6 +342,15 @@ fun FeedsPage(
                             onRetry = doSync,
                             accountSignsIn = feedsUiState.account?.type != com.ay.briefyou.domain.model.account.AccountType.Local,
                             onSignIn = { feedsUiState.account?.id?.let(navigateToAccountDetail) },
+                            lastSeen = heroSeen,
+                            oldCount = oldUnreadCount,
+                            onTidyOld = feedsViewModel::markOldAsRead,
+                            onTriage = {
+                                // The same way as the Triage shortcut: the Unread list of everything, then Triage on top.
+                                feedsViewModel.changeFilter(filterState.copy(group = null, feed = null))
+                                com.ay.briefyou.brief.app.BriefShortcuts.pending = com.ay.briefyou.brief.app.BriefShortcuts.Action.Triage
+                                openList()
+                            },
                             animateBackground = !sortSheetVisible && !filtersSheetVisible && !accountTabVisible && !groupDrawerState.isVisible && !feedDrawerState.isVisible,
                             onClick = {
                                 feedsViewModel.changeFilter(filterState.copy(group = null, feed = null))

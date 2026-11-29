@@ -42,6 +42,7 @@ import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material.icons.outlined.WbCloudy
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material.icons.outlined.WbTwilight
@@ -127,6 +128,12 @@ fun HomeHero(
     modifier: Modifier = Modifier,
     animateBackground: Boolean = true, // false while a sheet is opening, so nothing competes with it
     accountSignsIn: Boolean = true, // false for a phone-only account, which has no sign-in
+    /** When Home was last left (milliseconds, 0 if never): "new" says overnight, since yesterday, since Friday… */
+    lastSeen: Long = 0L,
+    /** Unread articles older than 30 days (for the backlog state). */
+    oldCount: Int = 0,
+    onTriage: () -> Unit = {},
+    onTidyOld: () -> Unit = {},
 ) {
     // Read here, not in the page: a sync reports each feed it finishes, and that must not redraw the whole page.
     // A sync reports every feed it finishes, several a second; the card follows at most about six times a second.
@@ -134,8 +141,10 @@ fun HomeHero(
     val sync by syncFlow.collectAsState(initial = com.ay.briefyou.brief.app.SyncStatus.state.value)
     val progressDone = sync.done
     val progressTotal = sync.total
-    // A phone-only account has no sign-in: one blocked feed (403) is just a failed sync.
-    val problem = if (!accountSignsIn && sync.problem == com.ay.briefyou.brief.app.SyncStatus.Problem.SignIn) com.ay.briefyou.brief.app.SyncStatus.Problem.Failed else sync.problem
+    val failedFeeds = sync.failedFeeds
+    // Read here, so a change in the watched words redraws only this card, not the page.
+    val watchedHits = com.ay.briefyou.brief.filters.WatchedWords.hitTotal
+    val watchedWords = com.ay.briefyou.brief.filters.WatchedWords.hitWords
     val view = LocalView.current
     val container = bannerContainer()
     val ink = MaterialTheme.colorScheme.contentColorFor(container)
@@ -161,6 +170,16 @@ fun HomeHero(
             }
         }
     }
+    // A phone-only account has no sign-in: one blocked feed (403) is just a failed sync.
+    // Feeds that couldn't update are shown for a couple of minutes after the sync, not for good (one dead feed must not
+    // hide the card's other sentences for ever); a sync that failed as a whole keeps saying so until the next one.
+    val failureFresh = sync.finishedAt > 0L && now - sync.finishedAt < FEED_FAILURE_SHOWN_MS
+    val problem =
+        when {
+            !accountSignsIn && sync.problem == com.ay.briefyou.brief.app.SyncStatus.Problem.SignIn -> com.ay.briefyou.brief.app.SyncStatus.Problem.Failed
+            sync.problem == com.ay.briefyou.brief.app.SyncStatus.Problem.Failed && failedFeeds.isNotEmpty() && !failureFresh -> com.ay.briefyou.brief.app.SyncStatus.Problem.None
+            else -> sync.problem
+        }
     val hour = remember(now / 60_000L) { Calendar.getInstance().apply { timeInMillis = now }.get(Calendar.HOUR_OF_DAY) }
     val (greeting, greetingIcon) =
         when (hour) {
@@ -177,7 +196,21 @@ fun HomeHero(
     // Feeds added but nothing synced yet: the count is not known, not zero.
     val firstSync = hasFeeds == true && !loading && updatedAt == null && count == 0
     val newMode = !noFeeds && !loading && filter.isUnread() && count > 0 && newCount > 0
-    val shownCount = if (newMode) newCount else count
+    // The counts below come from the whole database; the card's own count is what the page shows, so none may say more than it.
+    val shownCount = if (newMode) minOf(newCount, count) else count
+    // A big pile of unread (over 500) offers Triage, or a tidy-up when most of it is over a month old.
+    val backlogMode = !noFeeds && !loading && !firstSync && filter.isUnread() && !newMode && count > BACKLOG_OVER
+    val oldShown = minOf(oldCount, count)
+    val tidyMode = backlogMode && oldShown * 2 >= count
+    val watchedShown = minOf(watchedHits, count)
+    val watchedMode = !noFeeds && !loading && !firstSync && filter.isUnread() && !newMode && !backlogMode && count > 0 && watchedShown > 0 && watchedWords.isNotEmpty()
+    // "new" says how long you were away (only when it is a while: at least three hours).
+    val away = remember(newMode, lastSeen, now / 60_000L) { if (newMode) awayWording(lastSeen, now) else null }
+    val newSentence: String =
+        away?.let { (res, day) -> if (day != null) stringResource(res, day) else stringResource(res) } ?: stringResource(R.string.hero_new_desc)
+    val watchedText: String =
+        if (watchedWords.size > 2) stringResource(R.string.hero_watched_more, watchedWords.take(2).joinToString(", "), watchedWords.size - 2)
+        else watchedWords.joinToString(", ")
     val baseName: String?
     val baseSentence: String
     val big: String
@@ -230,9 +263,23 @@ fun HomeHero(
         }
         newMode -> {
             big = stringResource(R.string.hero_new)
-            baseSentence = stringResource(R.string.hero_new_desc)
+            baseSentence = newSentence
             cookieIcon = null
             baseName = null
+        }
+        backlogMode -> {
+            big = stringResource(R.string.hero_unread)
+            baseSentence =
+                if (tidyMode) stringResource(R.string.hero_backlog_old)
+                else stringResource(R.string.hero_backlog, NumberFormat.getIntegerInstance().format((count - 1) / 100 * 100))
+            cookieIcon = null
+            baseName = null
+        }
+        watchedMode -> {
+            big = stringResource(R.string.hero_unread)
+            baseSentence = pluralStringResource(R.plurals.digest_watched, watchedShown, watchedShown, watchedText)
+            cookieIcon = null
+            baseName = watchedText
         }
         filter.isUnread() && oldestDays != null && oldestDays >= 30 -> {
             big = stringResource(R.string.hero_unread)
@@ -268,11 +315,15 @@ fun HomeHero(
             syncing -> stringResource(R.string.hero_syncing_desc)
             problem == com.ay.briefyou.brief.app.SyncStatus.Problem.SignIn -> stringResource(R.string.hero_signin_desc)
             !online -> stringResource(R.string.hero_offline_desc)
-            problem == com.ay.briefyou.brief.app.SyncStatus.Problem.Failed -> stringResource(R.string.hero_failed_desc)
+            problem == com.ay.briefyou.brief.app.SyncStatus.Problem.Failed ->
+                if (failedFeeds.isNotEmpty()) pluralStringResource(R.plurals.hero_failed_feeds, failedFeeds.size, if (failedFeeds.size == 1) failedFeeds[0] else failedFeeds.size)
+                else stringResource(R.string.hero_failed_desc)
             else -> null
         }
     val sentence = statusSentence ?: baseSentence
-    val name = if (statusSentence != null) null else baseName
+    // One feed that couldn't update is named (and highlighted) in the sentence.
+    val statusName = failedFeeds.singleOrNull()?.takeIf { statusSentence != null && statusSentence.startsWith(it) }
+    val name = if (statusSentence != null) statusName else baseName
     val number = remember(shownCount) { NumberFormat.getIntegerInstance().format(shownCount) }
     // The number in the cookie rolls to its new value, digit by digit (see HeroDigits); when a sync
     // finishes the cookie gives one small spring pulse.
@@ -302,6 +353,14 @@ fun HomeHero(
     val interval = com.ay.briefyou.infrastructure.preference.LocalSyncInterval.current.value
     val stale = age != null && interval > 0L && age >= maxOf(60L, 2 * interval)
     val signInProblem = problem == com.ay.briefyou.brief.app.SyncStatus.Problem.SignIn
+    // "mark old as read" asks for a second tap, and forgets the first after four seconds.
+    var confirmTidy by remember { mutableStateOf(false) }
+    LaunchedEffect(confirmTidy) {
+        if (confirmTidy) {
+            kotlinx.coroutines.delay(4_000L)
+            confirmTidy = false
+        }
+    }
     val chip: HeroChip? =
         when {
             noFeeds || loading -> null
@@ -314,9 +373,16 @@ fun HomeHero(
             signInProblem -> HeroChip(stringResource(R.string.hero_chip_signin), Icons.Outlined.Key, onSignIn, error = true)
             !online -> HeroChip(stringResource(R.string.hero_chip_offline), Icons.Outlined.CloudOff, null)
             problem == com.ay.briefyou.brief.app.SyncStatus.Problem.Failed ->
-                HeroChip(stringResource(R.string.hero_chip_failed), Icons.Outlined.ErrorOutline, onRetry, error = true)
+                HeroChip(stringResource(if (failedFeeds.isNotEmpty()) R.string.hero_chip_retry else R.string.hero_chip_failed), Icons.Outlined.ErrorOutline, onRetry, error = true)
+            agoText != null && stale -> HeroChip(stringResource(R.string.hero_synced_ago, agoText), Icons.Outlined.CloudOff, null) // an old sync says so before any offer
+            tidyMode ->
+                HeroChip(
+                    if (confirmTidy) stringResource(R.string.hero_chip_tidy_confirm, NumberFormat.getIntegerInstance().format(oldShown)) else stringResource(R.string.hero_chip_tidy),
+                    Icons.Outlined.DoneAll,
+                    { if (confirmTidy) { confirmTidy = false; onTidyOld() } else confirmTidy = true }, // asks once more: it marks many articles
+                )
+            backlogMode -> HeroChip(stringResource(R.string.hero_chip_triage), Icons.Rounded.Style, onTriage)
             agoText == null -> null
-            stale -> HeroChip(stringResource(R.string.hero_synced_ago, agoText), Icons.Outlined.CloudOff, null)
             else -> HeroChip(agoText, Icons.Outlined.Sync, null)
         }
 
@@ -751,3 +817,30 @@ private fun TurningShape(base: Path, widthFraction: Float, cx: Float, cy: Float,
 }
 
 private class HeroChip(val text: String, val icon: ImageVector, val action: (() -> Unit)?, val error: Boolean = false)
+
+/** Over this many unread the hero card talks about the pile and offers Triage or a tidy-up. */
+private const val BACKLOG_OVER = 500
+
+/** Feeds that couldn't update stay on the card this long after the sync (the card's clock moves once a minute). */
+private const val FEED_FAILURE_SHOWN_MS = 2 * 60_000L
+
+/** Shortest time away that "new" words as overnight, since yesterday… (less is just "since you last opened"). */
+private const val AWAY_MIN_MS = 3 * 60 * 60_000L
+
+/** How the "new" sentence names the time away: a string and (for "since <day>") the day, or null for the plain wording. */
+private fun awayWording(lastSeen: Long, now: Long): Pair<Int, String?>? {
+    if (lastSeen <= 0L || now - lastSeen < AWAY_MIN_MS) return null
+    val zone = java.time.ZoneId.systemDefault()
+    val seen = java.time.Instant.ofEpochMilli(lastSeen).atZone(zone)
+    val today = java.time.Instant.ofEpochMilli(now).atZone(zone)
+    val days = java.time.temporal.ChronoUnit.DAYS.between(seen.toLocalDate(), today.toLocalDate())
+    val hourNow = today.hour
+    return when {
+        days == 0L && seen.hour < 12 && hourNow >= 12 -> R.string.hero_new_morning to null
+        days == 0L && seen.hour < 5 && hourNow in 5..11 -> R.string.hero_new_overnight to null
+        days == 1L && seen.hour >= 18 && hourNow in 5..11 -> R.string.hero_new_overnight to null
+        days == 1L -> R.string.hero_new_yesterday to null
+        days in 2L..6L -> R.string.hero_new_since_day to seen.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())
+        else -> null
+    }
+}
