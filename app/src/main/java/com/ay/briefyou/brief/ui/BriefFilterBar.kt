@@ -295,7 +295,7 @@ private fun BarRow(geometry: BarGeometry?, modifier: Modifier = Modifier, conten
         val placeables = measurables.map { it.measure(Constraints()) }
         val width = pad * 2 + placeables.sumOf { it.width } + gap * (placeables.size - 1).coerceAtLeast(0)
         val height = if (constraints.hasBoundedHeight) constraints.maxHeight else BottomBarHeight.roundToPx()
-        layout(constraints.constrainWidth(width), height) {
+        layout(width.coerceIn(constraints.minWidth, constraints.maxWidth), height) {
             var x = pad
             placeables.forEachIndexed { i, placeable ->
                 placeable.placeRelative(x, (height - placeable.height) / 2)
