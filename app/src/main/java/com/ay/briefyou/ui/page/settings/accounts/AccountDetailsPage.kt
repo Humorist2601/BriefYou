@@ -9,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -396,12 +397,11 @@ fun AccountDetailsPage(
             )
         },
         text = {
-            LazyColumn {
-                item {
-                    Text(text = stringResource(R.string.additional_info_desc_brief)) // Brief You: icons too
-                    Spacer(modifier = Modifier.height(16.dp))
-                }
-                items(
+            // A plain Column: the dialog text slot already scrolls, and a lazy list inside it is
+            // measured with no height limit, which crashes.
+            Column {
+                Text(text = stringResource(R.string.additional_info_desc_brief)) // Brief You: icons too
+                Spacer(modifier = Modifier.height(16.dp))
                     listOf(
                         RadioDialogOption(
                             text = context.getString(R.string.include_additional_info),
@@ -415,8 +415,7 @@ fun AccountDetailsPage(
                         ) {
                             viewModel.changeExportOPMLMode(ExportOPMLMode.NO_ATTACH)
                         },
-                    )
-                ) { option ->
+                    ).forEach { option ->
                     Row(
                         modifier =
                             Modifier.fillMaxWidth().clip(CircleShape).clickable {

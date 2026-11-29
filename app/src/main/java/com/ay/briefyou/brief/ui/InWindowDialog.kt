@@ -277,12 +277,24 @@ private fun DialogScaffold(
         androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 380f),
         label = "dialogBottom",
     )
+    // With the keyboard up the dialog settles just above it (centred, it floated far above the keys);
+    // without, it stays centred. The bias glides with the keyboard room.
+    val keyBias by androidx.compose.animation.core.animateFloatAsState(
+        if (fieldFocused) 1f else 0f,
+        androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 380f),
+        label = "dialogBias",
+    )
     var frozenBottom by remember { mutableStateOf<Int?>(null) }
+    var frozenBias by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     SideEffect {
         // Freeze where the dialog stands now, not where the keyboard is as it starts to leave (it would drop).
-        if (exit.closing && frozenBottom == null) frozenBottom = bottomPx
+        if (exit.closing && frozenBottom == null) {
+            frozenBottom = bottomPx
+            frozenBias = keyBias
+        }
         if (!exit.closing) frozenBottom = null
     }
+    val bias = if (frozenBottom != null) frozenBias else keyBias
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     LaunchedEffect(exit.closing) {
@@ -334,13 +346,13 @@ private fun DialogScaffold(
                                     WindowInsetsSides.Top + WindowInsetsSides.Horizontal
                                 )
                             )
-                            .padding(bottom = with(density) { frozen.toDp() })
+                            .padding(bottom = with(density) { frozen.toDp() } + 12.dp * bias)
                     } ?: Modifier.windowInsetsPadding(
                             WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
                         )
-                        .padding(bottom = with(density) { bottomPx.toDp() })
+                        .padding(bottom = with(density) { bottomPx.toDp() } + 12.dp * bias)
                 ),
-            contentAlignment = Alignment.Center,
+            contentAlignment = androidx.compose.ui.BiasAlignment(0f, bias),
         ) {
             val appear = remember { MutableTransitionState(false).apply { targetState = true } }
             AnimatedVisibility(
