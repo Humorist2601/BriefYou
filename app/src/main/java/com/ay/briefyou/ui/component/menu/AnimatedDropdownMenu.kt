@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
@@ -120,6 +121,10 @@ fun AnimatedDropdownMenu(
  */
 @Composable
 private fun MenuDim(open: Boolean, onDismissRequest: () -> Unit) {
+    // One lambda for the window's whole life: the popup re-applies its window flags whenever it gets a
+    // new one, which would drop the blur below.
+    val latestDismiss = androidx.compose.runtime.rememberUpdatedState(onDismissRequest)
+    val dismiss = remember { { latestDismiss.value() } }
     val alpha = remember { androidx.compose.animation.core.Animatable(0f) }
     androidx.compose.runtime.LaunchedEffect(open) {
         alpha.animateTo(if (open) 0.32f else 0f, androidx.compose.animation.core.tween(if (open) 200 else 180))
@@ -137,13 +142,27 @@ private fun MenuDim(open: Boolean, onDismissRequest: () -> Unit) {
                         ) = IntOffset.Zero
                     }
                 },
-            onDismissRequest = onDismissRequest,
+            onDismissRequest = dismiss,
             properties = PopupProperties(focusable = false, clippingEnabled = false),
         ) {
+            // The page behind is blurred as well as dimmed, like behind a dialog (Android 12 and up, where the
+            // device allows it; elsewhere the dim alone). The blur follows the dim's fade in and out.
+            val view = androidx.compose.ui.platform.LocalView.current
+            val blurMax = with(LocalDensity.current) { 20.dp.roundToPx() }
+            androidx.compose.runtime.LaunchedEffect(view) {
+                if (android.os.Build.VERSION.SDK_INT < 31) return@LaunchedEffect
+                val params = view.layoutParams as? android.view.WindowManager.LayoutParams ?: return@LaunchedEffect
+                val windows = view.context.getSystemService(android.view.WindowManager::class.java) ?: return@LaunchedEffect
+                androidx.compose.runtime.snapshotFlow { alpha.value }.collect { a ->
+                    params.flags = params.flags or android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+                    params.blurBehindRadius = (blurMax * (a / 0.32f).coerceIn(0f, 1f)).toInt()
+                    runCatching { windows.updateViewLayout(view, params) }
+                }
+            }
             androidx.compose.foundation.layout.Box(
                 Modifier.fillMaxSize()
                     .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = alpha.value))
-                    .pointerInput(Unit) { detectTapGestures { onDismissRequest() } }
+                    .pointerInput(Unit) { detectTapGestures { dismiss() } }
             )
         }
     }

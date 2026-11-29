@@ -194,6 +194,21 @@ fun InWindowAlertDialog(
         SideEffect {
             (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.setDimAmount(0f)
         }
+        // The page behind is blurred as well as dimmed, like the notification shade (Android 12 and up,
+        // where the device allows it; elsewhere the dim alone). It eases in with the dim and out as the dialog closes.
+        val closing = LocalDialogExit.current.closing
+        val blurMax = with(androidx.compose.ui.platform.LocalDensity.current) { 20.dp.roundToPx() }
+        val blur = remember { Animatable(0f) }
+        LaunchedEffect(closing) {
+            val window = (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+            if (window == null || android.os.Build.VERSION.SDK_INT < 31) return@LaunchedEffect
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+            blur.animateTo(if (closing) 0f else blurMax.toFloat(), tween(220)) {
+                val a = window.attributes
+                a.blurBehindRadius = value.toInt()
+                window.attributes = a
+            }
+        }
         DialogScaffold(
             onDismissRequest = onDismissRequest,
             confirmButton = confirmButton,
@@ -264,14 +279,21 @@ private fun DialogScaffold(
     // guess (300 dp), glide there and then move again when the real keyboard was taller.
     val prefs = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("brief_keyboard", 0)
     if (KeyboardMemory.px == 0) KeyboardMemory.px = prefs.getInt("px", 0)
-    SideEffect {
-        if (imeBottom > KeyboardMemory.px) {
-            KeyboardMemory.px = imeBottom
-            prefs.edit().putInt("px", imeBottom).apply()
+    // The keyboard's height once it has stopped moving. It replaces the remembered one (which only ever grew,
+    // so one tall keyboard once left every dialog floating far above a shorter one).
+    var settledIme by remember { mutableIntStateOf(0) }
+    LaunchedEffect(imeBottom, fieldFocused) {
+        if (fieldFocused && imeBottom > 0) {
+            kotlinx.coroutines.delay(400)
+            settledIme = imeBottom
+            if (KeyboardMemory.px != imeBottom) {
+                KeyboardMemory.px = imeBottom
+                prefs.edit().putInt("px", imeBottom).apply()
+            }
         }
     }
-    val reserve = if (KeyboardMemory.px > 0) KeyboardMemory.px else with(density) { 380.dp.roundToPx() }
-    val bottomTarget = if (fieldFocused) maxOf(reserve, imeBottom, navBottom) else maxOf(imeBottom, navBottom)
+    val reserve = if (settledIme > 0) settledIme else if (KeyboardMemory.px > 0) KeyboardMemory.px else with(density) { 380.dp.roundToPx() }
+    val bottomTarget = if (fieldFocused) maxOf(reserve, if (settledIme > 0) 0 else imeBottom, navBottom) else maxOf(imeBottom, navBottom)
     val bottomPx by androidx.compose.animation.core.animateIntAsState(
         bottomTarget,
         androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 380f),

@@ -125,16 +125,16 @@ Chosen by the owner from mock-ups (A cards, B open rows): **B, no unread dots.**
 - Read-all bar: label plus joined buttons (7 days / 3 days / 1 day / Everything), 26 dp outer and 9 dp inner corners, last one `primary`. Results follow the typing after 250 ms; the list keeps its old results until the new ones are loaded (`shownItems` in `FlowPage`), and rows use `animateItem` only while searching.
 - Not built from the mock-up: the result count under the search field, and the card style A.
 
-## 9b. Reading page (Newspaper look)
+## 9b. Reading page (in progress)
 
-The Newspaper look is the default reading look; Reeder, Paper, Material You and Custom keep their own headers and settings.
+A bigger Newspaper look was tried and taken back; the reading page is redesigned again in smaller steps. What stays, in every look:
 
-- **Header (Newspaper only):** a flag with the feed's real icon and its name in the feed accent, the date at the right in tracked caps, and a double rule; the headline in Literata Bold, left-aligned, 34 sp (28 sp over about 70 characters); a standfirst only when the feed has a real short summary that differs from the body's opening; a byline strip between two hairlines ("By author · time · N min read", comments chip only when present); the lead photo.
-- **Body (Newspaper only):** Literata for the whole page (overrides the Reading fonts setting, shown greyed as "Literata (set by Newspaper)"), justified with hyphenation (a start-aligned setting counts as justified; centre and end still apply), drop cap in the app accent, bold Literata subheads, real quotes in italic with an accent rule. Never invented pull-quotes.
-- **End of story (Newspaper only):** a ■ between two hairlines.
-- **All looks:** "Read the original on <site>" row; S-curve fades under the top bar and behind the bottom pill (as Home and the article list); collapsed top bar with the title and "N min left" left-aligned; the Next card styled as an article-list row (tracked NEXT label, feed name in its accent plus time, bold Literata title, 80 dp thumbnail with 16 dp corners, 24 dp surfaceContainerHigh card).
-- **Colour:** every accent (drop cap, quote rule, end mark, Next label, progress line, pill) is the page's adaptive accent; only the feed name uses the feed accent.
-- **Settings:** Newspaper is the first card in Reading page settings and the default. Anyone who never picked a look gets Newspaper with their other values left alone.
+- The text fades into the top bar and behind the bottom pill on an S curve, like Home and the article list.
+- The collapsed top bar has the title and "N min left" left-aligned.
+- Header (chips above the headline, author below): unchanged for now. A caps date line (the list's day label), the feed icon in the feed chip, a bold number in the reading-time chip and a star for starred articles are designed (mock-ups) and not built yet.
+- A "Read the original on <site>" row ends the article.
+- The Next card's "UP NEXT" line is tracked capitals like the article list's day label (`labelMedium`, ExtraBold, 0.12 em, `primary`); the rest of the card is as it was.
+- Elements inside the article (brief/webview/ReadingElements.kt), all in the page accent: quotes as a soft tinted card with an accent rule, italic text, a faint opening mark and a tracked source line; lists with accent dots and number badges; subheads with a 28 x 3 dp accent bar above (placed by the subhead alignment); inline code as a pill and code blocks as a 20 dp card with the language and a Copy button; tables as a 20 dp card with a tinted header row and hairlines; picture captions with a 3 dp accent tick; dividers as three small dots.
 
 ## AI summary sheet
 
@@ -251,7 +251,7 @@ Fields (`ChipLabelField` in `BYTextField.kt`) are tonal rounded boxes (20 dp, `s
 
 ### 10.8 Menus (`AnimatedDropdownMenu(bare = true)`)
 
-A menu has no box of its own: it is separate pieces on `surfaceContainerHigh` with the normal 1 dp shadow (every menu the same; only the AI button's menu is its own), 3 dp apart, and **the screen behind is dimmed** (32% black, fading with the menu; a tap on it closes the menu). The image viewer's menu is the exception: dark grey whatever the theme (`LocalMenuOnImage`), and the picture is not dimmed (`Group.Gap`, as in a joined group; `MenuParts.kt`).
+A menu has no box of its own: it is separate pieces on `surfaceContainerHigh` with the normal 1 dp shadow (every menu the same; only the AI button's menu is its own), 3 dp apart, and **the screen behind is dimmed** (32% black, fading with the menu; a tap on it closes the menu) **and blurred** (20 dp, Android 12 and up, the same blur as behind a dialog, following the dim's fade). The image viewer's menu is the exception: dark grey whatever the theme (`LocalMenuOnImage`), and the picture is not dimmed (`Group.Gap`, as in a joined group; `MenuParts.kt`).
 - `MenuStrip`: a 28 dp card of `MenuRoundButton`s (52 dp circles, icon only, 24 dp icon, a content description for each; a long press shows it as a `TransientHint`, the hint bubble's look without "Got it", for about 2 s, fading out). A button that is on
   (read, starred) is `primaryContainer`, the others `surfaceContainerLow`.
 - `MenuRow`: its own 20 dp card, icon and text (Mark above / Mark below as read, above and below the strip).
