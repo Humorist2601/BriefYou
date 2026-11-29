@@ -121,6 +121,23 @@ fun PageBlur(amount: Float) {
     }
 }
 
+internal class DialogEntry {
+    var content by mutableStateOf<@Composable () -> Unit>({})
+}
+
+val LocalDialogHost = staticCompositionLocalOf<DialogHostState?> { null }
+
+/** Put at the root of the app; dialogs from anywhere below show on top of [content]. */
+@Composable
+fun DialogHost(state: DialogHostState = remember { DialogHostState() }, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalDialogHost provides state) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            content()
+            state.entries.forEach { entry -> key(entry) { entry.content() } }
+        }
+    }
+}
+
 /**
  * Something shown over the whole screen, centred on it, above everything (a celebration, say).
  * It doesn't take touches. Shown while this is in the composition.
