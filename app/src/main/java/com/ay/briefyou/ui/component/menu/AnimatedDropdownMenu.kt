@@ -6,7 +6,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.size
 import kotlin.math.roundToInt
 import androidx.compose.ui.input.pointer.pointerInput
@@ -145,7 +147,6 @@ private fun MenuDim(
     androidx.compose.runtime.LaunchedEffect(open) {
         alpha.animateTo(if (open) 0.32f else 0f, androidx.compose.animation.core.tween(if (open) 200 else 180))
     }
-    val dimAlpha = alpha // (inside graphicsLayer, plain "alpha" is the layer's own)
     if (open || alpha.value > 0f) {
         Popup(
             popupPositionProvider =
@@ -176,9 +177,15 @@ private fun MenuDim(
                         Modifier
                             .offset { IntOffset(highlightBounds.left.roundToInt(), highlightBounds.top.roundToInt()) }
                             .size(with(density) { highlightBounds.width.toDp() }, with(density) { highlightBounds.height.toDp() })
-                            .graphicsLayer { this.alpha = if (open) 1f else (dimAlpha.value / 0.32f).coerceIn(0f, 1f) } // fades out with the dim, not left over the rows that move
-                            .background(androidx.compose.material3.MaterialTheme.colorScheme.surface)
                     ) {
+                        // The row's own card: 4 dp in from each side with the row's rounded corners, a step lighter than the page.
+                        // It stays whole until the dim has gone (fading it would show the still-blurred row under it: a flicker).
+                        Box(
+                            Modifier.matchParentSize()
+                                .padding(horizontal = 4.dp)
+                                .clip(com.ay.briefyou.ui.theme.Shape20)
+                                .background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHigh)
+                        )
                         highlight()
                         androidx.compose.foundation.layout.Box(
                             Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { dismiss() } }

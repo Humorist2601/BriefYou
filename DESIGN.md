@@ -64,7 +64,7 @@ Group corners: `Group.Outer` 24 / `Group.Inner` 6 / `Group.Gap` 3 (nested lists 
 ### Menu on an article row
 
 The long-press menu dims and blurs the page, but the pressed row is drawn again inside the menu's own window (`AnimatedDropdownMenu`
-`highlight` + `highlightBounds`, `MenuDim`), so it stays sharp and bright; a tap on it closes the menu. Windows other than the activity's are not blurred.
+`highlight` + `highlightBounds`, `MenuDim`), so it stays sharp and bright; a tap on it closes the menu. It is drawn as the row's own card (4 dp in from the sides, the row's 20 dp corners, `surfaceContainerHigh`) and stays whole until the dim has gone: fading it shows the still-blurred row underneath as a flicker. Windows other than the activity's are not blurred.
 
 ### States (first match wins)
 
