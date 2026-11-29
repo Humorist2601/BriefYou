@@ -35,6 +35,9 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.layout.safeContent
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -849,18 +852,27 @@ fun FlowPage(
                         }
 
                         // Brief You: the pinned day. Drawn over the list (not a sticky row in it), so it is always
-                        // below the top bar, never pushed up under it; the band is the bar's colour and fades into
-                        // the articles beneath exactly like Home's top.
+                        // below the top bar. It appears only once the day's own heading has reached the top (so the
+                        // same day is never shown twice), and the next day's heading pushes it up and out, like a
+                        // normal sticky heading.
                         if (articleListDateStickyHeader.value) {
-                            val bandPx = with(androidx.compose.ui.platform.LocalDensity.current) { 28.dp.toPx() }
+                            val density = androidx.compose.ui.platform.LocalDensity.current
+                            val spacerPx = with(density) { 32.dp.toPx() }
+                            val fadePx = with(density) { 28.dp.toPx() }
+                            var pinnedHeight by remember { androidx.compose.runtime.mutableIntStateOf(0) }
                             val pinnedDay by remember(pagingItems) {
                                 androidx.compose.runtime.derivedStateOf {
-                                    if (!listState.canScrollBackward) null
+                                    val visible = listState.layoutInfo.visibleItemsInfo
+                                    if (visible.isEmpty() || !listState.canScrollBackward) null
                                     else {
-                                        val first = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.offset + it.size > bandPx }
                                         var day: String? = null
-                                        var i = first?.index ?: -1
-                                        while (i >= 0 && day == null) {
+                                        for (info in visible) {
+                                            val item = pagingItems.peek(info.index) as? ArticleFlowItem.Date ?: continue
+                                            val top = info.offset + if (item.showSpacer) spacerPx else 0f
+                                            if (top <= 0f) day = item.date else break
+                                        }
+                                        var i = visible.first().index - 1
+                                        while (day == null && i >= 0) {
                                             day = (pagingItems.peek(i) as? ArticleFlowItem.Date)?.date
                                             i--
                                         }
@@ -868,7 +880,33 @@ fun FlowPage(
                                     }
                                 }
                             }
-                            pinnedDay?.let { PinnedDay(it, scrolledTopBarContainerColor, Modifier.align(androidx.compose.ui.Alignment.TopStart)) }
+                            // Where the next day's heading is (its row's top), or far away when none is on screen.
+                            val nextDayTop by remember(pagingItems) {
+                                androidx.compose.runtime.derivedStateOf {
+                                    var top = Float.MAX_VALUE
+                                    for (info in listState.layoutInfo.visibleItemsInfo) {
+                                        val item = pagingItems.peek(info.index) as? ArticleFlowItem.Date ?: continue
+                                        val t = info.offset + if (item.showSpacer) spacerPx else 0f
+                                        if (t > 0f) { top = t; break }
+                                    }
+                                    top
+                                }
+                            }
+                            pinnedDay?.let { day ->
+                                PinnedDay(
+                                    dateString = day,
+                                    color = scrolledTopBarContainerColor,
+                                    modifier =
+                                        Modifier.align(androidx.compose.ui.Alignment.TopStart)
+                                            .onSizeChanged { pinnedHeight = it.height }
+                                            .graphicsLayer { translationY = (nextDayTop - pinnedHeight).coerceAtMost(0f) },
+                                    // The fade under it grows in as the list leaves the top, instead of switching on.
+                                    fadeAlpha = {
+                                        if (listState.firstVisibleItemIndex > 0) 1f
+                                        else (listState.firstVisibleItemScrollOffset / fadePx).coerceIn(0f, 1f)
+                                    },
+                                )
+                            }
                         }
                     }
                 }

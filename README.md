@@ -218,7 +218,7 @@ Brief You is a calm, private RSS reader with AI that runs **entirely on your pho
 - The top-bar filter button opens a short *Filters* sheet: the muted, duplicate and watched tiles and today's filtered articles (one card each, with Undo), with *Apply now* and *All filters* below. *Accounts* and the AI prompt editors are sheets too, *Translate to* opens to 70% of the screen, and one text-box style is used everywhere. Dialogs fade out when they close.
 - Deleting a feed also deletes its saved icon, unless another feed uses the same one.
 - Tiles and cards (Filters, Reading stats, the sort tiles and the recaps) squeeze and spring back when pressed, like Triage's buttons.
-- A starred article now shows its star in the row's left margin, level with the feed line, instead of beside the time.
+- A starred article's star is shown in the accent colour beside the time.
 - The hero card's "new since you last opened" now lasts 10 seconds, or until you open a list, and then shows the normal count.
 - Marking everything read in the app now clears the new-articles notification (or shrinks it to what is still unread), and the refresh indicator on Home no longer covers the "Brief You" title.
 - The bottom bar no longer leaves a faint accent-coloured name behind while you swipe between pages, and a page chosen on the bar now stops without a bounce.
@@ -289,3 +289,4 @@ Open the project in [Android Studio](https://developer.android.com/studio) and r
 Brief You is built on [**Read You**](https://github.com/ReadYouApp/ReadYou) by [Ashinch](https://github.com/Ashinch) and its contributors. All credit for the original app goes to them, and Brief You picks up its updates. If you like the app, consider [supporting Read You](https://ash7.io/sponsor).
 
 Free software under the [**GNU GPL 3.0**](LICENSE). Gemma is provided under Google's Gemma terms; Brief You doesn't include the model, you download it yourself. The README's pictures use [Material Symbols](https://github.com/google/material-design-icons) (Apache 2.0) and Google Sans Flex.
+- Polish: the pinned day no longer shows twice and is pushed out by the next day; a swiped row's shadow fades as it settles; the comment chip is aligned; the nav bar leaves no faint colour on the previous icon while paging; the player's swipe-to-close tray now fades away quickly and the pill stays solid as it leaves; the starred icon is back beside the time in the accent colour; emoji feed icons have a stronger contrast disc.

@@ -154,12 +154,7 @@ fun BriefFeedsPages(
     ) {
         HorizontalPager(
             state = pagerState,
-            // The pages move down with the pull (and stay down while it refreshes), so the refresh indicator
-            // has its own room above them instead of covering the title ("Brief You").
-            modifier =
-                Modifier.fillMaxSize().graphicsLayer {
-                    translationY = 80.dp.toPx() * state.distanceFraction.coerceIn(0f, 1f)
-                },
+            modifier = Modifier.fillMaxSize(),
             key = { filters[it].index },
             // All three pages stay ready (once the screen has settled), so the one you swipe to
             // is already filled in.

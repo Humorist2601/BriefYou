@@ -42,7 +42,12 @@ fun StickyHeader(
  * a 28 dp fade follows it, so articles slide away under it softly; it is drawn above the list.
  */
 @Composable
-fun PinnedDay(dateString: String, color: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
+fun PinnedDay(
+    dateString: String,
+    color: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier,
+    fadeAlpha: () -> Float = { 1f },
+) {
     Row(
         modifier =
             modifier.fillMaxWidth().drawBehind {
@@ -52,6 +57,7 @@ fun PinnedDay(dateString: String, color: androidx.compose.ui.graphics.Color, mod
                     drawRect(
                         brush = com.ay.briefyou.brief.ui.edgeFadeBrush(color, solidAtBottom = false, height = fade),
                         size = androidx.compose.ui.geometry.Size(size.width, fade),
+                        alpha = fadeAlpha(),
                     )
                 }
             },

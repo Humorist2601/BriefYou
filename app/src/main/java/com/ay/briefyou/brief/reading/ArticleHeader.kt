@@ -156,11 +156,13 @@ private fun HeaderChip(
         }
     }
     if (onClick != null) {
+        // Not the Surface(onClick) overload: it pads itself out to a 48 dp touch target, which made this chip
+        // taller than the others and put it lower in the row.
         androidx.compose.material3.Surface(
-            onClick = onClick,
             color = container,
             contentColor = content,
             shape = RoundedCornerShape(50),
+            modifier = Modifier.clip(RoundedCornerShape(50)).clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
             content = label,
         )
     } else {

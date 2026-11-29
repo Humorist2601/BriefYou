@@ -53,7 +53,7 @@ fun SwipeableActionsBox(
   state: SwipeableActionsState = rememberSwipeableActionsState(),
   startActions: List<SwipeAction> = emptyList(),
   endActions: List<SwipeAction> = emptyList(),
-  swipeThreshold: Dp = 80.dp, // Brief You: the cookie (24 dp in, 44 dp wide) is fully uncovered by about 70 dp; nothing fires before
+  swipeThreshold: Dp = 64.dp, // Brief You: a little lower than before (was 80 dp), so the action fires sooner
   backgroundUntilSwipeThreshold: Color = Color.DarkGray,
   content: @Composable BoxScope.() -> Unit
 ) = Box(modifier) {
@@ -85,11 +85,10 @@ fun SwipeableActionsBox(
   val scope = rememberCoroutineScope()
   // Brief You: the row lifts into a rounded card while it is dragged (the tone of the app's other
   // cards, inset 4 dp from the edges, the corners of an article row's press highlight), and settles back into an open row when it is let go.
-  val lift by androidx.compose.animation.core.animateFloatAsState(
-    if (kotlin.math.abs(state.offset.value) > 1f) 1f else 0f,
-    androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 500f),
-    label = "swipeLift",
-  )
+  // The lift follows how far the card is from rest (full at 24 dp), so its shadow and the tray fade in and out
+  // with the movement itself, and don't switch off in one go when the card gets back.
+  val liftPx = with(androidx.compose.ui.platform.LocalDensity.current) { 24.dp.toPx() }
+  val lift: () -> Float = { (kotlin.math.abs(state.offset.value) / liftPx).coerceIn(0f, 1f) }
   val cardShape = remember { CardShape() }
   val cardColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHighest // Brief You: a step lighter than the rows, so the lifted card reads
   // Brief You: the action surface sits behind the card; the card lifts above it (see below).
@@ -109,20 +108,21 @@ fun SwipeableActionsBox(
       .onSizeChanged { state.layoutWidth = it.width }
       .absoluteOffset { IntOffset(x = state.offset.value.roundToInt(), y = 0) }
       .drawBehind {
-        if (lift > 0f) {
+        val lifted = lift()
+        if (lifted > 0f) {
           val inset = CardInset.toPx()
           // A soft shadow under the lifted card: a few faint, growing rounded rectangles.
           for (i in 4 downTo 1) {
             val grow = i * 2.5.dp.toPx()
             drawRoundRect(
-              color = Color.Black.copy(alpha = 0.07f * lift),
+              color = Color.Black.copy(alpha = 0.07f * lifted),
               topLeft = androidx.compose.ui.geometry.Offset(inset - grow, 2.dp.toPx() - grow),
               size = androidx.compose.ui.geometry.Size(size.width - inset * 2 + grow * 2, size.height + grow * 2),
               cornerRadius = androidx.compose.ui.geometry.CornerRadius(CardRadius.toPx() + grow),
             )
           }
           drawRoundRect(
-            color = cardColor.copy(alpha = lift),
+            color = cardColor.copy(alpha = lifted),
             topLeft = androidx.compose.ui.geometry.Offset(inset, 0f),
             size = androidx.compose.ui.geometry.Size(size.width - inset * 2, size.height),
             cornerRadius = androidx.compose.ui.geometry.CornerRadius(CardRadius.toPx()),
@@ -159,7 +159,7 @@ fun SwipeableActionsBox(
 @Composable
 private fun ActionIconBox(
     action: SwipeActionMeta,
-    lift: Float,
+    lift: () -> Float,
     backgroundColor: Color,
     crossed: Boolean,
     modifier: Modifier = Modifier,
@@ -181,7 +181,7 @@ private fun ActionIconBox(
     modifier = modifier.drawBehind {
       val inset = CardInset.toPx()
       drawRoundRect(
-        color = backgroundColor.copy(alpha = backgroundColor.alpha * lift),
+        color = backgroundColor.copy(alpha = backgroundColor.alpha * lift()),
         topLeft = androidx.compose.ui.geometry.Offset(inset, 0f),
         size = androidx.compose.ui.geometry.Size(size.width - inset * 2, size.height),
         cornerRadius = androidx.compose.ui.geometry.CornerRadius(CardRadius.toPx()),
@@ -197,7 +197,7 @@ private fun ActionIconBox(
           layout(placeable.width, placeable.height) { placeable.place(x = x, y = (constraints.maxHeight - placeable.height) / 2) }
         }
         .size(44.dp)
-        .graphicsLayer { scaleX = cookieScale; scaleY = cookieScale; alpha = lift }
+        .graphicsLayer { scaleX = cookieScale; scaleY = cookieScale; alpha = lift() }
         .clip(cookieShape)
         .background(cookieColor),
       contentAlignment = Alignment.Center,

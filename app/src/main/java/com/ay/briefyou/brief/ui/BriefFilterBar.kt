@@ -257,7 +257,10 @@ private fun FilterButton(
     val pressed by interaction.collectIsPressedAsState()
     val pressScale by animateFloatAsState(if (pressed) 0.92f else 1f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "filter press")
     // The icon and name take the pill's colour as it comes near, and go back as it leaves.
-    val content = lerp(colors.onSurfaceVariant, colors.contentColorFor(banner), nearness())
+    // Only when the pill is (nearly) on it: halfway between two buttons neither of them looks chosen, so no
+    // faint accent is left on the button the pill has left.
+    val content = lerp(colors.onSurfaceVariant, colors.contentColorFor(banner), ((nearness() - 0.5f) / 0.45f).coerceIn(0f, 1f))
+    val filled by remember { androidx.compose.runtime.derivedStateOf { nearness() >= 0.8f } }
     val name = item.toName()
     Row(
         modifier =
@@ -273,14 +276,14 @@ private fun FilterButton(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            imageVector = if (selected) item.iconFilled else item.iconOutline,
+            imageVector = if (filled) item.iconFilled else item.iconOutline,
             contentDescription = if (selected) null else name,
             tint = content,
             modifier = Modifier.size(24.dp),
         )
         // The name grows as the pill comes to the button and shrinks as it leaves, in step with the pill
         // (it used to appear and disappear on its own timing, leaving a ghost behind a swiping pill).
-        val amount = { ((nearness() - 0.2f) / 0.6f).coerceIn(0f, 1f) }
+        val amount = { ((nearness() - 0.55f) / 0.4f).coerceIn(0f, 1f) }
         Text(
             text = name,
             color = content,

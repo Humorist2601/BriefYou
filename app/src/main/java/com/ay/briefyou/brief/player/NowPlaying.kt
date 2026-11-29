@@ -254,9 +254,10 @@ fun NowPlayingPill(modifier: Modifier = Modifier) {
     val haptic = LocalHapticFeedback.current
     val dragScope = rememberCoroutineScope()
     val dragX = remember { Animatable(0f) }
+    val trayAlpha = remember { Animatable(1f) } // the red tray fades quickly once the pill is let go, not with its slow flight
     var boxWidth by remember { mutableStateOf(0) }
     var armed by remember { mutableStateOf(false) }
-    LaunchedEffect(live != null) { if (live != null) { dragX.snapTo(0f); armed = false; NowPlayingExit.dir = 0 } }
+    LaunchedEffect(live != null) { if (live != null) { dragX.snapTo(0f); trayAlpha.snapTo(1f); armed = false; NowPlayingExit.dir = 0 } }
     val dismissAt = boxWidth / 3f
     Box(
         modifier = modifier.onSizeChanged { boxWidth = it.width } // Brief You: the caller gives its width and height (the bar group's, see SharedFilterBar)
@@ -270,6 +271,7 @@ fun NowPlayingPill(modifier: Modifier = Modifier) {
                                 val dir = if (dragX.value > 0) 1f else -1f
                                 NowPlayingExit.dir = dir.toInt() // it flies off this way; the bar doesn't also slide it down
                                 NowPlayingExit.flying = true
+                                launch { trayAlpha.animateTo(0f, tween(160)) }
                                 try {
                                     if (c.episode) BriefPlayer.stop() else tts?.stop()
                                     dragX.animateTo(dir * boxWidth * 1.1f, spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium))
@@ -295,13 +297,8 @@ fun NowPlayingPill(modifier: Modifier = Modifier) {
             },
     ) {
     val toRight = dragX.value > 0f
-    // Fades while it flies off in the swipe's direction, so the close moves and fades together (the pill itself
-    // is moved by its own layer below: a fade on a parent would cut off whatever is drawn outside its bounds).
-    val flyAlpha =
-        if (NowPlayingExit.flying) 1f - ((kotlin.math.abs(dragX.value) - dismissAt) / (boxWidth * 1.1f - dismissAt).coerceAtLeast(1f)).coerceIn(0f, 1f)
-        else 1f
     Row(
-        modifier = Modifier.matchParentSize().graphicsLayer { alpha = flyAlpha }.clip(CircleShape)
+        modifier = Modifier.matchParentSize().graphicsLayer { alpha = trayAlpha.value }.clip(CircleShape)
             .background(scheme.errorContainer.copy(alpha = if (dragX.value == 0f) 0f else 1f))
             .padding(horizontal = 22.dp),
         horizontalArrangement = if (toRight) Arrangement.Start else Arrangement.End,
@@ -325,7 +322,7 @@ fun NowPlayingPill(modifier: Modifier = Modifier) {
             if (c.episode) sheet = true
             else runCatching { PlayerIntents.open(context, PlayerIntents.articleOf(tts?.sourceKey), readAloud = true).send() }
         },
-        modifier = Modifier.fillMaxSize().graphicsLayer { translationX = dragX.value; alpha = flyAlpha },
+        modifier = Modifier.fillMaxSize().graphicsLayer { translationX = dragX.value },
         shape = CircleShape,
         color = container,
         contentColor = onContainer,

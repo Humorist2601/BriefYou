@@ -33,7 +33,7 @@ const val EMOJI_PREFIX = "emoji:"
 const val SAVED_ARTICLES_ICON = "icon:bookmark"
 
 /** Emoji whose main colour is lighter than this get a deep disc, the others a pale one (Brief You). */
-private const val EMOJI_LIGHT_LUMINANCE = 0.22f
+private const val EMOJI_LIGHT_LUMINANCE = 0.2f
 
 @Composable
 fun FeedIcon(
@@ -64,9 +64,9 @@ fun FeedIcon(
         // mid-tone emoji, a deep one for light emoji (a tint of the same lightness hid the emoji).
         val disc =
             if (accent.luminance() > EMOJI_LIGHT_LUMINANCE) {
-                accent.copy(alpha = 0.55f).compositeOver(Color(0xFF14121A))
+                accent.copy(alpha = 0.22f).compositeOver(Color(0xFF121016))
             } else {
-                accent.copy(alpha = 0.24f).compositeOver(Color.White)
+                accent.copy(alpha = 0.18f).compositeOver(Color.White)
             }
         Box(
             modifier = modifier.size(size).clip(CircleShape).background(disc),
