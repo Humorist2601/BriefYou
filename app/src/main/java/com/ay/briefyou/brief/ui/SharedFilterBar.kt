@@ -189,8 +189,6 @@ fun SharedFilterBar(
             val s = shown ?: return@AnimatedVisibility
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 val density = androidx.compose.ui.platform.LocalDensity.current
-                var boxWidth by remember { androidx.compose.runtime.mutableIntStateOf(0) }
-                var barWidth by remember { androidx.compose.runtime.mutableIntStateOf(0) }
                 val groupExtra = with(density) { (BottomBarHeight + ToolbarToButtonGap).roundToPx() }
                 // Slides up from behind the bar, and back down behind it when closed. The gap
                 // under it matches the one above it (to the top of the screen's list space).
@@ -219,24 +217,19 @@ fun SharedFilterBar(
                     MaterialTheme.motionScheme.defaultSpatialSpec(),
                     label = "toolbar place",
                 )
-                Box(
+                // The bar and the AI button are placed together, by this layout, from the bar's width as it is in this very
+                // frame. (They used to be centred from a width read back after layout, one frame late: while the bar
+                // changed width during a swipe, the whole group shivered sideways.)
+                androidx.compose.ui.layout.Layout(
                     modifier =
                         Modifier.fillMaxWidth()
                             .windowInsetsPadding(NavigationBarDefaults.windowInsets)
                             .padding(start = 16.dp, end = 16.dp, top = FILTER_BAR_TOP_PADDING, bottom = BarScreenOffset)
                             // Always the bar's height: the AI button's open menu reaches up out of
                             // it, so nothing above (the "now playing" pill) moves.
-                            .height(BottomBarHeight)
-                            .onSizeChanged { boxWidth = it.width }
-                ) {
+                            .height(BottomBarHeight),
+                    content = {
                     BriefFilterBar(
-                        modifier =
-                            Modifier.align(Alignment.BottomStart)
-                                .onSizeChanged { barWidth = it.width }
-                                .offset {
-                                    val x = ((boxWidth - barWidth - aiShown * groupExtra) / 2f).toInt()
-                                    IntOffset(x.coerceAtLeast(0), 0)
-                                },
                         filter = s.filter,
                         pagerState = s.pagerState,
                         filterOnClick = {
@@ -252,11 +245,6 @@ fun SharedFilterBar(
                         visible = s.ai != null,
                         // The group's right end (the toolbar is at its left, see above), counted
                         // from the right edge, where the button would otherwise sit.
-                        modifier =
-                            Modifier.align(Alignment.BottomEnd).offset {
-                                val barX = ((boxWidth - barWidth - groupExtra) / 2).coerceAtLeast(0)
-                                IntOffset(barX + barWidth + groupExtra - boxWidth, 0)
-                            },
                         enter = scaleIn(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
                         exit = scaleOut(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
                     ) {
@@ -270,6 +258,22 @@ fun SharedFilterBar(
                                 Modifier.wrapContentSize(Alignment.BottomEnd, unbounded = true)
                                     .offset(x = AiButtonMenuMargin, y = AiButtonMenuMargin),
                         )
+                    }
+                    },
+                ) { measurables, constraints ->
+                    val w = constraints.maxWidth
+                    val h = constraints.maxHeight
+                    val loose = constraints.copy(minWidth = 0, minHeight = 0)
+                    val bar = measurables[0].measure(loose)
+                    val ai = measurables.getOrNull(1)?.measure(loose)
+                    layout(w, h) {
+                        // The group (bar, then the AI button) is centred; with the button it sits a little left of the
+                        // middle, gliding back as the button goes.
+                        bar.place(((w - bar.width - aiShown * groupExtra) / 2f).toInt().coerceAtLeast(0), h - bar.height)
+                        if (ai != null) {
+                            val groupLeft = ((w - bar.width - groupExtra) / 2f).toInt().coerceAtLeast(0)
+                            ai.place(groupLeft + bar.width + groupExtra - ai.width, h - ai.height)
+                        }
                     }
                 }
             }

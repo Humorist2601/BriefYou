@@ -158,12 +158,14 @@ fun FeedsPage(
     }
     val oldestUnread by feedsViewModel.oldestUnread.collectAsState()
     val newSinceOpen by feedsViewModel.newSinceOpen.collectAsState()
-    // Brief You: the card's "new since you last opened" lasts 10 seconds (counted from when it first shows),
+    // Brief You: the card's "new since you last opened" lasts 10 seconds (counted from when it first shows and no refresh is running),
     // or until you open a list; coming back to the app after being away starts it again.
+    var isSyncing by remember { mutableStateOf(false) } // Brief You: declared here, the "new" timer waits for it
     var newDismissed by remember { mutableStateOf(false) }
     var newEpoch by remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    LaunchedEffect(newEpoch, newSinceOpen > 0) {
-        if (newSinceOpen > 0 && !newDismissed) {
+    // The 10 seconds start once the refresh has stopped (a refresh running restarts it).
+    LaunchedEffect(newEpoch, newSinceOpen > 0, isSyncing) {
+        if (newSinceOpen > 0 && !newDismissed && !isSyncing) {
             kotlinx.coroutines.delay(10_000)
             newDismissed = true
         }
@@ -176,7 +178,6 @@ fun FeedsPage(
     val oldestFeedId by feedsViewModel.oldestFeedId.collectAsState()
     val cameOutTodayPerFeed by feedsViewModel.cameOutTodayPerFeed.collectAsState()
 
-    var isSyncing by remember { mutableStateOf(false) }
     val syncingState = rememberPullToRefreshState()
     val syncingScope = rememberCoroutineScope()
     val doSync: () -> Unit = {

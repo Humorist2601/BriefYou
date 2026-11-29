@@ -137,18 +137,34 @@ fun BriefFilterBar(
     LaunchedEffect(pagerState?.isScrollInProgress) { if (pagerState?.isScrollInProgress == false) chosenOnBar = false }
     var dragPosition by remember { mutableFloatStateOf(selected.toFloat()) }
     val settle = remember { Animatable(selected.toFloat()) }
-    LaunchedEffect(selected) {
-        settle.animateTo(
-            selected.toFloat(),
-            spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow),
-        )
+    // Where the pages are, in filters (the page, plus how far the swipe is into the next one).
+    fun pagerPosition(): Float =
+        if (pagerState == null) selected.toFloat()
+        else (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, (count - 1).toFloat())
+    // The pill is driven by the pages while they are swiped (and no finger is on the bar).
+    fun followsPages(): Boolean = pagerState != null && pagerState.isScrollInProgress && !chosenOnBar && !dragging
+    val following = followsPages()
+    // The pill's three sources (a finger, the pages, the settling spring) must agree at every hand-over, or the
+    // pill jumps. While the pages drive it, the spring is kept on the pill's own position; so when the swipe
+    // ends and the spring takes over, it starts exactly where the pill is. (The filter changes half way
+    // through a swipe, and the old spring ran off on its own from then on, so at the end the pill jumped to
+    // wherever it had got to and wobbled.)
+    LaunchedEffect(following) {
+        if (following) androidx.compose.runtime.snapshotFlow { pagerPosition() }.collect { settle.snapTo(it) }
+    }
+    LaunchedEffect(selected, following) {
+        if (!following) {
+            settle.animateTo(
+                selected.toFloat(),
+                spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow),
+            )
+        }
     }
     // Where the pill is, in filters: under the finger, with the pages while they are swiped, else settling.
     fun position(): Float =
         when {
             dragging -> dragPosition
-            pagerState != null && pagerState.isScrollInProgress && !chosenOnBar ->
-                (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, (count - 1).toFloat())
+            followsPages() -> pagerPosition()
             else -> settle.value
         }
     val jiggle = rememberNavPillJiggle { position() }
@@ -157,14 +173,28 @@ fun BriefFilterBar(
     val shownIndex by remember { androidx.compose.runtime.derivedStateOf { NavPillMath.nearestIndex(position(), count) } }
 
     fun centreOf(i: Int) = geometry.lefts[i] + geometry.widths[i] / 2f
-    fun positionForFinger(x: Float): Float {
-        if (x <= centreOf(0)) return 0f
-        for (i in 0 until count - 1) {
-            val a = centreOf(i)
-            val b = centreOf(i + 1)
-            if (x < b) return i + (x - a) / (b - a).coerceAtLeast(1f)
+    // The pill's centre at position p, from where the buttons are now.
+    fun pillCentre(p: Float): Float {
+        val q = p.coerceIn(0f, (count - 1).toFloat())
+        val i0 = q.toInt().coerceIn(0, count - 1)
+        val i1 = (i0 + 1).coerceAtMost(count - 1)
+        val f = q - i0
+        return centreOf(i0) + (centreOf(i1) - centreOf(i0)) * f
+    }
+    /**
+     * The position that puts the pill's centre under [x]. The buttons change width with the position, so
+     * where the finger is can't simply be looked up in the current layout (that made the pill shiver under
+     * the finger: every step changed the widths and so the map); it is walked towards from [from] instead,
+     * a step at a time, with the local distance between two buttons.
+     */
+    fun positionForCentre(x: Float, from: Float): Float {
+        var p = from.coerceIn(0f, (count - 1).toFloat())
+        repeat(3) {
+            val i0 = p.toInt().coerceIn(0, (count - 2).coerceAtLeast(0))
+            val pitch = (centreOf((i0 + 1).coerceAtMost(count - 1)) - centreOf(i0)).coerceAtLeast(1f)
+            p = (p + (x - pillCentre(p)) / pitch).coerceIn(0f, (count - 1).toFloat())
         }
-        return (count - 1).toFloat()
+        return p
     }
 
     // One rule for everything that moves: each button's name is as wide as the pill is near it, and the pill
@@ -184,12 +214,19 @@ fun BriefFilterBar(
                         // A tap is handled by the button itself; only a sideways drag moves the pill.
                         val start = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
                         if (start == null) return@awaitEachGesture
+                        // Taken by the pill where it is (a finger on the pill keeps its place on it); a finger
+                        // starting on another button brings the pill under it.
+                        val from = position()
+                        val grab = start.position.x - pillCentre(from)
+                        val held = kotlin.math.abs(grab) <= geometry.widths[NavPillMath.nearestIndex(from, count)] / 2f
+                        val grabOffset = if (held) grab else 0f
+                        dragPosition = from
                         dragging = true
-                        dragPosition = positionForFinger(start.position.x)
+                        dragPosition = positionForCentre(start.position.x - grabOffset, from)
                         var tick = NavPillMath.nearestIndex(dragPosition, count)
                         val finished =
                             horizontalDrag(start.id) { change ->
-                                dragPosition = positionForFinger(change.position.x)
+                                dragPosition = positionForCentre(change.position.x - grabOffset, dragPosition)
                                 change.consume()
                                 val index = NavPillMath.closestIndexWithHysteresis(tick, dragPosition, count)
                                 if (index != tick) {
@@ -345,12 +382,22 @@ private fun FilterButton(
                 .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = if (onPill) item.iconFilled else item.iconOutline,
-            contentDescription = if (selected) null else name,
-            tint = content,
-            modifier = Modifier.size(24.dp),
-        )
+        // Outline into filled as the pill comes (the same blend in both copies of the row, so the pill's edge never
+        // cuts an icon that is a different shape on each side of it).
+        Box(Modifier.size(24.dp)) {
+            Icon(
+                imageVector = item.iconOutline,
+                contentDescription = if (selected) null else name,
+                tint = content,
+                modifier = Modifier.size(24.dp).graphicsLayer { alpha = 1f - amount() },
+            )
+            Icon(
+                imageVector = item.iconFilled,
+                contentDescription = null,
+                tint = content,
+                modifier = Modifier.size(24.dp).graphicsLayer { alpha = amount() },
+            )
+        }
         // The name is as wide as the pill is near this button (1 on it, 0 a button away), the same number the
         // pill is drawn from, so the two can't disagree.
         Text(
@@ -367,7 +414,10 @@ private fun FilterButton(
                         layout(w, placeable.height) { placeable.placeRelative(0, 0) }
                     }
                     .clipToBounds()
-                    .graphicsLayer { alpha = amount() }
+                    // The name is only drawn in the pill's copy of the row, so it is only ever seen inside the
+                    // pill: the bar's copy lays it out (same widths) but leaves it invisible. A name sat outside
+                    // the pill's edge as it arrived before.
+                    .graphicsLayer { alpha = if (onPill) amount() else 0f }
                     .padding(start = 8.dp, end = 4.dp),
         )
     }
