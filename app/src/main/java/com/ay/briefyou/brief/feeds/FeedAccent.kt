@@ -151,6 +151,29 @@ object FeedAccent {
         return colorOf(bitmap)
     }
 
+    private val emojiLightness = ConcurrentHashMap<String, Float>()
+
+    /**
+     * How light an emoji itself is, 0 (black) to 100 (white): the average CIE lightness of its visible pixels, as the
+     * system emoji font draws it. Independent of the theme and of the feed's accent (which is always a light tone in
+     * the dark theme and a dark one in the light theme), so the disc behind an emoji can be chosen to stand apart
+     * from the emoji. Worked out once per emoji (a 64 px drawing) and remembered.
+     */
+    fun lightnessOfEmoji(emoji: String): Float =
+        emojiLightness.getOrPut(emoji) {
+            val bmp = renderEmoji(emoji)
+            var sum = 0.0
+            var n = 0
+            for (y in 0 until bmp.height) for (x in 0 until bmp.width) {
+                val px = bmp.getPixel(x, y)
+                if ((px ushr 24) < 128) continue
+                sum += argbToLab(px)[0]
+                n++
+            }
+            bmp.recycle()
+            if (n == 0) 50f else (sum / n).toFloat()
+        }
+
     /** Draws an emoji with the system emoji font so its colors can be sampled like an icon. */
     private fun renderEmoji(emoji: String): Bitmap {
         val size = 64

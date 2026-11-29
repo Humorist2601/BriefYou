@@ -256,6 +256,7 @@ fun NowPlayingPill(modifier: Modifier = Modifier) {
     val dragX = remember { Animatable(0f) }
     val trayAlpha = remember { Animatable(1f) } // the red tray fades quickly once the pill is let go, not with its slow flight
     var boxWidth by remember { mutableStateOf(0) }
+    val flyDistance = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp.toPx() }
     var armed by remember { mutableStateOf(false) }
     LaunchedEffect(live != null) { if (live != null) { dragX.snapTo(0f); trayAlpha.snapTo(1f); armed = false; NowPlayingExit.dir = 0 } }
     val dismissAt = boxWidth / 3f
@@ -274,7 +275,7 @@ fun NowPlayingPill(modifier: Modifier = Modifier) {
                                 launch { trayAlpha.animateTo(0f, tween(160)) }
                                 try {
                                     if (c.episode) BriefPlayer.stop() else tts?.stop()
-                                    dragX.animateTo(dir * boxWidth * 1.1f, spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium))
+                                    dragX.animateTo(dir * flyDistance, tween(220, easing = androidx.compose.animation.core.FastOutLinearInEasing)) // all the way past the screen's edge (not just the pill's own width, which left its end on screen), no overshoot, a fixed length
                                 } finally {
                                     NowPlayingExit.flying = false
                                 }

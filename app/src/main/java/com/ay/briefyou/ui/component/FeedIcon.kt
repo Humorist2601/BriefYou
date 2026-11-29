@@ -32,8 +32,8 @@ const val EMOJI_PREFIX = "emoji:"
 /** The icon of Read later's Saved Articles feed: a bookmark, drawn like the letter icons (Brief You). */
 const val SAVED_ARTICLES_ICON = "icon:bookmark"
 
-/** Emoji whose main colour is lighter than this get a deep disc, the others a pale one (Brief You). */
-private const val EMOJI_LIGHT_LUMINANCE = 0.2f
+/** Emoji lighter than this (CIE lightness, 0-100) get a deep disc, the others a pale one (Brief You). */
+private const val EMOJI_LIGHT_LIGHTNESS = 55f
 
 @Composable
 fun FeedIcon(
@@ -60,20 +60,20 @@ fun FeedIcon(
         // On a circle in the feed's name colour (taken from the emoji itself), like the website
         // icons and the Material icons are round.
         val accent = com.ay.briefyou.brief.feeds.rememberFeedAccent(iconUrl) ?: MaterialTheme.colorScheme.primary
-        // A tint of the emoji's own colour that stands apart from it: a pale tint for dark or
-        // mid-tone emoji, a deep one for light emoji (a tint of the same lightness hid the emoji).
+        // A disc that stands apart from the emoji itself: deep for a light emoji, pale for a dark or mid-tone
+        // one, chosen from the emoji's own lightness (the accent can't tell: it is always light in the dark
+        // theme and dark in the light theme). Tinted faintly with the accent.
+        val emoji = iconUrl.removePrefix(EMOJI_PREFIX)
+        val lightEmoji = androidx.compose.runtime.remember(emoji) { com.ay.briefyou.brief.feeds.FeedAccent.lightnessOfEmoji(emoji) >= EMOJI_LIGHT_LIGHTNESS }
         val disc =
-            if (accent.luminance() > EMOJI_LIGHT_LUMINANCE) {
-                accent.copy(alpha = 0.22f).compositeOver(Color(0xFF121016))
-            } else {
-                accent.copy(alpha = 0.18f).compositeOver(Color.White)
-            }
+            if (lightEmoji) accent.copy(alpha = 0.16f).compositeOver(Color(0xFF0F0D13))
+            else accent.copy(alpha = 0.14f).compositeOver(Color.White)
         Box(
             modifier = modifier.size(size).clip(CircleShape).background(disc),
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = iconUrl.removePrefix(EMOJI_PREFIX),
+                text = emoji,
                 fontSize = (size.value * 0.58f).sp,
                 lineHeight = (size.value * 0.68f).sp,
                 maxLines = 1,

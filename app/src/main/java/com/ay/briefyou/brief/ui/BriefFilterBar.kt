@@ -1,6 +1,14 @@
 package com.ay.briefyou.brief.ui
 
 import android.view.SoundEffectConstants
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -111,9 +119,11 @@ fun BriefFilterBar(
     val selected = items.indexOf(filter).coerceAtLeast(0)
     val banner = bannerContainer()
 
-    // Where each filter's button is in the row: left edge and width, in pixels.
-    val lefts = remember { mutableStateListOf(*FloatArray(count).toTypedArray()) }
-    val widths = remember { mutableStateListOf(*FloatArray(count).toTypedArray()) }
+    // Where each filter's button is in the row (left edge and width, in pixels), written by the row's own layout
+    // pass, so the pill and the buttons are always from the same frame (reading them back through
+    // onGloballyPositioned made the pill lag a frame behind the labels).
+    val geometry = remember { BarGeometry(count) }
+    val interactions = remember { List(count) { MutableInteractionSource() } }
 
     val scope = rememberCoroutineScope()
     val currentSelected by rememberUpdatedState(selected)
@@ -146,7 +156,7 @@ fun BriefFilterBar(
     // changes half way through a swipe), so the old button doesn't keep it after the pill has left.
     val shownIndex by remember { androidx.compose.runtime.derivedStateOf { NavPillMath.nearestIndex(position(), count) } }
 
-    fun centreOf(i: Int) = lefts[i] + widths[i] / 2f
+    fun centreOf(i: Int) = geometry.lefts[i] + geometry.widths[i] / 2f
     fun positionForFinger(x: Float): Float {
         if (x <= centreOf(0)) return 0f
         for (i in 0 until count - 1) {
@@ -157,29 +167,17 @@ fun BriefFilterBar(
         return (count - 1).toFloat()
     }
 
-    Row(
+    // One rule for everything that moves: each button's name is as wide as the pill is near it, and the pill
+    // is drawn from the same position. The row is drawn twice: the buttons in the bar's colours, and over
+    // them a copy in the pill's colours (filled icons) that is only visible inside the pill. So whatever the
+    // pill covers, even half of an icon, has the pill's colours, and nothing outside it does: no thresholds
+    // that leave a faint colour behind on the button the pill has left.
+    Box(
         modifier =
             modifier
                 .glass(CircleShape)
                 .height(BottomBarHeight)
-                .padding(horizontal = 8.dp)
                 .selectableGroup()
-                .drawBehind {
-                    // The pill: between the two buttons the position is between, with the wobble.
-                    val p = position().coerceIn(0f, (count - 1).toFloat())
-                    val i0 = p.toInt().coerceIn(0, count - 1)
-                    val i1 = (i0 + 1).coerceAtMost(count - 1)
-                    val f = p - i0
-                    val w = widths[i0] + (widths[i1] - widths[i0]) * f
-                    if (w > 0f) {
-                        val x = lefts[i0] + (lefts[i1] - lefts[i0]) * f
-                        val h = 48.dp.toPx()
-                        val top = (size.height - h) / 2f
-                        scale(jiggle.scaleX, jiggle.scaleY, pivot = Offset(x + w / 2f, size.height / 2f)) {
-                            drawRoundRect(banner, topLeft = Offset(x, top), size = Size(w, h), cornerRadius = CornerRadius(h / 2f))
-                        }
-                    }
-                }
                 .pointerInput(count) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
@@ -219,24 +217,93 @@ fun BriefFilterBar(
                         }
                     }
                 },
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        items.forEachIndexed { index, item ->
-            FilterButton(
-                item = item,
-                selected = index == shownIndex,
-                banner = banner,
-                nearness = { NavPillMath.proximity(position(), index) },
-                modifier =
-                    Modifier.onGloballyPositioned {
-                        lefts[index] = it.positionInParent().x
-                        widths[index] = it.size.width.toFloat()
+        BarRow(geometry = geometry) {
+            items.forEachIndexed { index, item ->
+                FilterButton(
+                    item = item,
+                    selected = index == shownIndex,
+                    onPill = false,
+                    amount = { NavPillMath.proximity(position(), index) },
+                    interaction = interactions[index],
+                ) {
+                    view.playSoundEffect(SoundEffectConstants.CLICK)
+                    if (index != selected) chosenOnBar = true // the page only moves for a different filter
+                    filterOnClick(item)
+                }
+            }
+        }
+        BarRow(
+            geometry = null,
+            modifier =
+                Modifier.clearAndSetSemantics {}
+                    .drawWithContent {
+                        // The pill, between the two buttons the position is between, with the wobble: it fills
+                        // itself with its colour and shows the pill-coloured copy of the row inside it.
+                        val p = position().coerceIn(0f, (count - 1).toFloat())
+                        val i0 = p.toInt().coerceIn(0, count - 1)
+                        val i1 = (i0 + 1).coerceAtMost(count - 1)
+                        val f = p - i0
+                        val w = geometry.widths[i0] + (geometry.widths[i1] - geometry.widths[i0]) * f
+                        if (w > 0f) {
+                            val x = geometry.lefts[i0] + (geometry.lefts[i1] - geometry.lefts[i0]) * f
+                            val h = 48.dp.toPx()
+                            val hw = w / 2f * jiggle.scaleX
+                            val hh = h / 2f * jiggle.scaleY
+                            val cx = x + w / 2f
+                            val cy = size.height / 2f
+                            val pill =
+                                Path().apply {
+                                    addRoundRect(RoundRect(cx - hw, cy - hh, cx + hw, cy + hh, CornerRadius(minOf(hw, hh))))
+                                }
+                            clipPath(pill) {
+                                drawRect(banner)
+                                this@drawWithContent.drawContent()
+                            }
+                        }
                     },
-            ) {
-                view.playSoundEffect(SoundEffectConstants.CLICK)
-                if (index != selected) chosenOnBar = true // the page only moves for a different filter
-                filterOnClick(item)
+        ) {
+            items.forEachIndexed { index, item ->
+                FilterButton(
+                    item = item,
+                    selected = false,
+                    onPill = true,
+                    amount = { NavPillMath.proximity(position(), index) },
+                    interaction = interactions[index],
+                    onClick = null,
+                )
+            }
+        }
+    }
+}
+
+/** Where the buttons are in the row, written during its layout (see [BarRow]). */
+private class BarGeometry(count: Int) {
+    val lefts = FloatArray(count)
+    val widths = FloatArray(count)
+}
+
+/**
+ * The row of buttons, 8 dp in from the bar's ends and 4 dp apart. It writes where each button is into [geometry]
+ * as it places them, so whatever is drawn from it is from the same frame.
+ */
+@Composable
+private fun BarRow(geometry: BarGeometry?, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Layout(content = content, modifier = modifier) { measurables, constraints ->
+        val pad = 8.dp.roundToPx()
+        val gap = 4.dp.roundToPx()
+        val placeables = measurables.map { it.measure(Constraints()) }
+        val width = pad * 2 + placeables.sumOf { it.width } + gap * (placeables.size - 1).coerceAtLeast(0)
+        val height = if (constraints.hasBoundedHeight) constraints.maxHeight else BottomBarHeight.roundToPx()
+        layout(constraints.constrainWidth(width), height) {
+            var x = pad
+            placeables.forEachIndexed { i, placeable ->
+                placeable.placeRelative(x, (height - placeable.height) / 2)
+                geometry?.let {
+                    it.lefts[i] = x.toFloat()
+                    it.widths[i] = placeable.width.toFloat()
+                }
+                x += placeable.width + gap
             }
         }
     }
@@ -247,20 +314,17 @@ fun BriefFilterBar(
 private fun FilterButton(
     item: Filter,
     selected: Boolean,
-    banner: Color,
-    nearness: () -> Float,
+    onPill: Boolean,
+    amount: () -> Float,
+    interaction: MutableInteractionSource,
     modifier: Modifier = Modifier,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
 ) {
     val colors = MaterialTheme.colorScheme
-    val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val pressScale by animateFloatAsState(if (pressed) 0.92f else 1f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "filter press")
-    // The icon and name take the pill's colour as it comes near, and go back as it leaves.
-    // Only when the pill is (nearly) on it: halfway between two buttons neither of them looks chosen, so no
-    // faint accent is left on the button the pill has left.
-    val content = lerp(colors.onSurfaceVariant, colors.contentColorFor(banner), ((nearness() - 0.5f) / 0.45f).coerceIn(0f, 1f))
-    val filled by remember { androidx.compose.runtime.derivedStateOf { nearness() >= 0.8f } }
+    // The bar's own colours, or the pill's in the copy that shows inside the pill.
+    val content = if (onPill) colors.contentColorFor(bannerContainer()) else colors.onSurfaceVariant
     val name = item.toName()
     Row(
         modifier =
@@ -271,19 +335,24 @@ private fun FilterButton(
                 }
                 .height(48.dp)
                 .clip(CircleShape)
-                .selectable(selected = selected, interactionSource = interaction, indication = null, role = Role.Tab, onClick = onClick)
+                .then(
+                    if (onClick != null) {
+                        Modifier.selectable(selected = selected, interactionSource = interaction, indication = null, role = Role.Tab, onClick = onClick)
+                    } else {
+                        Modifier
+                    },
+                )
                 .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            imageVector = if (filled) item.iconFilled else item.iconOutline,
+            imageVector = if (onPill) item.iconFilled else item.iconOutline,
             contentDescription = if (selected) null else name,
             tint = content,
             modifier = Modifier.size(24.dp),
         )
-        // The name grows as the pill comes to the button and shrinks as it leaves, in step with the pill
-        // (it used to appear and disappear on its own timing, leaving a ghost behind a swiping pill).
-        val amount = { ((nearness() - 0.55f) / 0.4f).coerceIn(0f, 1f) }
+        // The name is as wide as the pill is near this button (1 on it, 0 a button away), the same number the
+        // pill is drawn from, so the two can't disagree.
         Text(
             text = name,
             color = content,
