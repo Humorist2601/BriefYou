@@ -673,9 +673,10 @@ private fun rememberMotionAllowed(resumed: Boolean): Boolean {
  */
 @Composable
 private fun FaintCookies(animate: Boolean, modifier: Modifier = Modifier) {
-    val cookie = remember { MaterialShapes.Cookie12Sided.toPath() }
-    val pill = remember { MaterialShapes.Pill.toPath() }
-    val square = remember { MaterialShapes.Square.toPath() }
+    // (toPath is itself @Composable and keeps the path for as long as the shape stays the same)
+    val cookie = MaterialShapes.Cookie12Sided.toPath()
+    val pill = MaterialShapes.Pill.toPath()
+    val square = MaterialShapes.Square.toPath()
     // Turning only while the screen is in front and nothing is opening over it.
     val resumed = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
         .currentStateFlow.collectAsState().value.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
