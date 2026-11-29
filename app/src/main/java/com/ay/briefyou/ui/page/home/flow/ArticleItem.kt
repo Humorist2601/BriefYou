@@ -168,9 +168,11 @@ fun ArticleItem(
     val rowClick = onClick // Brief You
     val rowLongClick = onLongClick // Brief You
 
+    // Brief You: a starred article shows a star in the left margin, level with the feed line.
+    Box(modifier = modifier) {
     Column(
         modifier =
-            modifier
+            Modifier
                 .padding(horizontal = 4.dp) // Brief You: 16 dp from the edge in all, like Home
                 .clip(Shape20)
                 .combinedClickable(onClick = onClick, onLongClick = onLongClick)
@@ -221,11 +223,6 @@ fun ArticleItem(
                 } // Brief You
 
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier) {
-                    // Starred
-                    if (isStarred) {
-                        StarredIcon()
-                    }
-
                     if (articleListDate.value) {
                         // Time
                         Text(
@@ -251,10 +248,6 @@ fun ArticleItem(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.labelMedium,
                         )
-                        // Starred
-                        if (isStarred) {
-                            StarredIcon()
-                        }
                     }
                     com.ay.briefyou.brief.filters.WatchedChip(title, isUnread) // Brief You: watched words
                 }
@@ -290,13 +283,6 @@ fun ArticleItem(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
-                    if (!articleListFeedName.value && !articleListDate.value) {
-                        if (isStarred) {
-                            StarredIcon()
-                        } else {
-                            Spacer(modifier = Modifier.width(16.dp))
-                        }
-                    }
                 }
 
                 // Description
@@ -337,21 +323,15 @@ fun ArticleItem(
             }
         }
     }
-}
-
-@Composable
-fun StarredIcon(modifier: Modifier = Modifier) {
-    val fontSize = LocalTextStyle.current.fontSize
-    val iconSize = with(LocalDensity.current) { fontSize.toDp() }
-
-    Icon(
-        modifier = modifier
-            .size(iconSize)
-            .padding(end = 2.dp),
-        imageVector = Icons.Rounded.Star,
-        contentDescription = stringResource(R.string.starred),
-        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-    )
+    if (isStarred) {
+        Icon(
+            imageVector = Icons.Rounded.Star,
+            contentDescription = null, // the row's own description already says "starred"
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.align(Alignment.TopStart).padding(start = 3.dp, top = 15.dp).size(10.dp),
+        )
+    }
+    } // Box
 }
 
 private const val PositionalThresholdFraction = 0.4f

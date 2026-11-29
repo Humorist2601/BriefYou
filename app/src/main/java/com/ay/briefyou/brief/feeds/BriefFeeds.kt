@@ -30,6 +30,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -70,7 +71,9 @@ fun rememberBriefFeedsPager(filterState: FilterState, feedsViewModel: FeedsViewM
     // slides past the pages in between, those must not become the filter.
     val latestFilterState by rememberUpdatedState(filterState)
     var slidingToPage by remember { mutableStateOf(false) }
-    val pageSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    // No bounce: with the default (slightly bouncy) spring the pages overshot a little on arrival and came
+    // back, which looked like the title animating again after the slide had stopped.
+    val pageSpec = androidx.compose.animation.core.spring<Float>(dampingRatio = 1f, stiffness = 380f)
     LaunchedEffect(currentPage) {
         // A swipe changes the filter itself, half way; the pager is then already on that page and
         // finishes the swipe on its own. Animating here too would fight your finger (and the fling)
@@ -151,7 +154,12 @@ fun BriefFeedsPages(
     ) {
         HorizontalPager(
             state = pagerState,
-            modifier = Modifier.fillMaxSize(),
+            // The pages move down with the pull (and stay down while it refreshes), so the refresh indicator
+            // has its own room above them instead of covering the title ("Brief You").
+            modifier =
+                Modifier.fillMaxSize().graphicsLayer {
+                    translationY = 80.dp.toPx() * state.distanceFraction.coerceIn(0f, 1f)
+                },
             key = { filters[it].index },
             // All three pages stay ready (once the screen has settled), so the one you swipe to
             // is already filled in.

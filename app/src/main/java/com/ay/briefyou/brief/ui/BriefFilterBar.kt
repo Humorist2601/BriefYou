@@ -29,6 +29,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.draw.clipToBounds
+import kotlin.math.roundToInt
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.graphics.lerp
@@ -139,7 +142,9 @@ fun BriefFilterBar(
             else -> settle.value
         }
     val jiggle = rememberNavPillJiggle { position() }
-    val shownIndex = if (dragging) NavPillMath.nearestIndex(dragPosition, count) else selected
+    // The filled icon belongs to whichever button the pill is nearest (not to the chosen filter, which only
+    // changes half way through a swipe), so the old button doesn't keep it after the pill has left.
+    val shownIndex by remember { androidx.compose.runtime.derivedStateOf { NavPillMath.nearestIndex(position(), count) } }
 
     fun centreOf(i: Int) = lefts[i] + widths[i] / 2f
     fun positionForFinger(x: Float): Float {
@@ -273,20 +278,26 @@ private fun FilterButton(
             tint = content,
             modifier = Modifier.size(24.dp),
         )
-        AnimatedVisibility(
-            visible = selected,
-            enter = expandHorizontally(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
-            exit = shrinkHorizontally(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
-        ) {
-            Text(
-                text = name,
-                color = content,
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 8.dp, end = 4.dp),
-            )
-        }
+        // The name grows as the pill comes to the button and shrinks as it leaves, in step with the pill
+        // (it used to appear and disappear on its own timing, leaving a ghost behind a swiping pill).
+        val amount = { ((nearness() - 0.2f) / 0.6f).coerceIn(0f, 1f) }
+        Text(
+            text = name,
+            color = content,
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            softWrap = false,
+            modifier =
+                Modifier
+                    .layout { measurable, _ ->
+                        val placeable = measurable.measure(androidx.compose.ui.unit.Constraints())
+                        val w = (placeable.width * amount()).roundToInt()
+                        layout(w, placeable.height) { placeable.placeRelative(0, 0) }
+                    }
+                    .clipToBounds()
+                    .graphicsLayer { alpha = amount() }
+                    .padding(start = 8.dp, end = 4.dp),
+        )
     }
 }
 

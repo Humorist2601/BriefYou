@@ -57,7 +57,8 @@ fun EmptyListState(pagingItems: LazyPagingItems<ArticleFlowItem>?, filter: Filte
         }
     AnimatedVisibility(
         visible = show,
-        enter = fadeIn(tween(150)) + scaleIn(tween(150), initialScale = 0.9f),
+        // after the last row has faded out (a short wait), so it doesn't pop in over it
+        enter = fadeIn(tween(220, delayMillis = 140)) + scaleIn(tween(220, delayMillis = 140), initialScale = 0.9f),
         modifier = Modifier.fillMaxSize(),
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

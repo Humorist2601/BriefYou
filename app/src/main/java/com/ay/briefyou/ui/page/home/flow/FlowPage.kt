@@ -320,7 +320,7 @@ fun FlowPage(
 
                 if (index != -1) {
                     scrollAppBarToCollapsed()
-                    listState.animateScrollToItem(com.ay.briefyou.brief.list.lazyIndexOf(itemList.orEmpty(), index, articleListDateStickyHeader.value), scrollOffset = -200) // Brief You: the list's own row
+                    listState.animateScrollToItem(com.ay.briefyou.brief.list.lazyIndexOf(itemList.orEmpty(), index, false), scrollOffset = -200) // Brief You: the list's own row
                 }
             }
         }
@@ -349,7 +349,7 @@ fun FlowPage(
                     }
                 if (index != -1 && !onScreen) {
                     snapAppBarToCollapsed()
-                    listState.requestScrollToItem(com.ay.briefyou.brief.list.lazyIndexOf(itemList.orEmpty(), index, articleListDateStickyHeader.value), scrollOffset = -400) // Brief You: the list's own row
+                    listState.requestScrollToItem(com.ay.briefyou.brief.list.lazyIndexOf(itemList.orEmpty(), index, false), scrollOffset = -400) // Brief You: the list's own row
                 }
             }
         }
@@ -797,39 +797,7 @@ fun FlowPage(
                             )
                             .also { currentPullToLoadState = it }
 
-                    // Brief You: once the list has moved, articles fade out under the pinned day label (the
-                    // same S-curve as Home, 28 dp). It sits in the list, below the search and
-                    // mark-as-read bars and below the day label, so it never dims them.
-                    val topFadeAlpha by androidx.compose.animation.core.animateFloatAsState(
-                        if (listState.canScrollBackward) 1f else 0f,
-                        label = "topFade",
-                    )
-                    val topFadeColor = MaterialTheme.colorScheme.surface
-                    Box(
-                        modifier =
-                            Modifier.fillMaxSize().drawWithContent {
-                                drawContent()
-                                if (topFadeAlpha > 0f) {
-                                    val fade = 28.dp.toPx()
-                                    // Starts under the pinned day label (wherever it is right now, also while the next
-                                    // day pushes it up); with nothing pinned it starts right at the bar, so there is
-                                    // never a crisp strip of article between the bar and the fade.
-                                    val start =
-                                        if (articleListDateStickyHeader.value)
-                                            listState.layoutInfo.visibleItemsInfo
-                                                .filter { it.contentType == com.ay.briefyou.ui.page.home.flow.CONTENT_TYPE_DATE_HEADER && it.offset <= 0 }
-                                                .maxOfOrNull { (it.offset + it.size).toFloat() }
-                                                ?.coerceAtLeast(0f) ?: 0f
-                                        else 0f
-                                    translate(top = start) {
-                                        drawRect(
-                                            brush = com.ay.briefyou.brief.ui.edgeFadeBrush(topFadeColor.copy(alpha = topFadeColor.alpha * topFadeAlpha), solidAtBottom = false, height = fade),
-                                            size = androidx.compose.ui.geometry.Size(size.width, fade),
-                                        )
-                                    }
-                                }
-                            }
-                    ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
                         LazyColumn(
                             modifier =
                                 Modifier.pullToLoad(
@@ -861,9 +829,7 @@ fun FlowPage(
                                 pagingItems = pagingItems,
                                 diffMap = viewModel.diffMapHolder.diffMap,
                                 isShowFeedIcon = articleListFeedIcon.value,
-                                isShowStickyHeader = articleListDateStickyHeader.value,
                                 isSwipeEnabled = swipeEnabled, // Brief You: made once (see onArticleClick)
-                                animateRows = onSearch || filterState.searchContent != null, // Brief You
                                 onClick = onArticleClick, // Brief You: made once
                                 onToggleStarred = onToggleStarred,
                                 onToggleRead = onToggleRead,
@@ -880,6 +846,29 @@ fun FlowPage(
                                         )
                                 )
                             }
+                        }
+
+                        // Brief You: the pinned day. Drawn over the list (not a sticky row in it), so it is always
+                        // below the top bar, never pushed up under it; the band is the bar's colour and fades into
+                        // the articles beneath exactly like Home's top.
+                        if (articleListDateStickyHeader.value) {
+                            val bandPx = with(androidx.compose.ui.platform.LocalDensity.current) { 28.dp.toPx() }
+                            val pinnedDay by remember(pagingItems) {
+                                androidx.compose.runtime.derivedStateOf {
+                                    if (!listState.canScrollBackward) null
+                                    else {
+                                        val first = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.offset + it.size > bandPx }
+                                        var day: String? = null
+                                        var i = first?.index ?: -1
+                                        while (i >= 0 && day == null) {
+                                            day = (pagingItems.peek(i) as? ArticleFlowItem.Date)?.date
+                                            i--
+                                        }
+                                        day
+                                    }
+                                }
+                            }
+                            pinnedDay?.let { PinnedDay(it, scrolledTopBarContainerColor, Modifier.align(androidx.compose.ui.Alignment.TopStart)) }
                         }
                     }
                 }

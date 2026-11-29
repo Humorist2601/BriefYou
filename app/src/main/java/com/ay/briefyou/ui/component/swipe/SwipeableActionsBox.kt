@@ -53,7 +53,7 @@ fun SwipeableActionsBox(
   state: SwipeableActionsState = rememberSwipeableActionsState(),
   startActions: List<SwipeAction> = emptyList(),
   endActions: List<SwipeAction> = emptyList(),
-  swipeThreshold: Dp = 40.dp,
+  swipeThreshold: Dp = 80.dp, // Brief You: the cookie (24 dp in, 44 dp wide) is fully uncovered by about 70 dp; nothing fires before
   backgroundUntilSwipeThreshold: Color = Color.DarkGray,
   content: @Composable BoxScope.() -> Unit
 ) = Box(modifier) {
@@ -84,12 +84,13 @@ fun SwipeableActionsBox(
 
   val scope = rememberCoroutineScope()
   // Brief You: the row lifts into a rounded card while it is dragged (the tone of the app's other
-  // cards, inset 8 dp from the edges), and settles back into an open row when it is let go.
+  // cards, inset 4 dp from the edges, the corners of an article row's press highlight), and settles back into an open row when it is let go.
   val lift by androidx.compose.animation.core.animateFloatAsState(
     if (kotlin.math.abs(state.offset.value) > 1f) 1f else 0f,
     androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 500f),
     label = "swipeLift",
   )
+  val cardShape = remember { CardShape() }
   val cardColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHighest // Brief You: a step lighter than the rows, so the lifted card reads
   // Brief You: the action surface sits behind the card; the card lifts above it (see below).
   (state.swipedAction ?: state.visibleAction)?.let { action ->
@@ -109,7 +110,7 @@ fun SwipeableActionsBox(
       .absoluteOffset { IntOffset(x = state.offset.value.roundToInt(), y = 0) }
       .drawBehind {
         if (lift > 0f) {
-          val inset = 8.dp.toPx()
+          val inset = CardInset.toPx()
           // A soft shadow under the lifted card: a few faint, growing rounded rectangles.
           for (i in 4 downTo 1) {
             val grow = i * 2.5.dp.toPx()
@@ -117,17 +118,20 @@ fun SwipeableActionsBox(
               color = Color.Black.copy(alpha = 0.07f * lift),
               topLeft = androidx.compose.ui.geometry.Offset(inset - grow, 2.dp.toPx() - grow),
               size = androidx.compose.ui.geometry.Size(size.width - inset * 2 + grow * 2, size.height + grow * 2),
-              cornerRadius = androidx.compose.ui.geometry.CornerRadius(24.dp.toPx() + grow),
+              cornerRadius = androidx.compose.ui.geometry.CornerRadius(CardRadius.toPx() + grow),
             )
           }
           drawRoundRect(
             color = cardColor.copy(alpha = lift),
             topLeft = androidx.compose.ui.geometry.Offset(inset, 0f),
             size = androidx.compose.ui.geometry.Size(size.width - inset * 2, size.height),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(24.dp.toPx()),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(CardRadius.toPx()),
           )
         }
       }
+      // The card is what you see, so it is what is real: the row, its press highlight and the pulse after an
+      // action are all cut to its rounded shape (not the full-width rectangle).
+      .clip(cardShape)
       .drawOverContent { state.ripple.draw(scope = this) }
       .horizontalDraggable(
         enabled = !state.isResettingOnRelease,
@@ -171,16 +175,16 @@ private fun ActionIconBox(
   )
   val cookieColor by animateColorAsState(if (crossed) scheme.primary else scheme.surfaceContainerHighest, label = "swipeCookieColor")
   val cookieShape = androidx.compose.material3.MaterialShapes.Cookie12Sided.toShape()
-  // Brief You: not moved with the card: the tray is the whole row (inset 8 dp), seen only where the card
+  // Brief You: not moved with the card: the tray is the whole row (inset 4 dp), seen only where the card
   // has lifted away from it, and the cookie waits at the screen edge.
   Box(
     modifier = modifier.drawBehind {
-      val inset = 8.dp.toPx()
+      val inset = CardInset.toPx()
       drawRoundRect(
         color = backgroundColor.copy(alpha = backgroundColor.alpha * lift),
         topLeft = androidx.compose.ui.geometry.Offset(inset, 0f),
         size = androidx.compose.ui.geometry.Size(size.width - inset * 2, size.height),
-        cornerRadius = androidx.compose.ui.geometry.CornerRadius(24.dp.toPx()),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius(CardRadius.toPx()),
       )
     },
   ) {
@@ -188,7 +192,7 @@ private fun ActionIconBox(
       modifier = Modifier
         .layout { measurable, constraints ->
           val placeable = measurable.measure(androidx.compose.ui.unit.Constraints())
-          val edge = 30.dp.roundToPx()
+          val edge = 24.dp.roundToPx()
           val x = if (action.isOnRightSide) constraints.maxWidth - edge - placeable.width else edge
           layout(placeable.width, placeable.height) { placeable.place(x = x, y = (constraints.maxHeight - placeable.height) / 2) }
         }
@@ -207,5 +211,19 @@ private fun Modifier.drawOverContent(onDraw: DrawScope.() -> Unit): Modifier {
   return drawWithContent {
     drawContent()
     onDraw(this)
+  }
+}
+
+// Brief You: the card's inset from the row's edges and its corners, the same as the press highlight of an article row.
+private val CardInset = 4.dp
+private val CardRadius = 20.dp
+
+private class CardShape : androidx.compose.ui.graphics.Shape {
+  override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: LayoutDirection, density: androidx.compose.ui.unit.Density): androidx.compose.ui.graphics.Outline {
+    val inset = with(density) { CardInset.toPx() }
+    val r = with(density) { CardRadius.toPx() }
+    return androidx.compose.ui.graphics.Outline.Rounded(
+      androidx.compose.ui.geometry.RoundRect(inset, 0f, size.width - inset, size.height, androidx.compose.ui.geometry.CornerRadius(r)),
+    )
   }
 }

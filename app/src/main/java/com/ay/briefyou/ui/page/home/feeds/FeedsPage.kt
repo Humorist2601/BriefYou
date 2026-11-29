@@ -158,6 +158,20 @@ fun FeedsPage(
     }
     val oldestUnread by feedsViewModel.oldestUnread.collectAsState()
     val newSinceOpen by feedsViewModel.newSinceOpen.collectAsState()
+    // Brief You: the card's "new since you last opened" lasts 10 seconds (counted from when it first shows),
+    // or until you open a list; coming back to the app after being away starts it again.
+    var newDismissed by remember { mutableStateOf(false) }
+    var newEpoch by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    LaunchedEffect(newEpoch, newSinceOpen > 0) {
+        if (newSinceOpen > 0 && !newDismissed) {
+            kotlinx.coroutines.delay(10_000)
+            newDismissed = true
+        }
+    }
+    val openList: () -> Unit = {
+        newDismissed = true
+        navigationToFlow()
+    }
     val cameOutToday by feedsViewModel.cameOutToday.collectAsState()
     val oldestFeedId by feedsViewModel.oldestFeedId.collectAsState()
     val cameOutTodayPerFeed by feedsViewModel.cameOutTodayPerFeed.collectAsState()
@@ -183,6 +197,8 @@ fun FeedsPage(
                     Lifecycle.Event.ON_STOP -> com.ay.briefyou.brief.feeds.HeroSignals.markSeen(context) // Brief You: "new since you last opened"
                     Lifecycle.Event.ON_START -> { // Brief You: back after being away: new since you last left
                         feedsViewModel.refreshToday()
+                        newDismissed = false // Brief You: back after being away: "new" shows again
+                        newEpoch++
                         com.ay.briefyou.brief.feeds.HeroSignals.lastSeen(context).takeIf { seen -> seen > 0L }?.let(feedsViewModel::setNewSince)
                     }
 
@@ -301,7 +317,7 @@ fun FeedsPage(
                             updatedAt = feedsUiState.account?.updateAt,
                             hasFeeds = hasFeeds,
                             loading = importantSum.isEmpty() && hasFeeds != false,
-                            newCount = newSinceOpen,
+                            newCount = if (newDismissed) 0 else newSinceOpen,
                             cameOutToday = cameOutToday,
                             oldestDays = oldestUnread?.takeIf { it > 0 }?.let { ((System.currentTimeMillis() - it) / 86_400_000L).toInt() },
                             topFeed = groupWithFeedList.flatMap { it.feeds }.maxByOrNull { it.important }?.takeIf { it.important > 0 }?.name,
@@ -323,7 +339,7 @@ fun FeedsPage(
                             animateBackground = !sortSheetVisible && !filtersSheetVisible && !accountTabVisible && !groupDrawerState.isVisible && !feedDrawerState.isVisible,
                             onClick = {
                                 feedsViewModel.changeFilter(filterState.copy(group = null, feed = null))
-                                navigationToFlow()
+                                openList()
                             },
                             onAddFeed = { if (subscribeViewModel.rssService.get().addSubscription) subscribeViewModel.showDrawer() },
                         )
@@ -421,7 +437,7 @@ fun FeedsPage(
                                 feedsViewModel.changeFilter(
                                     filterState.copy(group = group, feed = null)
                                 )
-                                navigationToFlow()
+                                openList()
                             }
                             } // Brief You
 
@@ -443,7 +459,7 @@ fun FeedsPage(
                                         feedsViewModel.changeFilter(
                                             filterState.copy(feed = feed, group = null)
                                         )
-                                        navigationToFlow()
+                                        openList()
                                     },
                                     onLongClick = { scope.launch { feedDrawerState.show() } },
                                 )

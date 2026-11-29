@@ -20,7 +20,6 @@ fun LazyListScope.ArticleList(
     pagingItems: LazyPagingItems<ArticleFlowItem>,
     diffMap: Map<String, Diff>,
     isShowFeedIcon: Boolean,
-    isShowStickyHeader: Boolean,
     isSwipeEnabled: () -> Boolean = { false },
     isMenuEnabled: Boolean = true,
     onClick: (ArticleWithFeed, Int) -> Unit = { _, _ -> },
@@ -29,25 +28,24 @@ fun LazyListScope.ArticleList(
     onMarkAboveAsRead: ((ArticleWithFeed) -> Unit)? = null,
     onMarkBelowAsRead: ((ArticleWithFeed) -> Unit)? = null,
     onShare: ((ArticleWithFeed) -> Unit)? = null,
-    animateRows: Boolean = false, // Brief You: rows fade and glide while the results change (a search)
 ) {
-    // Brief You: while searching, rows that stay glide to their new place, new ones fade in and
-    // the ones that no longer match fade out, instead of the list jumping.
+    // Brief You: whenever the list changes (a search, an article unstarred or read and so leaving
+    // the page), rows that stay glide to their new place, new ones fade in and the ones that go
+    // fade out, so the gap closes smoothly instead of the list jumping. Day headings move too.
     val rowMotion: androidx.compose.foundation.lazy.LazyItemScope.() -> Modifier = {
-        if (animateRows)
-            Modifier.animateItem(
-                fadeInSpec = androidx.compose.animation.core.tween(220, delayMillis = 40),
-                placementSpec = androidx.compose.animation.core.spring(dampingRatio = 0.85f, stiffness = 380f),
-                fadeOutSpec = androidx.compose.animation.core.tween(120),
-            )
-        else Modifier
+        Modifier.animateItem(
+            fadeInSpec = androidx.compose.animation.core.tween(220, delayMillis = 40),
+            placementSpec = androidx.compose.animation.core.spring(dampingRatio = 0.85f, stiffness = 380f),
+            fadeOutSpec = androidx.compose.animation.core.tween(160),
+        )
     }
     // https://issuetracker.google.com/issues/193785330
     // FIXME: Using sticky header with paging-compose need to iterate through the entire list
     //  to figure out where to add sticky headers, which significantly impacts the performance
-    if (!isShowStickyHeader) {
+    // Brief You: the day headings are plain rows now; the pinned one is drawn over the list by FlowPage (so it never
+    // slides under the top bar, and the list no longer has to be walked end to end to place sticky headers).
         items(
-            count = pagingItems.itemCount,
+        count = pagingItems.itemCount,
             key = pagingItems.itemKey(::key),
             contentType = pagingItems.itemContentType(::contentType),
         ) { index ->
@@ -76,46 +74,10 @@ fun LazyListScope.ArticleList(
                 }
 
                 is ArticleFlowItem.Date -> {
-                    if (item.showSpacer) {
-                        Spacer(modifier = Modifier.height(32.dp))
-                    }
-                    StickyHeader(item.date, isShowFeedIcon)
-                }
-
-                else -> {}
-            }
-        }
-    } else {
-        for (index in 0 until pagingItems.itemCount) {
-            when (val item = pagingItems.peek(index)) {
-                is ArticleFlowItem.Article -> {
-                    item(key = key(item), contentType = contentType(item)) {
-                        val articleWithFeed = remember(item.articleWithFeed) { item.articleWithFeed } // Brief You: see above
-                        val article = articleWithFeed.article // Brief You
-                        SwipeableArticleItem(
-                            modifier = rowMotion(),
-                            articleWithFeed = articleWithFeed, // Brief You
-                            isUnread = diffMap[article.id]?.isUnread ?: article.isUnread,
-                            onClick = { onClick(it, index) },
-                            isSwipeEnabled = isSwipeEnabled,
-                            isMenuEnabled = isMenuEnabled,
-                            onToggleStarred = onToggleStarred,
-                            onToggleRead = onToggleRead,
-                            onMarkAboveAsRead =
-                                if (index == 1) null
-                                else onMarkAboveAsRead, // index == 0 -> ArticleFlowItem.Date
-                            onMarkBelowAsRead =
-                                if (index == pagingItems.itemCount - 1) null else onMarkBelowAsRead,
-                            onShare = onShare,
-                        )
-                    }
-                }
-
-                is ArticleFlowItem.Date -> {
-                    if (item.showSpacer) {
-                        item { Spacer(modifier = Modifier.height(32.dp)) }
-                    }
-                    stickyHeader(key = key(item), contentType = contentType(item)) {
+                    androidx.compose.foundation.layout.Column(modifier = rowMotion()) {
+                        if (item.showSpacer) {
+                            Spacer(modifier = Modifier.height(32.dp))
+                        }
                         StickyHeader(item.date, isShowFeedIcon)
                     }
                 }
@@ -123,7 +85,8 @@ fun LazyListScope.ArticleList(
                 else -> {}
             }
         }
-    }
+    
+
 }
 
 private fun key(item: ArticleFlowItem): String {

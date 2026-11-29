@@ -68,6 +68,7 @@ constructor(
     private val filterStateUseCase: FilterStateUseCase,
     private val groupWithFeedsListUseCase: GroupWithFeedsListUseCase,
     private val settingsProvider: SettingsProvider,
+    private val notificationHelper: com.ay.briefyou.brief.notifications.NotificationHelper, // Brief You: Mark all as read clears the digest
     private val readerCacheHelper: ReaderCacheHelper,
     val textToSpeechManager: TextToSpeechManager,
     private val imageDownloader: AndroidImageDownloader,
@@ -219,6 +220,7 @@ constructor(
                     before = conditions.toDate(),
                     isUnread = isUnread,
                 )
+            if (!isUnread && articleId == null) notificationHelper.dropReadFromDigest() // Brief You
         }
     }
 
@@ -246,6 +248,7 @@ constructor(
                     .distinctBy { it.article.id }
 
             diffMapHolder.updateDiff(articleWithFeed = items.toTypedArray(), isUnread = false)
+            notificationHelper.articlesRead(items.map { it.article.id }) // Brief You
         }
     }
 
@@ -269,6 +272,7 @@ constructor(
                     .map { it.articleWithFeed }
 
             diffMapHolder.updateDiff(articleWithFeed = items.toTypedArray(), isUnread = false)
+            notificationHelper.articlesRead(items.map { it.article.id }) // Brief You
         }
     }
 

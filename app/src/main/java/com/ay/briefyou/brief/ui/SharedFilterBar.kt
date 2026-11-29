@@ -195,12 +195,12 @@ fun SharedFilterBar(
                 // Slides up from behind the bar, and back down behind it when closed. The gap
                 // under it matches the one above it (to the top of the screen's list space).
                 AnimatedVisibility(
-                    visible = rememberNowPlayingShown(),
+                    visible = rememberNowPlayingShown() || com.ay.briefyou.brief.player.NowPlayingExit.flying,
                     enter = slideInVertically(spatial) { it } + fadeIn(effects),
                     // Swiped away: it flies off sideways by itself and only fades here; closed otherwise: it goes down behind the bar.
                     exit =
-                        // It must stay long enough for the fly-off: the pill is removed when this ends, which cut the fly-off short.
-                        if (com.ay.briefyou.brief.player.NowPlayingExit.dir != 0) fadeOut(androidx.compose.animation.core.tween(450))
+                        // Swiped away: the pill flew off by itself (and is kept on screen until it has, see NowPlayingExit.flying).
+                        if (com.ay.briefyou.brief.player.NowPlayingExit.dir != 0) androidx.compose.animation.ExitTransition.None
                         else slideOutVertically(spatial) { it } + fadeOut(effects),
                 ) {
                     // A fixed width: the widest the bar and the AI button are together (the Unread

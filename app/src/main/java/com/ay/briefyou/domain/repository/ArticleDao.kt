@@ -981,6 +981,10 @@ interface ArticleDao {
     @Query("SELECT COUNT(*) FROM article WHERE accountId = :accountId AND date > :since")
     fun countSince(accountId: Int, since: Long): kotlinx.coroutines.flow.Flow<Int>
 
+    /** Brief You: which of these articles are still unread (the new-articles notification drops the others). */
+    @Query("SELECT id FROM article WHERE id IN (:ids) AND isUnread = 1")
+    suspend fun queryUnreadIdsIn(ids: List<String>): List<String>
+
     /** Brief You: unread articles published after [since] (milliseconds): "new since you last opened". */
     @Query("SELECT COUNT(*) FROM article WHERE accountId = :accountId AND isUnread = 1 AND date > :since")
     fun countUnreadSince(accountId: Int, since: Long): kotlinx.coroutines.flow.Flow<Int>

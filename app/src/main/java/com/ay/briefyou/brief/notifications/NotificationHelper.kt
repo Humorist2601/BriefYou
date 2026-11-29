@@ -45,6 +45,7 @@ class NotificationHelper
 constructor(
     @param:ApplicationContext private val context: Context,
     @param:ApplicationScope private val coroutineScope: CoroutineScope,
+    private val articleDao: com.ay.briefyou.domain.repository.ArticleDao,
 ) {
 
     private val notificationManager: NotificationManagerCompat =
@@ -149,6 +150,54 @@ constructor(
                 resetStoredDigest()
             }
         }
+    }
+
+    /**
+     * Articles were read in the app (Mark all as read and the like): they leave the digest. When none
+     * are left the notification goes away; otherwise it is updated quietly with what remains.
+     */
+    fun articlesRead(ids: Collection<String>) {
+        if (ids.isEmpty()) return
+        val read = ids.toSet()
+        coroutineScope.launch { mutex.withLock { dropFromDigest { it in read } } }
+    }
+
+    /** Like [articlesRead], for articles marked read in the database: the digest keeps only those still unread. */
+    fun dropReadFromDigest() {
+        coroutineScope.launch {
+            mutex.withLock {
+                val stored = prefs.getString(KEY_IDS, null).splitLines()
+                if (stored.isEmpty()) return@withLock
+                val unread = stored.chunked(500).flatMap { articleDao.queryUnreadIdsIn(it) }.toSet()
+                dropFromDigest { it !in unread }
+            }
+        }
+    }
+
+    /** Removes the articles for which [gone] is true from the stored digest and updates or cancels the notification. */
+    private fun dropFromDigest(gone: (String) -> Boolean) {
+        val storedIds = prefs.getString(KEY_IDS, null).splitLines()
+        val keptIds = storedIds.filterNot(gone)
+        val removed = storedIds.size - keptIds.size
+        if (removed == 0) return
+        val keptLines =
+            prefs.getString(KEY_LINES, null).splitLines().filterNot { line ->
+                line.split(FIELD_SEP).getOrNull(2)?.let(gone) == true
+            }
+        if (keptIds.isEmpty()) {
+            postJob?.cancel()
+            pendingPost = false
+            notificationManager.cancel(DIGEST_ID)
+            resetStoredDigest()
+            return
+        }
+        prefs.edit {
+            putInt(KEY_COUNT, (prefs.getInt(KEY_COUNT, 0) - removed).coerceAtLeast(keptIds.size))
+            putString(KEY_LINES, keptLines.joinToString(LINE_SEP))
+            putString(KEY_IDS, keptIds.joinToString(LINE_SEP))
+        }
+        // Quietly (the notification is posted with "only alert once"), and only if it is on show.
+        if (isDigestShowing()) postStored()
     }
 
     private class Entry(val feed: String, val title: String, val id: String, val date: Long)

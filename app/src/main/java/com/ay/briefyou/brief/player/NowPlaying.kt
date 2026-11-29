@@ -138,6 +138,12 @@ import com.ay.briefyou.ui.component.base.BYAsyncImage
  */
 internal object NowPlayingExit {
     var dir by androidx.compose.runtime.mutableIntStateOf(0)
+
+    /**
+     * True while the swiped pill is flying off. The bar keeps it on screen for that time (so the fly-off isn't
+     * cut by the bar's own exit, whose fade would also clip anything drawn outside the pill's bounds).
+     */
+    var flying by androidx.compose.runtime.mutableStateOf(false)
 }
 
 /** What the pill shows (kept while it slides away after its close button). */
@@ -263,8 +269,13 @@ fun NowPlayingPill(modifier: Modifier = Modifier) {
                             if (past) {
                                 val dir = if (dragX.value > 0) 1f else -1f
                                 NowPlayingExit.dir = dir.toInt() // it flies off this way; the bar doesn't also slide it down
-                                if (c.episode) BriefPlayer.stop() else tts?.stop()
-                                dragX.animateTo(dir * boxWidth * 1.1f, spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium))
+                                NowPlayingExit.flying = true
+                                try {
+                                    if (c.episode) BriefPlayer.stop() else tts?.stop()
+                                    dragX.animateTo(dir * boxWidth * 1.1f, spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium))
+                                } finally {
+                                    NowPlayingExit.flying = false
+                                }
                             } else {
                                 dragX.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow))
                             }
@@ -284,8 +295,13 @@ fun NowPlayingPill(modifier: Modifier = Modifier) {
             },
     ) {
     val toRight = dragX.value > 0f
+    // Fades while it flies off in the swipe's direction, so the close moves and fades together (the pill itself
+    // is moved by its own layer below: a fade on a parent would cut off whatever is drawn outside its bounds).
+    val flyAlpha =
+        if (NowPlayingExit.flying) 1f - ((kotlin.math.abs(dragX.value) - dismissAt) / (boxWidth * 1.1f - dismissAt).coerceAtLeast(1f)).coerceIn(0f, 1f)
+        else 1f
     Row(
-        modifier = Modifier.matchParentSize().clip(CircleShape)
+        modifier = Modifier.matchParentSize().graphicsLayer { alpha = flyAlpha }.clip(CircleShape)
             .background(scheme.errorContainer.copy(alpha = if (dragX.value == 0f) 0f else 1f))
             .padding(horizontal = 22.dp),
         horizontalArrangement = if (toRight) Arrangement.Start else Arrangement.End,
@@ -309,7 +325,7 @@ fun NowPlayingPill(modifier: Modifier = Modifier) {
             if (c.episode) sheet = true
             else runCatching { PlayerIntents.open(context, PlayerIntents.articleOf(tts?.sourceKey), readAloud = true).send() }
         },
-        modifier = Modifier.fillMaxSize().offset { IntOffset(dragX.value.toInt(), 0) },
+        modifier = Modifier.fillMaxSize().graphicsLayer { translationX = dragX.value; alpha = flyAlpha },
         shape = CircleShape,
         color = container,
         contentColor = onContainer,

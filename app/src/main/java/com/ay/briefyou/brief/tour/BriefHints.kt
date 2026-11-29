@@ -185,10 +185,13 @@ fun TransientHint(text: String, active: Boolean = true, onDone: () -> Unit) {
     }
     val gap = with(androidx.compose.ui.platform.LocalDensity.current) { 10.dp.roundToPx() }
     val provider = remember(gap) { hintPositionProvider(HintPlacement.Above, gap) }
+    // In the image viewer the menus are fixed dark grey (whatever the article's colours), so its
+    // tooltips are grey too instead of taking the article's colour.
+    val onImage = com.ay.briefyou.brief.ui.LocalMenuOnImage.current
     Popup(popupPositionProvider = provider, properties = PopupProperties(focusable = false)) {
         Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            contentColor = MaterialTheme.colorScheme.onSurface,
+            color = if (onImage) androidx.compose.ui.graphics.Color(0xFF36343B) else MaterialTheme.colorScheme.surfaceContainerHighest,
+            contentColor = if (onImage) androidx.compose.ui.graphics.Color(0xFFE6E0E9) else MaterialTheme.colorScheme.onSurface,
             tonalElevation = 3.dp,
             shape = RoundedCornerShape(18.dp),
             shadowElevation = 6.dp,
