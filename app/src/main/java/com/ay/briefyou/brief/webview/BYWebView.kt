@@ -43,6 +43,7 @@ import com.ay.briefyou.infrastructure.preference.LocalReadingTextHorizontalPaddi
 import com.ay.briefyou.infrastructure.preference.LocalReadingTextLetterSpacing
 import com.ay.briefyou.infrastructure.preference.LocalReadingTextLineHeight
 import com.ay.briefyou.infrastructure.preference.ReadingFontsPreference
+import com.ay.briefyou.infrastructure.preference.ReadingThemePreference
 import com.ay.briefyou.ui.ext.ExternalFonts
 import com.ay.briefyou.ui.ext.surfaceColorAtElevation
 
@@ -74,13 +75,20 @@ fun BYWebView(
             .toArgb()
     val textColor: Int = colorScheme.onSurfaceVariant.toArgb()
     val textBold: Boolean = LocalReadingTextBold.current.value
-    val textAlign: String = LocalReadingTextAlign.current.toTextAlignCSS()
+    // Brief You: the Newspaper look reads in Literata, justified unless another alignment was chosen.
+    val newspaper = com.ay.briefyou.infrastructure.preference.LocalReadingTheme.current is ReadingThemePreference.Newspaper
+    val textAlign: String =
+        LocalReadingTextAlign.current.let {
+            if (newspaper && it is com.ay.briefyou.infrastructure.preference.ReadingTextAlignPreference.Start)
+                com.ay.briefyou.infrastructure.preference.ReadingTextAlignPreference.Justify
+            else it
+        }.toTextAlignCSS()
     val textMargin: Int = LocalReadingTextHorizontalPadding.current
     val boldTextColor: Int = colorScheme.onSurface.toArgb()
     val linkTextColor: Int = colorScheme.primary.toArgb()
     val subheadBold: Boolean = LocalReadingSubheadBold.current.value
     val subheadUpperCase: Boolean = LocalReadingSubheadUpperCase.current.value
-    val readingFonts = LocalReadingFonts.current
+    val readingFonts = if (newspaper) ReadingFontsPreference.Literata else LocalReadingFonts.current
     val fontSize: Int = LocalReadingTextFontSize.current
     val letterSpacing: Float = LocalReadingTextLetterSpacing.current
     val lineHeight: Float = LocalReadingTextLineHeight.current
@@ -112,7 +120,7 @@ fun BYWebView(
             fontSize, fontPath, lineHeight, letterSpacing, textMargin, textColor, textBold,
             textAlign, boldTextColor, subheadBold, subheadUpperCase, imgMargin, imgBorderRadius,
             linkTextColor, codeTextColor, codeBgColor, selectionTextColor, selectionBgColor,
-            isDarkBackground, subheadAlign, imgMaximize, videoCorners, videoPadding, videoMaximize,
+            isDarkBackground, subheadAlign, imgMaximize, videoCorners, videoPadding, videoMaximize, newspaper,
         ) {
             WebViewStyle.get(
                 fontSize = fontSize,
@@ -142,7 +150,9 @@ fun BYWebView(
                 // (the same tonal colour as code blocks, and the accent colour).
                 ImagePlaceholders.css(boxColor = codeBgColor, indicatorColor = linkTextColor) +
                 // Softer links; hyphenated justified English text.
-                ReadingText.css(justified = textAlign == "justify")
+                ReadingText.css(justified = textAlign == "justify") +
+                // Newspaper: drop cap and quotes in the accent colour.
+                (if (newspaper) NewspaperText.css(accent = linkTextColor) else "")
         }
     val script =
         remember(boldCharacters.value) {

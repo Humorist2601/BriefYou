@@ -21,6 +21,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -98,6 +99,7 @@ fun BriefTopBar(
         )
 
     Box(modifier = Modifier.fillMaxSize().zIndex(1f), contentAlignment = Alignment.TopCenter) {
+        Column {
         Column(modifier = Modifier.drawBehind { drawRect(containerColor) }) {
             Spacer(
                 modifier =
@@ -216,6 +218,9 @@ fun BriefTopBar(
                 )
             }
             // No divider line under the bar here: the progress bar already marks its edge.
+        }
+        // The text fades into the bar on an S curve, like Home and the article list.
+        Box(Modifier.fillMaxWidth().height(18.dp).background(com.ay.briefyou.brief.ui.edgeFadeBrush(containerColor, solidAtBottom = false)))
         }
     }
 }

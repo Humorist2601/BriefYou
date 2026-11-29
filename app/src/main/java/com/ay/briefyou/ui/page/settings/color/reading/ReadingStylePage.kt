@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.rounded.Segment
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.rounded.Title
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -143,7 +144,13 @@ fun ReadingStylePage(
                     ) {
 
                     }
-                    Spacer(modifier = Modifier.height(24.dp))
+                    Text(
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+                        text = "Newspaper adds the flag, rules, drop cap and end mark. The other looks stay as they were.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
                 }
 
                 // General
@@ -162,9 +169,12 @@ fun ReadingStylePage(
                             (!boldCharacters).put(context, scope)
                         }
                     }
+                    // Newspaper sets its own serif font for the whole page, so the choice waits here.
+                    val newspaper = readingTheme == ReadingThemePreference.Newspaper
                     SettingItem(
+                        enabled = !newspaper,
                         title = stringResource(R.string.reading_fonts),
-                        desc = fonts.toDesc(context),
+                        desc = if (newspaper) "Literata (set by Newspaper)" else fonts.toDesc(context),
                         onClick = { fontsDialogVisible = true },
                     ) {}
                     SettingItem(

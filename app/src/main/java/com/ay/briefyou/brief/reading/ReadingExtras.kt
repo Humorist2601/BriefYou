@@ -53,6 +53,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ay.briefyou.ui.ext.formatAsString
+import androidx.compose.ui.unit.em
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -133,27 +135,44 @@ private fun NextArticle(next: ArticleWithFeed, onNext: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
+                // Like an article-list row: a tracked label, the feed in its own accent and the time, then the title.
                 Text(
-                    text =
-                        stringResource(R.string.reading_up_next).uppercase() +
-                            " · " +
-                            next.feed.name,
-                    style = MaterialTheme.typography.labelMedium,
+                    text = stringResource(R.string.reading_up_next).uppercase(),
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, letterSpacing = 0.12.em),
                     color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
+                Spacer(Modifier.height(6.dp))
+                val feedAccent = com.ay.briefyou.brief.feeds.rememberFeedAccent(next.feed.icon) ?: MaterialTheme.colorScheme.primary
+                val context = androidx.compose.ui.platform.LocalContext.current
+                val time = androidx.compose.runtime.remember(next.article.date) { next.article.date.formatAsString(context) }
+                Row {
+                    Text(
+                        text = next.feed.name,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = feedAccent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Text(
+                        text = " · $time",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = next.article.title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = com.ay.briefyou.brief.ui.LiterataFontFamily, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
             next.article.img?.takeIf { !com.ay.briefyou.brief.media.MediaFiles.isMedia(it) }?.let { img ->
                 BYAsyncImage(
-                    modifier = Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)),
+                    modifier = Modifier.size(80.dp).clip(RoundedCornerShape(16.dp)),
                     data = FeedContent.listImage(img, next.article.link),
                     scale = Scale.FILL,
                     precision = Precision.INEXACT,

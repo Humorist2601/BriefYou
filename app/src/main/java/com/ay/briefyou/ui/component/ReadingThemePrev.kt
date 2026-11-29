@@ -54,6 +54,7 @@ fun ReadingThemePrev(
         horizontalAlignment = when (theme) {
             ReadingThemePreference.MaterialYou -> Alignment.Start
             ReadingThemePreference.Reeder -> Alignment.Start
+            ReadingThemePreference.Newspaper -> Alignment.Start
             ReadingThemePreference.Paper -> Alignment.CenterHorizontally
             ReadingThemePreference.Custom -> LocalReadingTextAlign.current.toAlignment()
         }
@@ -66,8 +67,14 @@ fun ReadingThemePrev(
             style = MaterialTheme.typography.titleSmall,
         )
         Spacer(modifier = Modifier.height(2.dp))
-        // Metadata
-        Box(modifier = Modifier
+        // Metadata (Newspaper: the flag's double rule)
+        if (theme == ReadingThemePreference.Newspaper) {
+            Column(modifier = Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.primary))
+                Spacer(Modifier.height(2.dp))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.primary))
+            }
+        } else Box(modifier = Modifier
             .padding(horizontal = 12.dp)
             .size(width = 32.dp, height = 4.dp)
             .clip(CircleShape)
@@ -108,6 +115,7 @@ fun ReadingThemePrev(
             .padding(horizontal = when (theme) {
                 ReadingThemePreference.MaterialYou -> 12.dp
                 ReadingThemePreference.Reeder -> 0.dp
+                ReadingThemePreference.Newspaper -> 12.dp
                 ReadingThemePreference.Paper -> 12.dp
                 ReadingThemePreference.Custom -> (LocalReadingImageHorizontalPadding.current / 2).dp
             })
@@ -116,6 +124,7 @@ fun ReadingThemePrev(
             .clip(when (theme) {
                 ReadingThemePreference.MaterialYou -> MaterialTheme.shapes.medium
                 ReadingThemePreference.Reeder -> RectangleShape
+                ReadingThemePreference.Newspaper -> RectangleShape
                 ReadingThemePreference.Paper -> RectangleShape
                 ReadingThemePreference.Custom -> roundedCorners
             })

@@ -15,6 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
@@ -45,16 +46,35 @@ fun Content(
     onImageClick: ((imgUrl: String, altText: String) -> Unit)? = null,
     afterArticle: (@Composable () -> Unit)? = null, // Brief You: the next article card
     afterHeadline: (@Composable () -> Unit)? = null, // Brief You: the translation banner
+    feedIcon: String? = null, // Brief You: the Newspaper flag
+    summary: String? = null, // Brief You: the Newspaper standfirst, when the feed has a real one
 ) {
 
     val textContentWidth = LocalTextContentWidth.current
     val maxWidthModifier = Modifier.widthIn(max = textContentWidth)
     val uriHandler = LocalUriHandler.current
     val brief = rememberBriefArticle(content) // Brief You: picture on top, actual length
+    val newspaper = com.ay.briefyou.brief.reading.isNewspaperLook() // Brief You
 
     val headline =
         @Composable {
             Column(modifier = Modifier.then(maxWidthModifier).briefHeadlinePadding()) { // Brief You
+                if (newspaper) {
+                    // Brief You: the Newspaper look's own header.
+                    DisableSelection {
+                        com.ay.briefyou.brief.reading.NewspaperHeader(
+                            feedName = feedName,
+                            feedIcon = feedIcon,
+                            title = title,
+                            author = author,
+                            date = publishedDate,
+                            minutes = brief.minutes,
+                            standfirst = remember(summary, brief.body) { com.ay.briefyou.brief.reading.newspaperStandfirst(summary, brief.body) },
+                            heroUrl = brief.hero,
+                            onImageClick = onImageClick,
+                        )
+                    }
+                } else {
                 brief.hero?.let { BriefArticleHero(it, title, onImageClick) } // Brief You
                 DisableSelection {
                     Metadata(
@@ -65,6 +85,7 @@ fun Content(
                         readingMinutes = brief.minutes, // Brief You
                         modifier = Modifier.roundClick { link?.let { uriHandler.openUri(it) } },
                     )
+                }
                 }
             }
         }
@@ -97,6 +118,9 @@ fun Content(
                         onImageClick = onImageClick,
                         scrolling = { scrollState.isScrollInProgress }, // Brief You: loading shapes hold still meanwhile
                     )
+                    // Brief You: the end of the story (Newspaper), then a way to the original page (all looks).
+                    if (newspaper) com.ay.briefyou.brief.reading.NewspaperEndMark()
+                    com.ay.briefyou.brief.reading.ReadOriginalRow(link)
                     afterArticle?.invoke() // Brief You
                     Spacer(modifier = Modifier.height(128.dp))
                     Spacer(

@@ -125,6 +125,17 @@ Chosen by the owner from mock-ups (A cards, B open rows): **B, no unread dots.**
 - Read-all bar: label plus joined buttons (7 days / 3 days / 1 day / Everything), 26 dp outer and 9 dp inner corners, last one `primary`. Results follow the typing after 250 ms; the list keeps its old results until the new ones are loaded (`shownItems` in `FlowPage`), and rows use `animateItem` only while searching.
 - Not built from the mock-up: the result count under the search field, and the card style A.
 
+## 9b. Reading page (Newspaper look)
+
+The Newspaper look is the default reading look; Reeder, Paper, Material You and Custom keep their own headers and settings.
+
+- **Header (Newspaper only):** a flag with the feed's real icon and its name in the feed accent, the date at the right in tracked caps, and a double rule; the headline in Literata Bold, left-aligned, 34 sp (28 sp over about 70 characters); a standfirst only when the feed has a real short summary that differs from the body's opening; a byline strip between two hairlines ("By author · time · N min read", comments chip only when present); the lead photo.
+- **Body (Newspaper only):** Literata for the whole page (overrides the Reading fonts setting, shown greyed as "Literata (set by Newspaper)"), justified with hyphenation (a start-aligned setting counts as justified; centre and end still apply), drop cap in the app accent, bold Literata subheads, real quotes in italic with an accent rule. Never invented pull-quotes.
+- **End of story (Newspaper only):** a ■ between two hairlines.
+- **All looks:** "Read the original on <site>" row; S-curve fades under the top bar and behind the bottom pill (as Home and the article list); collapsed top bar with the title and "N min left" left-aligned; the Next card styled as an article-list row (tracked NEXT label, feed name in its accent plus time, bold Literata title, 80 dp thumbnail with 16 dp corners, 24 dp surfaceContainerHigh card).
+- **Colour:** every accent (drop cap, quote rule, end mark, Next label, progress line, pill) is the page's adaptive accent; only the feed name uses the feed accent.
+- **Settings:** Newspaper is the first card in Reading page settings and the default. Anyone who never picked a look gets Newspaper with their other values left alone.
+
 ## AI summary sheet
 
 Fixed 70% height (never jumps). Loading = one card where the first point appears (`LoadingIndicator` inside). States cross-fade (`AnimatedContent` keyed by state kind). New cards rise and fade in (`SlideIn`), cards grow with `animateContentSize`, and the newest 18 characters fade in from faint (`writingText`) instead of a cursor glyph. The view follows the newest line unless the user scrolled up.

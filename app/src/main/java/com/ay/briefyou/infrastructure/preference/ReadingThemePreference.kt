@@ -24,6 +24,9 @@ sealed class ReadingThemePreference(val value: Int) : Preference() {
     object Paper : ReadingThemePreference(2)
     object Custom : ReadingThemePreference(3)
 
+    // Brief You: the default look, a newspaper page (flag, rules, drop cap, end mark; see brief/reading/Newspaper.kt).
+    object Newspaper : ReadingThemePreference(4)
+
     override fun put(context: Context, scope: CoroutineScope) {
         scope.launch {
             context.dataStore.put(DataStoreKey.readingTheme, value)
@@ -36,6 +39,7 @@ sealed class ReadingThemePreference(val value: Int) : Preference() {
             Reeder -> "Reeder"
             Paper -> "Paper"
             Custom -> "Custom"
+            Newspaper -> "Newspaper"
         }
 
     fun applyTheme(context: Context, scope: CoroutineScope) {
@@ -99,6 +103,25 @@ sealed class ReadingThemePreference(val value: Int) : Preference() {
                 ReadingImageMaximizePreference.default.put(context, scope)
             }
 
+            // Newspaper: the plain settings, with justified text (its serif font is set by the look itself).
+            Newspaper -> {
+                ReadingTitleBoldPreference.ON.put(context, scope)
+                ReadingTitleUpperCasePreference.default.put(context, scope)
+                ReadingTitleAlignPreference.default.put(context, scope)
+                ReadingSubheadBoldPreference.ON.put(context, scope)
+                ReadingSubheadUpperCasePreference.default.put(context, scope)
+                ReadingSubheadAlignPreference.default.put(context, scope)
+                ReadingTextBoldPreference.default.put(context, scope)
+                ReadingTextHorizontalPaddingPreference.put(context, scope, 16)
+                ReadingTextAlignPreference.Justify.put(context, scope)
+                ReadingTextLetterSpacingPreference.put(context, scope, ReadingTextLetterSpacingPreference.default)
+                ReadingTextLineHeightPreference.put(context, scope, ReadingTextLineHeightPreference.default)
+                ReadingTextFontSizePreference.put(context, scope, ReadingTextFontSizePreference.default)
+                ReadingImageRoundedCornersPreference.put(context, scope, ReadingImageRoundedCornersPreference.default)
+                ReadingImageHorizontalPaddingPreference.put(context, scope, 16)
+                ReadingImageMaximizePreference.default.put(context, scope)
+            }
+
             Custom -> {
                 ReadingTitleBoldPreference.default.put(context, scope)
                 ReadingTitleUpperCasePreference.default.put(context, scope)
@@ -123,8 +146,8 @@ sealed class ReadingThemePreference(val value: Int) : Preference() {
 
     companion object {
 
-        val default = Reeder
-        val values = listOf(MaterialYou, Reeder, Paper, Custom)
+        val default = Newspaper
+        val values = listOf(Newspaper, MaterialYou, Reeder, Paper, Custom)
 
         fun fromPreferences(preferences: Preferences): ReadingThemePreference =
             when (preferences[DataStoreKey.keys[readingTheme]?.key as Preferences.Key<Int>]) {
@@ -132,6 +155,7 @@ sealed class ReadingThemePreference(val value: Int) : Preference() {
                 1 -> Reeder
                 2 -> Paper
                 3 -> Custom
+                4 -> Newspaper
                 else -> default
             }
     }

@@ -129,7 +129,7 @@ fun BriefMetadataChips(
 
 /** A small rounded label in the header (feed, date, reading time, comments). */
 @Composable
-private fun HeaderChip(
+internal fun HeaderChip(
     text: String,
     container: androidx.compose.ui.graphics.Color =
         androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerHigh,

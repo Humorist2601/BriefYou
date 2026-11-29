@@ -8,6 +8,9 @@ import com.ay.briefyou.brief.tour.BriefHints
 import com.ay.briefyou.brief.tour.BriefHint
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.animation.AnimatedVisibility
@@ -92,6 +95,16 @@ fun BottomBar(
         modifier = Modifier.fillMaxSize().zIndex(1f),
         contentAlignment = Alignment.BottomCenter,
     ) {
+        // The text fades into the bottom bar on an S curve, like Home and the article list.
+        AnimatedVisibility(visible = isShow, enter = fadeIn(), exit = fadeOut()) {
+            val surface = MaterialTheme.colorScheme.surface
+            val navBar = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            Box(
+                Modifier.fillMaxWidth()
+                    .height(com.ay.briefyou.brief.ui.BottomBarHeight + com.ay.briefyou.brief.ui.BarScreenOffset + navBar + 14.dp)
+                    .background(com.ay.briefyou.brief.ui.edgeFadeBrush(surface, solidAtBottom = true))
+            )
+        }
         AnimatedVisibility(
             visible = isShow,
             modifier = Modifier.navigationBarsPadding().padding(bottom = com.ay.briefyou.brief.ui.BarScreenOffset),
