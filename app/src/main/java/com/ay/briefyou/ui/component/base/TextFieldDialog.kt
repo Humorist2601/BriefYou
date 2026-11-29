@@ -167,6 +167,7 @@ fun TextFieldDialog(
     val focusManager = LocalFocusManager.current
 
     InWindowAlertDialog( // Brief You
+        keyboardFirst = !readOnly,
         modifier = modifier,
         properties = properties,
         onDismissRequest = onDismissRequest,

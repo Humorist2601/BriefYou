@@ -145,20 +145,7 @@ private fun MenuDim(open: Boolean, onDismissRequest: () -> Unit) {
             onDismissRequest = dismiss,
             properties = PopupProperties(focusable = false, clippingEnabled = false),
         ) {
-            // The page behind is blurred as well as dimmed, like behind a dialog (Android 12 and up, where the
-            // device allows it; elsewhere the dim alone). The blur follows the dim's fade in and out.
-            val view = androidx.compose.ui.platform.LocalView.current
-            val blurMax = with(LocalDensity.current) { 20.dp.roundToPx() }
-            androidx.compose.runtime.LaunchedEffect(view) {
-                if (android.os.Build.VERSION.SDK_INT < 31) return@LaunchedEffect
-                val params = view.layoutParams as? android.view.WindowManager.LayoutParams ?: return@LaunchedEffect
-                val windows = view.context.getSystemService(android.view.WindowManager::class.java) ?: return@LaunchedEffect
-                androidx.compose.runtime.snapshotFlow { alpha.value }.collect { a ->
-                    params.flags = params.flags or android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-                    params.blurBehindRadius = (blurMax * (a / 0.32f).coerceIn(0f, 1f)).toInt()
-                    runCatching { windows.updateViewLayout(view, params) }
-                }
-            }
+            com.ay.briefyou.brief.ui.PageBlur((alpha.value / 0.32f).coerceIn(0f, 1f))
             androidx.compose.foundation.layout.Box(
                 Modifier.fillMaxSize()
                     .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = alpha.value))

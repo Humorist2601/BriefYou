@@ -29,6 +29,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.LocalContentColor
@@ -81,6 +82,21 @@ import androidx.compose.ui.window.DialogProperties
 /** Where in-window dialogs are drawn: one host at the root of the app, above everything. */
 class DialogHostState {
     internal val entries = mutableStateListOf<DialogEntry>()
+    /** How much each dialog or menu asks the page behind to be blurred (0..1); the strongest wins. */
+    internal val blurs = androidx.compose.runtime.mutableStateMapOf<Any, Float>()
+}
+
+/**
+ * Blurs the app's page behind a dialog or menu (Android 12 and up; elsewhere the dim alone). [amount] is 0..1 and
+ * follows the dim's fade. It blurs the page itself rather than asking the window manager, which a device may refuse
+ * (and a menu's popup window ignores).
+ */
+@Composable
+fun PageBlur(amount: Float) {
+    val host = LocalDialogHost.current ?: return
+    val owner = remember { Any() }
+    SideEffect { host.blurs[owner] = amount }
+    DisposableEffect(host, owner) { onDispose { host.blurs.remove(owner) } }
 }
 
 internal class DialogEntry {
@@ -93,8 +109,15 @@ val LocalDialogHost = staticCompositionLocalOf<DialogHostState?> { null }
 @Composable
 fun DialogHost(state: DialogHostState = remember { DialogHostState() }, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalDialogHost provides state) {
+        val blurAmount = state.blurs.values.maxOrNull() ?: 0f
         Box(modifier = Modifier.fillMaxSize()) {
-            content()
+            Box(
+                modifier =
+                    Modifier.fillMaxSize().then(
+                        if (blurAmount > 0f && android.os.Build.VERSION.SDK_INT >= 31) Modifier.blur(20.dp * blurAmount)
+                        else Modifier
+                    )
+            ) { content() }
             state.entries.forEach { entry -> key(entry) { entry.content() } }
         }
     }
@@ -171,6 +194,8 @@ fun InWindowAlertDialog(
      * a height limit: a second scroll inside would crash. Off only for a content that must not scroll.
      */
     scrollContent: Boolean = true,
+    /** The dialog opens with its keyboard (a text field takes focus at once): it appears where it will stand, not centred first. */
+    keyboardFirst: Boolean = false,
 ) {
     // Every dialog gets a window of its own that covers the screen and doesn't move for the
     // keyboard; the dialog moves above the keyboard inside it, so the cursor's handle stays under
@@ -197,18 +222,9 @@ fun InWindowAlertDialog(
         // The page behind is blurred as well as dimmed, like the notification shade (Android 12 and up,
         // where the device allows it; elsewhere the dim alone). It eases in with the dim and out as the dialog closes.
         val closing = LocalDialogExit.current.closing
-        val blurMax = with(androidx.compose.ui.platform.LocalDensity.current) { 20.dp.roundToPx() }
         val blur = remember { Animatable(0f) }
-        LaunchedEffect(closing) {
-            val window = (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
-            if (window == null || android.os.Build.VERSION.SDK_INT < 31) return@LaunchedEffect
-            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-            blur.animateTo(if (closing) 0f else blurMax.toFloat(), tween(220)) {
-                val a = window.attributes
-                a.blurBehindRadius = value.toInt()
-                window.attributes = a
-            }
-        }
+        LaunchedEffect(closing) { blur.animateTo(if (closing) 0f else 1f, tween(220)) }
+        PageBlur(blur.value)
         DialogScaffold(
             onDismissRequest = onDismissRequest,
             confirmButton = confirmButton,
@@ -221,6 +237,7 @@ fun InWindowAlertDialog(
             danger = danger,
             plainIcon = plainIcon,
             scrollContent = scrollContent,
+            keyboardFirst = keyboardFirst,
         )
     }
 }
@@ -244,6 +261,7 @@ private fun DialogScaffold(
     danger: Boolean,
     plainIcon: Boolean,
     scrollContent: Boolean,
+    keyboardFirst: Boolean,
 ) = DangerDialog(danger) {
     // Predictive back: while you swipe back, the dialog shrinks a little and drifts toward the
     // edge you swipe from, and the scrim lightens; let go and it fades away and closes, change
@@ -274,7 +292,7 @@ private fun DialogScaffold(
     // A dialog with a text field makes room for the keyboard as soon as the field has focus: it
     // glides once to where it will stand with the keyboard up (the keyboard's height as last seen)
     // instead of chasing the keyboard frame by frame, which looked like it jumped.
-    var fieldFocused by remember { mutableStateOf(false) }
+    var fieldFocused by remember { mutableStateOf(keyboardFirst) }
     // The keyboard's height is kept between launches too: the first dialog after a fresh start used to
     // guess (300 dp), glide there and then move again when the real keyboard was taller.
     val prefs = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("brief_keyboard", 0)

@@ -131,7 +131,7 @@ A bigger Newspaper look was tried and taken back; the reading page is redesigned
 
 - The text fades into the top bar and behind the bottom pill on an S curve, like Home and the article list.
 - The collapsed top bar has the title and "N min left" left-aligned.
-- Header (chips above the headline, author below): unchanged for now. A caps date line (the list's day label), the feed icon in the feed chip, a bold number in the reading-time chip and a star for starred articles are designed (mock-ups) and not built yet.
+- Header (a date line and chips above the headline, author below): the date line is the list's day label (labelMedium ExtraBold, 0.12 em tracking, `primary`, e.g. `YESTERDAY · 22:58`, with a small star after it when starred); the chips are the feed (`secondaryContainer`, with its icon, hidden when the name is blank), the reading time with a bold number, and Comments. All follow the title alignment. Author and headline are as before.
 - A "Read the original on <site>" row ends the article.
 - The Next card's "UP NEXT" line is tracked capitals like the article list's day label (`labelMedium`, ExtraBold, 0.12 em, `primary`); the rest of the card is as it was.
 - Elements inside the article (brief/webview/ReadingElements.kt), all in the page accent: quotes as a soft tinted card with an accent rule, italic text, a faint opening mark and a tracked source line; lists with accent dots and number badges; subheads with a 28 x 3 dp accent bar above (placed by the subhead alignment); inline code as a pill and code blocks as a 20 dp card with the language and a Copy button; tables as a 20 dp card with a tinted header row and hairlines; picture captions with a 3 dp accent tick; dividers as three small dots.
@@ -251,7 +251,7 @@ Fields (`ChipLabelField` in `BYTextField.kt`) are tonal rounded boxes (20 dp, `s
 
 ### 10.8 Menus (`AnimatedDropdownMenu(bare = true)`)
 
-A menu has no box of its own: it is separate pieces on `surfaceContainerHigh` with the normal 1 dp shadow (every menu the same; only the AI button's menu is its own), 3 dp apart, and **the screen behind is dimmed** (32% black, fading with the menu; a tap on it closes the menu) **and blurred** (20 dp, Android 12 and up, the same blur as behind a dialog, following the dim's fade). The image viewer's menu is the exception: dark grey whatever the theme (`LocalMenuOnImage`), and the picture is not dimmed (`Group.Gap`, as in a joined group; `MenuParts.kt`).
+A menu has no box of its own: it is separate pieces on `surfaceContainerHigh` with the normal 1 dp shadow (every menu the same; only the AI button's menu is its own), 3 dp apart, and **the screen behind is dimmed** (32% black, fading with the menu; a tap on it closes the menu) **and blurred** (20 dp, Android 12 and up, the same blur as behind a dialog, following the dim's fade; done by blurring the page itself through `PageBlur`, not through the window manager, which a menu's popup window ignores). The image viewer's menu is the exception: dark grey whatever the theme (`LocalMenuOnImage`), and the picture is not dimmed (`Group.Gap`, as in a joined group; `MenuParts.kt`).
 - `MenuStrip`: a 28 dp card of `MenuRoundButton`s (52 dp circles, icon only, 24 dp icon, a content description for each; a long press shows it as a `TransientHint`, the hint bubble's look without "Got it", for about 2 s, fading out). A button that is on
   (read, starred) is `primaryContainer`, the others `surfaceContainerLow`.
 - `MenuRow`: its own 20 dp card, icon and text (Mark above / Mark below as read, above and below the strip).

@@ -20,7 +20,6 @@ import com.ay.briefyou.infrastructure.preference.LocalReadingFonts
 import com.ay.briefyou.infrastructure.preference.LocalReadingTitleAlign
 import com.ay.briefyou.infrastructure.preference.LocalReadingTitleBold
 import com.ay.briefyou.infrastructure.preference.LocalReadingTitleUpperCase
-import com.ay.briefyou.ui.ext.formatAsString
 import com.ay.briefyou.ui.ext.requiresBidi
 import com.ay.briefyou.brief.reading.BriefMetadataChips // Brief You
 import com.ay.briefyou.brief.ui.applyTextDirection // Brief You
@@ -35,13 +34,13 @@ fun Metadata(
     modifier: Modifier = Modifier,
     author: String? = null,
     readingMinutes: Int? = null, // Brief You
+    feedIconUrl: String? = null, // Brief You
+    isStarred: Boolean = false, // Brief You
 ) {
     val context = LocalContext.current
     val titleBold = LocalReadingTitleBold.current
     val titleUpperCase = LocalReadingTitleUpperCase.current
     val titleAlign = LocalReadingTitleAlign.current.toTextAlign()
-    val dateString =
-        remember(publishedDate) { publishedDate.formatAsString(context, atHourMinute = true) }
     val fontFamily = LocalReadingFonts.current.asFontFamily(context)
 
     val titleUpperCaseString by remember { derivedStateOf { title.uppercase() } }
@@ -56,7 +55,8 @@ fun Metadata(
     ) {
         // Brief You: the feed, date and reading time as chips (instead of the date line here
         // and the feed line under the title).
-        BriefMetadataChips(feedName, dateString, readingMinutes, titleAlign)
+        com.ay.briefyou.brief.reading.BriefDateLine(publishedDate, titleAlign, isStarred)
+        BriefMetadataChips(feedName, readingMinutes, titleAlign, feedIconUrl)
         Text(
             modifier = Modifier.fillMaxWidth(),
             text = if (titleUpperCase.value) titleUpperCaseString else title,

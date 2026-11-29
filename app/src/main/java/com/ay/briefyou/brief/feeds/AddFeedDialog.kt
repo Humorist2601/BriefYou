@@ -119,6 +119,7 @@ private fun AddFeedDialogContent(
     var useFeedPicture by androidx.compose.runtime.saveable.rememberSaveable(configure?.feedLink) { androidx.compose.runtime.mutableStateOf(true) }
     val websiteIcon = androidx.compose.runtime.remember(configure?.searchedFeed) { configure?.searchedFeed?.icon?.url }
     InWindowAlertDialog(
+        keyboardFirst = true,
         plainIcon = configure != null, // Brief You: the feed's own picture is drawn as it is; the plain dialog keeps the cookie
         onDismissRequest = { close() },
         icon = {

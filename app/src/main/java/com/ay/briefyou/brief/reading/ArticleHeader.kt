@@ -7,6 +7,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.ui.unit.em
+import com.ay.briefyou.ui.ext.formatAsString
+import com.ay.briefyou.ui.ext.requiresBidi
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -82,9 +86,9 @@ fun BriefArticleHero(
 @Composable
 fun BriefMetadataChips(
     feedName: String,
-    dateString: String,
     readingMinutes: Int?,
     titleAlign: androidx.compose.ui.text.style.TextAlign,
+    feedIconUrl: String? = null,
 ) {
     val readingLabel =
         readingMinutes?.let {
@@ -105,13 +109,15 @@ fun BriefMetadataChips(
             ),
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
     ) {
-        HeaderChip(
-            text = feedName,
-            container = androidx.compose.material3.MaterialTheme.colorScheme.secondaryContainer,
-            content = androidx.compose.material3.MaterialTheme.colorScheme.onSecondaryContainer,
-        )
-        HeaderChip(text = dateString)
-        readingLabel?.let { HeaderChip(text = it) }
+        if (feedName.isNotBlank()) {
+            HeaderChip(
+                text = feedName,
+                container = androidx.compose.material3.MaterialTheme.colorScheme.secondaryContainer,
+                content = androidx.compose.material3.MaterialTheme.colorScheme.onSecondaryContainer,
+                leading = feedIconUrl?.let { url -> { com.ay.briefyou.ui.component.FeedIcon(feedName = feedName, iconUrl = url, size = 16.dp) } },
+            )
+        }
+        readingLabel?.let { HeaderChip(text = it, boldNumber = readingMinutes?.toString()) }
         // The article's comments, when its feed links to them: opened like other links.
         com.ay.briefyou.brief.player.LocalArticleExtras.current?.comments?.let { com.ay.briefyou.brief.media.WebUrl.of(it) }?.let { comments ->
             val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
@@ -137,6 +143,10 @@ internal fun HeaderChip(
         androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
     icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     onClick: (() -> Unit)? = null,
+    /** A small picture before the text (the feed's icon). */
+    leading: (@Composable () -> Unit)? = null,
+    /** This part of [text] is set bold (the number in "5 min", as Home's counts). */
+    boldNumber: String? = null,
 ) {
     val label: @Composable () -> Unit = {
         androidx.compose.foundation.layout.Row(
@@ -144,11 +154,17 @@ internal fun HeaderChip(
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(5.dp),
         ) {
+            leading?.invoke()
             icon?.let {
                 androidx.compose.material3.Icon(it, null, modifier = Modifier.size(14.dp))
             }
             androidx.compose.material3.Text(
-                text = text,
+                text =
+                    androidx.compose.ui.text.buildAnnotatedString {
+                        val at = if (boldNumber != null) text.indexOf(boldNumber) else -1
+                        append(text)
+                        if (at >= 0) addStyle(androidx.compose.ui.text.SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold), at, at + boldNumber!!.length)
+                    },
                 style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
                 maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
@@ -172,5 +188,54 @@ internal fun HeaderChip(
             shape = RoundedCornerShape(50),
             content = label,
         )
+    }
+}
+
+/**
+ * The day and time above the chips, in the list's day-label style (tracked caps, primary): "YESTERDAY · 22:58",
+ * with a small star after it when the article is starred. Follows the title's alignment.
+ */
+@Composable
+fun BriefDateLine(
+    publishedDate: java.util.Date,
+    titleAlign: androidx.compose.ui.text.style.TextAlign,
+    starred: Boolean,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val line =
+        androidx.compose.runtime.remember(publishedDate) {
+            (publishedDate.formatAsString(context) + " · " + publishedDate.formatAsString(context, onlyHourMinute = true))
+        }.uppercase()
+    val bidi = line.requiresBidi()
+    androidx.compose.foundation.layout.Row(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        horizontalArrangement =
+            androidx.compose.foundation.layout.Arrangement.spacedBy(
+                6.dp,
+                when (titleAlign) {
+                    androidx.compose.ui.text.style.TextAlign.Center -> androidx.compose.ui.Alignment.CenterHorizontally
+                    androidx.compose.ui.text.style.TextAlign.End, androidx.compose.ui.text.style.TextAlign.Right -> androidx.compose.ui.Alignment.End
+                    else -> androidx.compose.ui.Alignment.Start
+                },
+            ),
+    ) {
+        androidx.compose.material3.Text(
+            text = line,
+            color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+            style =
+                androidx.compose.material3.MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
+                    letterSpacing = if (bidi) androidx.compose.ui.unit.TextUnit.Unspecified else 0.12.em,
+                ),
+        )
+        if (starred) {
+            androidx.compose.material3.Icon(
+                androidx.compose.material.icons.Icons.Rounded.Star,
+                contentDescription = null,
+                tint = androidx.compose.material3.MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                modifier = Modifier.size(12.dp),
+            )
+        }
     }
 }

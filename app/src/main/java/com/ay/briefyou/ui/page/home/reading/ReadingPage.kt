@@ -282,6 +282,8 @@ fun ReadingPage(
                                             contentPadding = paddings,
                                             content = (if (brief.translation.showing) brief.translation.shownHtml else null) ?: content.text ?: "", // Brief You: the translation
                                             feedName = feedName,
+                                            feedIconUrl = readingUiState.articleWithFeed?.feed?.icon, // Brief You
+                                            isStarred = readingUiState.isStarred, // Brief You
                                             title = ((if (brief.translation.showing) brief.translation.title else null) ?: title).toString(), // Brief You
                                             author = author,
                                             link = link,

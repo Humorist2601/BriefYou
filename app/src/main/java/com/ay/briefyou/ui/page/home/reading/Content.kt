@@ -45,6 +45,8 @@ fun Content(
     onImageClick: ((imgUrl: String, altText: String) -> Unit)? = null,
     afterArticle: (@Composable () -> Unit)? = null, // Brief You: the next article card
     afterHeadline: (@Composable () -> Unit)? = null, // Brief You: the translation banner
+    feedIconUrl: String? = null, // Brief You: the header's feed chip
+    isStarred: Boolean = false, // Brief You: the star beside the date
 ) {
 
     val textContentWidth = LocalTextContentWidth.current
@@ -63,6 +65,8 @@ fun Content(
                         author = author,
                         publishedDate = publishedDate,
                         readingMinutes = brief.minutes, // Brief You
+                        feedIconUrl = feedIconUrl, // Brief You
+                        isStarred = isStarred, // Brief You
                         modifier = Modifier.roundClick { link?.let { uriHandler.openUri(it) } },
                     )
                 }
