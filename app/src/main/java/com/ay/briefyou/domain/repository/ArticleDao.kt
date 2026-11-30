@@ -952,6 +952,10 @@ interface ArticleDao {
     @Update
     suspend fun update(vararg article: Article)
 
+    /** Brief You: how many articles a feed has (a feed with none is on its first sync: no notification for its backlog). */
+    @Query("SELECT COUNT(*) FROM article WHERE feedId = :feedId")
+    suspend fun countAllByFeedId(feedId: String): Int
+
     @Transaction
     suspend fun insertListIfNotExist(articles: List<Article>, feed: Feed): List<Article> {
         if (articles.isEmpty()) return articles

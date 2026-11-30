@@ -170,7 +170,7 @@ is the **last step**, after the whole design is done and the owner says so. Do n
 7. **Player** (now-playing pill and card, controls, video), **recaps** (month and year), **Newspaper** share page.
 
 **Surfaces to ask about first** (partly outside the app's own UI): the two home-screen **widgets** (`ui/widget`) and the digest
-**notification**. They can only follow the design in wording, colour and icon.
+**notifications** (grouped: a bundle per Brief You group, a card per article, from the `nt2` mock-up). They can only follow the design in wording, colour and icon.
 
 **For every surface:** list its real states (empty, loading, error, offline), mock it in light and dark, show it, build it on the
 Nightly, get a screenshot back, fix differences, add the README note. Dialogs and sheets are designed as one family first

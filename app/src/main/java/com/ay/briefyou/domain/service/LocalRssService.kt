@@ -93,12 +93,14 @@ constructor(
                                     archivedArticles.contains(it.link)
                                 }
 
+                            // Brief You: a feed's first sync is its whole backlog, not news: no notification for it.
+                            val firstSyncOfFeed = articleDao.countAllByFeedId(currentFeed.id) == 0
                             val newArticles =
                                 articleDao.insertListIfNotExist(
                                     articles = fetchedArticles,
                                     feed = currentFeed,
                                 )
-                            if (currentFeed.isNotification && newArticles.isNotEmpty()) {
+                            if (currentFeed.isNotification && !firstSyncOfFeed && newArticles.isNotEmpty()) {
                                 notificationHelper.notify(
                                     fetchedFeed.copy(articles = newArticles, feed = currentFeed)
                                 )

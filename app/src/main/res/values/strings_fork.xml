@@ -6,12 +6,15 @@
 
     <!-- Digest notification -->
     <string name="notification_channel_new_articles">New articles</string>
+    <string name="notification_channel_watched">Watched words</string>
     <plurals name="digest_title">
         <item quantity="one">%1$d new article</item>
         <item quantity="other">%1$d new articles</item>
     </plurals>
     <string name="digest_more_feeds">+%1$d more: %2$s</string>
     <string name="digest_mark_all_read">Mark all read</string>
+    <string name="digest_mark_read">Mark read</string>
+    <string name="digest_star">Star</string>
 
     <!-- On-device AI summary -->
     <string name="ai_summarize">Summarize</string>
