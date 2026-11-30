@@ -8,7 +8,11 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.net.Uri
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.view.View
+import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.edit
@@ -44,17 +48,15 @@ import com.ay.briefyou.ui.page.common.NotificationGroupName
 import timber.log.Timber
 
 /**
- * New articles as grouped notifications: one Android notification group per Brief You group
- * (Games, Entertainment, ...), each article its own card inside it (a big picture when it has one,
- * a small one beside the text, or just text), all posted together in one burst with one sound.
+ * The new articles as ONE notification with a card of its own: the count large, a chip per group
+ * when collapsed; expanded, a row per group (its picture, newest headline and number) and, when a
+ * watched word matched, a highlighted block on top. Buttons: Mark all read and Triage.
  *
  * Every sync calls [notify] once per feed. Each call merges its articles into what is waiting
  * (kept in SharedPreferences so it survives process death), and posting is held until the sync
  * has finished ([syncStarted], [syncFinished]) or, outside a sync, debounced ([POST_DELAY_MS]).
- * Only the lead group's header makes a sound (the group with a watched word, else the newest);
- * every card and the other headers are silent. The cards a group shows are limited (see
- * [cardsPerGroup]) and its header counts the rest. Opening the app clears everything
- * ([clearDigest]); reading articles in the app takes their cards away ([articlesRead]).
+ * Opening the app clears it ([clearDigest]); reading articles in the app takes them out of it
+ * ([articlesRead]). If the card can't be built the notification is posted as plain text.
  */
 @Singleton
 class NotificationHelper
@@ -116,7 +118,6 @@ constructor(
                                 feed.groupId,
                                 groupName,
                                 it.img.orEmpty(),
-                                it.shortDescription,
                             )
                             .joinToString(FIELD_SEP) { f -> f.toString().clean() }
                     }
@@ -176,13 +177,13 @@ constructor(
             mutex.withLock {
                 postJob?.cancel()
                 pendingPost = false
-                cancelPosted()
+                cancelAll()
                 resetStored()
             }
         }
     }
 
-    /** Articles were read in the app (Mark all as read and the like): their cards go away. */
+    /** Articles were read in the app (Mark all as read and the like): they leave the notification. */
     fun articlesRead(ids: Collection<String>) {
         if (ids.isEmpty()) return
         val read = ids.toSet()
@@ -201,11 +202,8 @@ constructor(
         }
     }
 
-    /** The ids of the waiting articles, all of them or those of one group (for Mark all read). */
-    suspend fun articleIds(groupId: String? = null): Set<String> =
-        mutex.withLock {
-            storedIds().filter { groupId == null || it.second == groupId }.map { it.first }.toSet()
-        }
+    /** The ids of the waiting articles (for Mark all read). */
+    suspend fun articleIds(): Set<String> = mutex.withLock { storedIds().map { it.first }.toSet() }
 
     private fun storedIds(): List<Pair<String, String>> =
         prefs.getString(KEY_IDS, null).splitLines().map {
@@ -220,7 +218,7 @@ constructor(
         if (kept.isEmpty()) {
             postJob?.cancel()
             pendingPost = false
-            cancelPosted()
+            cancelAll()
             resetStored()
             return
         }
@@ -244,17 +242,10 @@ constructor(
         val groupId: String,
         val groupName: String,
         val img: String,
-        val snippet: String,
     )
 
-    private class Bundle(
-        val groupId: String,
-        val name: String,
-        val count: Int,
-        val cards: List<Entry>,
-        val watchedWords: List<String>,
-        val newest: Long,
-    )
+    /** One group in the card: its count, newest headline and a picture (when one of its articles has one). */
+    private class Bundle(val groupId: String, val name: String, val count: Int, val newest: Entry, val imageUrl: String)
 
     private fun entries(): List<Entry> =
         prefs.getString(KEY_LINES, null).splitLines().mapNotNull { line ->
@@ -270,101 +261,185 @@ constructor(
                     groupId = f.getOrElse(4) { "" },
                     groupName = f.getOrElse(5) { "" },
                     img = f.getOrElse(6) { "" },
-                    snippet = f.getOrElse(7) { "" },
                 )
             }
         }
-
-    /** Cards a group may show: 5, fewer when many groups share the budget of [MAX_POSTS] notifications. */
-    private fun cardsPerGroup(groups: Int): Int =
-        ((MAX_POSTS - groups) / groups.coerceAtLeast(1)).coerceIn(1, MAX_CARDS)
 
     private suspend fun postStored(quiet: Boolean) {
         val entries = entries()
         val counts = storedIds().groupingBy { it.second }.eachCount()
-        if (entries.isEmpty() || counts.isEmpty()) return
+        val total = counts.values.sum()
+        if (entries.isEmpty() || total == 0) return
         WatchedWords.load(context)
         val fallbackName = context.getString(R.string.notification_channel_new_articles)
 
-        // Groups, the one with the newest article first; at most MAX_GROUPS get a bundle.
-        val all =
-            entries.groupBy { it.groupId }.map { (gid, list) ->
-                val sorted = WatchedWords.watchedFirst(list.sortedByDescending { it.date }) { it.title }
-                Bundle(
-                    groupId = gid,
-                    name = list.firstNotNullOfOrNull { it.groupName.takeIf { n -> n.isNotBlank() } } ?: fallbackName,
-                    count = (counts[gid] ?: list.size).coerceAtLeast(list.size),
-                    cards = sorted,
-                    watchedWords = list.mapNotNull { WatchedWords.match(it.title) }.distinctBy { it.lowercase() },
-                    newest = list.maxOf { it.date },
-                )
-            }
-        val ordered = all.sortedWith(compareByDescending<Bundle> { it.watchedWords.isNotEmpty() }.thenByDescending { it.newest })
-        val shown = ordered.take(MAX_GROUPS)
-        val folded = ordered.drop(MAX_GROUPS)
-        val perGroup = cardsPerGroup(shown.size)
-        val bundles = shown.map { Bundle(it.groupId, it.name, it.count, it.cards.take(perGroup), it.watchedWords, it.newest) }
-
-        val images = loadImages(bundles.flatMap { it.cards })
-
-        val posted = mutableSetOf<Int>()
-        val oldPosted = prefs.getString(KEY_POSTED, null).splitLines().mapNotNull { it.toIntOrNull() }.toSet()
-        try {
-            bundles.forEachIndexed { index, b ->
-                val lead = index == 0
-                val key = groupKey(b.groupId)
-                val summaryId = summaryId(b.groupId)
-                posted += summaryId
-                notificationManager.notify(
-                    summaryId,
-                    summary(b, key, lead, quiet, if (lead) folded else emptyList()),
-                )
-                paced()
-                b.cards.forEach { e ->
-                    val id = cardId(e.id)
-                    posted += id
-                    notificationManager.notify(id, card(e, key, b.watchedWords.isNotEmpty(), quiet, images[e.id]))
-                    paced()
+        // Groups: those with a watched word first, then the one with the newest article.
+        val watched = entries.mapNotNull { e -> WatchedWords.match(e.title)?.let { e to it } }
+        val watchedGroups = watched.map { it.first.groupId }.toSet()
+        val bundles =
+            entries
+                .groupBy { it.groupId }
+                .map { (gid, list) ->
+                    val newest = list.maxBy { it.date }
+                    Bundle(
+                        groupId = gid,
+                        name = list.firstNotNullOfOrNull { it.groupName.takeIf { n -> n.isNotBlank() } } ?: fallbackName,
+                        count = (counts[gid] ?: list.size).coerceAtLeast(list.size),
+                        newest = newest,
+                        imageUrl = list.sortedByDescending { it.date }.firstOrNull { it.img.isNotBlank() }?.img.orEmpty(),
+                    )
                 }
+                .sortedWith(compareByDescending<Bundle> { it.groupId in watchedGroups }.thenByDescending { it.newest.date })
+
+        val watchedWords = watched.map { it.second }.distinctBy { it.lowercase() }
+        val watchedLine =
+            watched.takeIf { it.isNotEmpty() }?.let { w ->
+                context.resources.getQuantityString(R.plurals.digest_watched, w.size, w.size, watchedWords.joinToString(", "))
             }
+        val title = context.resources.getQuantityString(R.plurals.digest_title, total, total)
+        val plain = listOfNotNull(watchedLine, bundles.joinToString(" · ") { "${it.name} ${it.count}" }).joinToString(" · ")
+
+        // A single new article opens directly; otherwise the Unread list of everything.
+        val openIntent =
+            if (total == 1) {
+                Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    putExtra(ExtraName.ARTICLE_ID, entries.first().id)
+                }
+            } else {
+                BriefShortcuts.intent(context, BriefShortcuts.Action.Unread)
+            }
+
+        // A digest with a watched word comes on the louder channel; moving between channels re-posts it, so it alerts.
+        val channel = if (watched.isNotEmpty()) NotificationGroupName.ARTICLE_WATCHED else NotificationGroupName.ARTICLE_UPDATE
+        if (prefs.getString(KEY_CHANNEL, null) != channel && isShowing()) notificationManager.cancel(DIGEST_ID)
+        prefs.edit { putString(KEY_CHANNEL, channel) }
+
+        val builder =
+            NotificationCompat.Builder(context, channel)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(title)
+                .setContentText(plain)
+                .setNumber(total)
+                .setOnlyAlertOnce(true)
+                .setSilent(quiet)
+                .setAutoCancel(true)
+                .setCategory(NotificationCompat.CATEGORY_SOCIAL)
+                .addAction(
+                    R.drawable.ic_notification,
+                    context.getString(R.string.digest_mark_all_read),
+                    PendingIntent.getBroadcast(
+                        context,
+                        DIGEST_ID,
+                        Intent(context, DigestActionReceiver::class.java).setAction(DigestActionReceiver.ACTION_MARK_ALL_READ),
+                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                    ),
+                )
+                .addAction(
+                    R.drawable.ic_shortcut_triage,
+                    context.getString(R.string.shortcut_triage),
+                    PendingIntent.getActivity(
+                        context,
+                        DIGEST_ID + 1,
+                        BriefShortcuts.intent(context, BriefShortcuts.Action.Triage),
+                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                    ),
+                )
+                .setContentIntent(PendingIntent.getActivity(context, DIGEST_ID, openIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+
+        try {
+            val rowsMax = if (watched.isNotEmpty()) MAX_ROWS_WATCHED else MAX_ROWS
+            val rows = bundles.take(rowsMax)
+            val thumbs = loadThumbs(rows)
+            val label = context.resources.getQuantityString(R.plurals.digest_label, total)
+            val watchedShort = if (watched.isNotEmpty()) " · " + context.getString(R.string.digest_watched_short, watched.size) else ""
+            val pkg = context.packageName
+
+            val collapsed =
+                RemoteViews(pkg, R.layout.notification_digest_collapsed).apply {
+                    setTextViewText(R.id.digest_count, total.toString())
+                    setTextViewText(R.id.digest_label, label + watchedShort)
+                    bundles.take(MAX_CHIPS).forEach { b ->
+                        addView(
+                            R.id.digest_chips,
+                            RemoteViews(pkg, R.layout.notification_digest_chip).apply {
+                                setTextViewText(R.id.digest_chip_text, "${b.count} ${b.name}")
+                            },
+                        )
+                    }
+                    if (bundles.size > MAX_CHIPS) {
+                        addView(
+                            R.id.digest_chips,
+                            RemoteViews(pkg, R.layout.notification_digest_chip).apply {
+                                setTextViewText(R.id.digest_chip_text, "+${bundles.size - MAX_CHIPS}")
+                            },
+                        )
+                    }
+                }
+            val more = if (bundles.size > rows.size) " · " + context.getString(R.string.digest_more_groups, bundles.size - rows.size) else ""
+            val expanded =
+                RemoteViews(pkg, R.layout.notification_digest_expanded).apply {
+                    setTextViewText(R.id.digest_count, total.toString())
+                    setTextViewText(R.id.digest_label, label + more)
+                    if (watched.isNotEmpty()) {
+                        setViewVisibility(R.id.digest_watched, View.VISIBLE)
+                        setTextViewText(R.id.digest_watched_title, (watchedLine ?: "").uppercase())
+                        setTextViewText(R.id.digest_watched_text, watched.first().first.title)
+                    }
+                    rows.forEach { b ->
+                        addView(
+                            R.id.digest_rows,
+                            RemoteViews(pkg, R.layout.notification_digest_row).apply {
+                                setTextViewText(R.id.digest_row_name, b.name)
+                                setTextViewText(R.id.digest_row_text, b.newest.title)
+                                setTextViewText(R.id.digest_row_count, b.count.toString())
+                                setImageViewBitmap(R.id.digest_row_thumb, thumbs[b.groupId] ?: letterTile(b.name))
+                            },
+                        )
+                    }
+                }
+            builder
+                .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+                .setCustomContentView(collapsed)
+                .setCustomBigContentView(expanded)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // The card couldn't be built: the plain title and text are posted instead.
+            Timber.w(e, "digest card failed, posting plain text")
+            builder.setStyle(NotificationCompat.BigTextStyle().bigText(plain))
+        }
+
+        try {
+            notificationManager.notify(DIGEST_ID, builder.build())
         } catch (e: SecurityException) {
             Timber.w(e, "POST_NOTIFICATIONS not granted")
         }
-        // What an earlier post showed and this one does not (read, or pushed out) goes away; so does the old single digest.
-        (oldPosted - posted).forEach { notificationManager.cancel(it) }
-        notificationManager.cancel(LEGACY_DIGEST_ID)
-        prefs.edit { putString(KEY_POSTED, posted.joinToString(LINE_SEP)) }
+        // Posted by the grouped version of this notification, now gone.
+        cancelGrouped()
     }
 
-    /** Android drops notifications posted faster than 5 a second, so a burst is spaced out a little. */
-    private suspend fun paced() = delay(POST_GAP_MS)
-
-    /** Pictures for the cards, all at once, for [IMAGE_TIMEOUT_MS] at most; one that is late is left out. */
-    private suspend fun loadImages(cards: List<Entry>): Map<String, Bitmap> {
-        val withImage = cards.filter { it.img.isNotBlank() }
-        if (withImage.isEmpty()) return emptyMap()
+    /** Pictures for the group rows, all at once, for [IMAGE_TIMEOUT_MS] at most; a late one is left out (a letter tile shows). */
+    private suspend fun loadThumbs(rows: List<Bundle>): Map<String, Bitmap> {
         val result = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
         withTimeoutOrNull(IMAGE_TIMEOUT_MS) {
             coroutineScope {
-                withImage
-                    .map { e ->
-                        async {
-                            fetch(e.img, BIG_W, BIG_H)?.let { result[e.id] = it }
-                        }
-                    }
+                rows
+                    .filter { it.imageUrl.isNotBlank() }
+                    .map { b -> async { fetch(b.imageUrl)?.let { result[b.groupId] = roundedSquare(it) } } }
                     .awaitAll()
             }
         }
         return result
     }
 
-    private suspend fun fetch(url: String, w: Int, h: Int): Bitmap? =
+    private suspend fun fetch(url: String): Bitmap? =
         runCatching {
                 imageLoader
                     .execute(
                         ImageRequest.Builder(context)
                             .data(url)
-                            .size(width = Dimension.Pixels(w), height = Dimension.Pixels(h))
+                            .size(width = Dimension.Pixels(THUMB_PX), height = Dimension.Pixels(THUMB_PX))
                             .allowHardware(false)
                             .build()
                     )
@@ -373,155 +448,53 @@ constructor(
             }
             .getOrNull()
 
-    private fun summary(
-        b: Bundle,
-        key: String,
-        lead: Boolean,
-        quiet: Boolean,
-        folded: List<Bundle>,
-    ): android.app.Notification {
-        val title = context.resources.getQuantityString(R.plurals.digest_title, b.count, b.count)
-        val watchedLine =
-            b.watchedWords.takeIf { it.isNotEmpty() }?.let { words ->
-                val n = b.cards.count { WatchedWords.match(it.title) != null }.coerceAtLeast(1)
-                context.resources.getQuantityString(R.plurals.digest_watched, n, n, words.joinToString(", "))
-            }
-        val more =
-            folded
-                .takeIf { it.isNotEmpty() }
-                ?.let { context.getString(R.string.digest_more_feeds, it.size, it.joinToString(", ") { g -> g.name }) }
-        val text = listOfNotNull(watchedLine, title, more).joinToString(" · ")
-        val inbox = NotificationCompat.InboxStyle().setBigContentTitle(b.name)
-        b.cards.take(MAX_SUMMARY_LINES).forEach { inbox.addLine(it.feed + " · " + it.title) }
-        inbox.setSummaryText(text)
-        val code = summaryId(b.groupId)
-        return NotificationCompat.Builder(context, channelFor(b.watchedWords.isNotEmpty()))
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(b.name)
-            .setContentText(text)
-            .setNumber(b.count)
-            .setStyle(inbox)
-            .setGroup(key)
-            .setGroupSummary(true)
-            .setGroupAlertBehavior(
-                if (lead && !quiet) NotificationCompat.GROUP_ALERT_ALL else NotificationCompat.GROUP_ALERT_CHILDREN
-            )
-            // The lead header sounds on every new post, even while an older one is still showing.
-            .setOnlyAlertOnce(quiet || !lead)
-            .setSilent(quiet || !lead)
-            .setAutoCancel(true)
-            .setCategory(NotificationCompat.CATEGORY_SOCIAL)
-            .setWhen(b.newest)
-            .addAction(
-                R.drawable.ic_notification,
-                context.getString(R.string.digest_mark_all_read),
-                broadcast(code, DigestActionReceiver.ACTION_MARK_ALL_READ, "group/${b.groupId}", ExtraName.GROUP_ID to b.groupId),
-            )
-            .addAction(
-                R.drawable.ic_shortcut_triage,
-                context.getString(R.string.shortcut_triage),
-                PendingIntent.getActivity(
-                    context,
-                    code + 1,
-                    BriefShortcuts.intent(context, BriefShortcuts.Action.Triage),
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-                ),
-            )
-            .setContentIntent(
-                PendingIntent.getActivity(
-                    context,
-                    code,
-                    BriefShortcuts.intent(context, BriefShortcuts.Action.Unread),
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-                )
-            )
-            .build()
+    /** [src] cropped to a square from the middle, with rounded corners. */
+    private fun roundedSquare(src: Bitmap): Bitmap {
+        val side = minOf(src.width, src.height)
+        val out = Bitmap.createBitmap(THUMB_PX, THUMB_PX, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        val r = THUMB_PX * 0.28f
+        canvas.drawRoundRect(RectF(0f, 0f, THUMB_PX.toFloat(), THUMB_PX.toFloat()), r, r, paint)
+        paint.xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC_IN)
+        val from = android.graphics.Rect((src.width - side) / 2, (src.height - side) / 2, (src.width + side) / 2, (src.height + side) / 2)
+        canvas.drawBitmap(src, from, RectF(0f, 0f, THUMB_PX.toFloat(), THUMB_PX.toFloat()), paint)
+        return out
     }
 
-    private fun card(
-        e: Entry,
-        key: String,
-        watchedGroup: Boolean,
-        quiet: Boolean,
-        big: Bitmap?,
-    ): android.app.Notification {
-        val id = cardId(e.id)
-        val builder =
-            NotificationCompat.Builder(context, channelFor(watchedGroup))
-                .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(e.title)
-                .setContentText(e.snippet.ifBlank { e.feed })
-                .setSubText(e.feed)
-                .setGroup(key)
-                .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_SUMMARY)
-                .setOnlyAlertOnce(true)
-                .setSilent(true)
-                .setAutoCancel(true)
-                .setCategory(NotificationCompat.CATEGORY_SOCIAL)
-                .setWhen(e.date)
-                .setShowWhen(true)
-        if (big != null) {
-            builder.setLargeIcon(big).setStyle(
-                NotificationCompat.BigPictureStyle().bigPicture(big).bigLargeIcon(null as Bitmap?).setBigContentTitle(e.title)
-            )
-        } else {
-            builder.setStyle(NotificationCompat.BigTextStyle().bigText(e.snippet.ifBlank { e.feed }).setBigContentTitle(e.title))
-        }
-        builder
-            .addAction(
-                R.drawable.ic_notification,
-                context.getString(R.string.digest_mark_read),
-                broadcast(id, DigestActionReceiver.ACTION_MARK_READ, "read/${e.id}", ExtraName.ARTICLE_ID to e.id),
-            )
-            .addAction(
-                R.drawable.ic_notification,
-                context.getString(R.string.digest_star),
-                broadcast(id, DigestActionReceiver.ACTION_STAR, "star/${e.id}", ExtraName.ARTICLE_ID to e.id),
-            )
-            .setContentIntent(
-                PendingIntent.getActivity(
-                    context,
-                    id,
-                    Intent(context, MainActivity::class.java).apply {
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                        putExtra(ExtraName.ARTICLE_ID, e.id)
-                    },
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-                )
-            )
-        return builder.build()
+    /** A plain tile with the group's first letter, for a group with no picture. */
+    private fun letterTile(name: String): Bitmap {
+        val out = Bitmap.createBitmap(THUMB_PX, THUMB_PX, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val r = THUMB_PX * 0.28f
+        paint.color = TILE_COLORS[(name.hashCode() and 0x7FFFFFFF) % TILE_COLORS.size]
+        canvas.drawRoundRect(RectF(0f, 0f, THUMB_PX.toFloat(), THUMB_PX.toFloat()), r, r, paint)
+        paint.color = android.graphics.Color.WHITE
+        paint.textSize = THUMB_PX * 0.5f
+        paint.textAlign = Paint.Align.CENTER
+        paint.isFakeBoldText = true
+        val letter = name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+        canvas.drawText(letter, THUMB_PX / 2f, THUMB_PX / 2f - (paint.descent() + paint.ascent()) / 2f, paint)
+        return out
     }
 
-    /** A broadcast to [DigestActionReceiver]; the [path] in its address keeps each card's buttons apart. */
-    private fun broadcast(code: Int, action: String, path: String, extra: Pair<String, String>): PendingIntent =
-        PendingIntent.getBroadcast(
-            context,
-            code,
-            Intent(context, DigestActionReceiver::class.java)
-                .setAction(action)
-                .setData(Uri.fromParts("briefyou", "notification/$path", null))
-                .putExtra(extra.first, extra.second),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
+    private fun cancelAll() {
+        notificationManager.cancel(DIGEST_ID)
+        cancelGrouped()
+    }
 
-    private fun channelFor(watched: Boolean) =
-        if (watched) NotificationGroupName.ARTICLE_WATCHED else NotificationGroupName.ARTICLE_UPDATE
-
-    private fun groupKey(groupId: String) = "briefyou.group.$groupId"
-
-    private fun summaryId(groupId: String) = ID_BASE + ("s" + groupId).hashCode().mod(ID_RANGE)
-
-    private fun cardId(articleId: String) = ID_BASE + ("c" + articleId).hashCode().mod(ID_RANGE)
-
-    private fun cancelPosted() {
-        prefs.getString(KEY_POSTED, null).splitLines().mapNotNull { it.toIntOrNull() }.forEach { notificationManager.cancel(it) }
-        notificationManager.cancel(LEGACY_DIGEST_ID)
+    /** The cards and headers of the grouped version of the notification (one build only), if any are still on show. */
+    private fun cancelGrouped() {
+        val old = prefs.getString(KEY_POSTED, null).splitLines().mapNotNull { it.toIntOrNull() }
+        if (old.isEmpty()) return
+        old.forEach { notificationManager.cancel(it) }
+        prefs.edit { remove(KEY_POSTED) }
     }
 
     private fun isShowing(): Boolean {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return false
-        val mine = prefs.getString(KEY_POSTED, null).splitLines().mapNotNull { it.toIntOrNull() }.toSet()
-        return nm.activeNotifications.any { it.id in mine || it.id == LEGACY_DIGEST_ID }
+        return nm.activeNotifications.any { it.id == DIGEST_ID }
     }
 
     private fun resetStored() {
@@ -534,29 +507,24 @@ constructor(
         if (isNullOrEmpty()) emptyList() else split(LINE_SEP)
 
     private companion object {
-        /** The single digest of earlier versions, taken away when the grouped ones are posted. */
-        const val LEGACY_DIGEST_ID = 0x5EAD
-        const val ID_BASE = 0x10000
-        const val ID_RANGE = 0x3FFFFFFF - 0x10000
+        const val DIGEST_ID = 0x5EAD
         const val PREFS = "notification_digest"
         const val KEY_LINES = "lines"
         const val KEY_IDS = "ids"
+        const val KEY_CHANNEL = "channel"
         const val KEY_POSTED = "posted"
         /** Article ids kept for Mark all read (a few thousand: a big first sync). */
         const val MAX_IDS = 5000
         const val MAX_STORED = 300
-        /** Groups with their own bundle; more are named in the lead header. */
-        const val MAX_GROUPS = 6
-        /** Cards in a group, at most. */
-        const val MAX_CARDS = 5
-        /** Notifications in all, headers and cards (Android allows 50 per app, some phones 25). */
-        const val MAX_POSTS = 24
-        const val MAX_SUMMARY_LINES = 5
+        /** Group chips in the collapsed card; the rest is "+N". */
+        const val MAX_CHIPS = 3
+        /** Group rows in the expanded card (the card is about 220 dp tall at most); 3 with the watched block. */
+        const val MAX_ROWS = 4
+        const val MAX_ROWS_WATCHED = 3
         const val POST_DELAY_MS = 2_000L
-        const val POST_GAP_MS = 220L
         const val IMAGE_TIMEOUT_MS = 3_000L
-        const val BIG_W = 480
-        const val BIG_H = 240
+        const val THUMB_PX = 128
+        val TILE_COLORS = intArrayOf(0xFF6A8F5A.toInt(), 0xFF5A6FA8.toInt(), 0xFFB5724A.toInt(), 0xFF8A5AA8.toInt(), 0xFF3F7A78.toInt())
         const val LINE_SEP = "\u001E"
         const val FIELD_SEP = "\u001F"
     }

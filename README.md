@@ -175,7 +175,7 @@ Brief You is a calm, private RSS reader with AI that runs **entirely on your pho
 - The digest reads like "12 new articles · Variety, Kotaku, Kagi News +2".
 - Duplicates: another feed, or the same feed twice. Filters lists the hidden copies under the story they repeat, and which copy was kept unread.
 - Recently filtered shows today in full; earlier days are grouped by reason (*Duplicate stories*, then each muted keyword) with a count, and open to show 5 articles at a time.
-- Notifications are grouped like your feeds: a bundle per group, a card per article (up to 5 each, the header counts the rest), with one sound for the whole burst.
+- The digest groups by your groups (Games, Entertainment, …), not by feed: a row per group with its newest headline and count.
 - A copy is a very similar title from another feed within 48 hours, so repeating headlines like weekly roundups aren't caught.
 - Undone articles aren't filtered again; *Reset undone articles* lets the filters catch them.
 - The sort is used everywhere: Triage's next group, OPML exports and the backup.
@@ -220,7 +220,7 @@ Brief You is a calm, private RSS reader with AI that runs **entirely on your pho
 - Deleting a feed also deletes its saved icon, unless another feed uses the same one.
 - Tiles and cards (Filters, Reading stats, the sort tiles and the recaps) squeeze and spring back when pressed, like Triage's buttons.
 - A starred article's star is shown in the accent colour beside the time.
-- **Notifications now come grouped:** one bundle per group (Games, Entertainment, …) with each new article as its own card, a picture when it has one, all arriving together with a single sound. Cards have Mark read and Star; a bundle's header has Mark all read and Triage. Up to 5 cards per bundle (the header counts the rest), about 24 notifications at most.
+- **A better digest notification:** one notification with its own card: the count large and a chip per group; expanded, a row per group with its picture, newest headline and number, and a highlighted block when a watched word matched. Mark all read and Triage stay.
 - Notifications: a feed's first sync no longer notifies its whole backlog (feeds the app fetches itself); tapping the digest opens the Unread list (or the one article) without restarting the app; a digest with a watched word comes on its own, louder **Watched words** channel, so you can set its sound and pop-up apart from the quiet one in Android's settings.
 - New hero card states: on Unread it says how long you were away ("new · overnight", "since yesterday", "since Friday"), names the words you watch ("2 about Pixel, Gemma"), and at 500 or more unread offers "triage them" or, when most are over a month old, "mark old as read" (it asks once more before marking). A feed that can't be read is named ("Kagi News couldn't update", or "3 feeds couldn't update") with a "retry" chip. In the article list, the pressed row now stays sharp and bright above the blurred page while its menu is open.
 - The hero card's "new since you last opened" now lasts 10 seconds, or until you open a list, and then shows the normal count.

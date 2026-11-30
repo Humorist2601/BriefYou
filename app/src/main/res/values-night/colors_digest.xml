@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="digest_accent">#D0BCFF</color>
+    <color name="digest_chip">#4A3F66</color>
+    <color name="digest_on_chip">#E9DDFF</color>
+</resources>
