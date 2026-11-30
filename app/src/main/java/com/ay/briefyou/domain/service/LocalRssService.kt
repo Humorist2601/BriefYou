@@ -59,6 +59,23 @@ constructor(
         accountId: Int,
         feedId: String?,
         groupId: String?
+    ): ListenableWorker.Result =
+        syncWith(accountId, touchAccount = true) {
+            when {
+                feedId != null -> listOfNotNull(feedDao.queryById(feedId))
+                groupId != null -> feedDao.queryByGroupId(accountId, groupId)
+                else -> feedDao.queryAll(accountId)
+            }
+        }
+
+    /** Brief You: only the feeds that failed, again. The account's "last synced" time stays as it was. */
+    override suspend fun syncFeeds(accountId: Int, feedIds: Set<String>): ListenableWorker.Result =
+        syncWith(accountId, touchAccount = false) { feedIds.mapNotNull { feedDao.queryById(it) } }
+
+    private suspend fun syncWith(
+        accountId: Int,
+        touchAccount: Boolean,
+        pick: suspend () -> List<Feed>,
     ): ListenableWorker.Result = supervisorScope {
         return@supervisorScope runCatching {
             val preTime = System.currentTimeMillis()
@@ -70,11 +87,7 @@ constructor(
             val semaphore = Semaphore(16)
 
             val feedsToSync =
-                when {
-                    feedId != null -> listOfNotNull(feedDao.queryById(feedId))
-                    groupId != null -> feedDao.queryByGroupId(accountId, groupId)
-                    else -> feedDao.queryAll(accountId)
-                }.filterNot { com.ay.briefyou.brief.readlater.ReadLater.isSavedFeed(it) } // Brief You: saved pages aren't fetched
+                pick().filterNot { com.ay.briefyou.brief.readlater.ReadLater.isSavedFeed(it) } // Brief You: saved pages aren't fetched
 
             com.ay.briefyou.brief.app.SyncStatus.total(feedsToSync.size) // Brief You: "17 of 40" on the hero card
             feedsToSync
@@ -112,7 +125,7 @@ constructor(
                 .awaitAll()
 
             Timber.tag("RlOG").i("onCompletion: ${System.currentTimeMillis() - preTime}")
-            accountService.update(currentAccount.copy(updateAt = Date()))
+            if (touchAccount) accountService.update(currentAccount.copy(updateAt = Date()))
             ListenableWorker.Result.success()
         }
             .onFailure { syncLogger.log(it) }

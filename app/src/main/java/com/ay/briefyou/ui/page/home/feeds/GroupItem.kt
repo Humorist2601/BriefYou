@@ -72,7 +72,7 @@ fun GroupItem(
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 com.ay.briefyou.brief.filters.WatchedCount(com.ay.briefyou.brief.filters.WatchedWords.groupCounts[group.id] ?: 0) // Brief You: watched words
-                // Brief You: a red triangle when a feed inside keeps failing (the feed itself says why).
+                // Brief You: a red circle exclamation when a feed inside keeps failing (the feed itself says why).
                 val failures by com.ay.briefyou.brief.feeds.FeedFailures.flagged.collectAsState()
                 if (feeds.any { it.id in failures }) {
                     val problemLabel = stringResource(R.string.feed_problem_group)

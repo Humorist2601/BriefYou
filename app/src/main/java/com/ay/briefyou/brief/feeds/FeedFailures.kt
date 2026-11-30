@@ -24,9 +24,6 @@ object FeedFailures {
 
     private const val PREFS = "feed_failures"
 
-    /** Two failures this close together are one sync (a retry right after another), not two. */
-    private const val SAME_SYNC_MS = 10 * 60 * 1000L
-
     private val all = HashMap<String, Failure>()
     private var loaded = false
     private val mutableFlagged = MutableStateFlow<Map<String, Failure>>(emptyMap())
@@ -36,8 +33,9 @@ object FeedFailures {
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    /** Reads what was remembered (once); the Feeds page calls this so the marks are there before any sync. */
     @Synchronized
-    private fun load(context: Context) {
+    fun load(context: Context) {
         if (loaded) return
         loaded = true
         prefs(context).all.forEach { (id, value) ->
@@ -61,7 +59,7 @@ object FeedFailures {
         val old = all[feedId]
         val next =
             if (old == null) Failure(reason, code, now, now, 1)
-            else old.copy(reason = reason, code = code, lastAt = now, count = if (now - old.lastAt < SAME_SYNC_MS) old.count else old.count + 1)
+            else old.copy(reason = reason, code = code, lastAt = now, count = old.count + 1)
         all[feedId] = next
         prefs(context).edit { putString(feedId, "${next.reason.name}|${next.code}|${next.firstAt}|${next.lastAt}|${next.count}") }
         publish()
@@ -74,6 +72,13 @@ object FeedFailures {
         if (all.remove(feedId) == null) return
         prefs(context).edit { remove(feedId) }
         publish()
+    }
+
+    /** Every feed that failed in its latest sync (flagged or not): what "retry" tries again. */
+    @Synchronized
+    fun failingIds(context: Context): Set<String> {
+        load(context)
+        return all.keys.toSet()
     }
 
     /** The feed was deleted. */

@@ -18,7 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.Button
@@ -93,10 +93,10 @@ private fun spanText(f: FeedFailures.Failure, both: Boolean): String {
 @Composable
 fun feedProblemLine(f: FeedFailures.Failure): String = reasonText(f, withCode = false) + " · " + spanText(f, both = false)
 
-/** The red triangle with an exclamation mark that marks a feed or group with a problem. */
+/** The red circle with an exclamation mark that marks a feed or group with a problem. */
 @Composable
 fun FeedProblemIcon(size: androidx.compose.ui.unit.Dp = 14.dp, modifier: Modifier = Modifier) {
-    Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = modifier.size(size))
+    Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = modifier.size(size))
 }
 
 /**
@@ -138,7 +138,7 @@ fun FeedProblemsSheet(
             SheetTitle(
                 stringResource(R.string.feed_problems_title),
                 stringResource(R.string.feed_problems_hint, ago),
-                icon = Icons.Outlined.WarningAmber,
+                icon = Icons.Outlined.ErrorOutline,
             )
             val scroll = rememberScrollState()
             Column(

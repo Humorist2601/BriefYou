@@ -189,6 +189,7 @@ fun FeedsPage(
     // Brief You: feeds that keep failing: the hero's chip opens the list of them.
     val problems by com.ay.briefyou.brief.feeds.FeedFailures.flagged.collectAsState()
     var problemsVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { com.ay.briefyou.brief.feeds.FeedFailures.load(context) } // the marks are there before any sync
     var problemList by remember { mutableStateOf(emptyList<com.ay.briefyou.domain.model.feed.Feed>()) }
 
     DisposableEffect(owner) {
@@ -344,10 +345,14 @@ fun FeedsPage(
                             syncing = isSyncing,
                             online = online,
                             onRetry = {
-                                // A feed that keeps failing has its own list; one that failed just now is simply tried again.
+                                // A feed that keeps failing has its own list; the ones that failed just now are tried again, and only they.
                                 val failing = groupWithFeedList.flatMap { it.feeds }.filter { it.id in problems }
-                                if (failing.isEmpty()) doSync()
-                                else { problemList = failing; problemsVisible = true }
+                                val failed = com.ay.briefyou.brief.feeds.FeedFailures.failingIds(context)
+                                    .filter { id -> groupWithFeedList.any { g -> g.feeds.any { it.id == id } } }
+                                    .toSet()
+                                if (failing.isNotEmpty()) { problemList = failing; problemsVisible = true }
+                                else if (failed.isNotEmpty()) { isSyncing = true; feedsViewModel.syncFeeds(failed) }
+                                else doSync() // the whole sync failed
                             },
                             problemFeeds = groupWithFeedList.sumOf { g -> g.feeds.count { it.id in problems } },
                             onProblemFeeds = {
@@ -538,7 +543,11 @@ fun FeedsPage(
         visible = problemsVisible,
         items = problemList.mapNotNull { f -> problems[f.id]?.let { f to it } },
         syncing = isSyncing,
-        onRetryAll = doSync,
+        onRetryAll = {
+            // Only the feeds in the list, not every feed.
+            isSyncing = true
+            feedsViewModel.syncFeeds(problemList.map { it.id }.toSet())
+        },
         onRetryFeed = { feedsViewModel.syncFeed(it.id) },
         onOptions = { f -> scope.launch { feedOptionViewModel.fetchFeed(f.id); feedDrawerState.show() } },
         onDismiss = { problemsVisible = false },

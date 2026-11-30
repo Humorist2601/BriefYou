@@ -83,6 +83,13 @@ class FeedsViewModel @Inject constructor(
         }
     }
 
+    /** Brief You: only these feeds again (the ones that failed). */
+    fun syncFeeds(feedIds: Set<String>) {
+        applicationScope.launch(ioDispatcher) {
+            rssService.get().doSyncFeedsOneTime(feedIds)
+        }
+    }
+
     /** Brief You: one feed again (a feed with a problem: Retry). */
     fun syncFeed(feedId: String) {
         applicationScope.launch(ioDispatcher) {

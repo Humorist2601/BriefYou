@@ -86,7 +86,7 @@ private fun FeedItemImpl(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (failure != null) { // Brief You: a red triangle and why, in plain words
+                if (failure != null) { // Brief You: a red circle exclamation and why, in plain words
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         com.ay.briefyou.brief.feeds.FeedProblemIcon(size = 14.dp)
                         Spacer(Modifier.width(4.dp))

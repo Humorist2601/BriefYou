@@ -94,6 +94,10 @@ abstract class AbstractRssRepository(
         groupId: String?,
     ): ListenableWorker.Result
 
+    /** Brief You: only these feeds again (the ones that failed); an account that can't do that syncs everything. */
+    open suspend fun syncFeeds(accountId: Int, feedIds: Set<String>): ListenableWorker.Result =
+        sync(accountId = accountId, feedId = null, groupId = null)
+
     open suspend fun markAsRead(
         groupId: String?,
         feedId: String?,
@@ -185,6 +189,17 @@ abstract class AbstractRssRepository(
         SyncWorker.enqueueOneTimeWork(
             workManager,
             workDataOf("accountId" to accountId, "feedId" to feedId, "groupId" to groupId),
+        )
+    }
+
+    /** Brief You: only these feeds, once (Retry on feeds that failed). */
+    fun doSyncFeedsOneTime(
+        feedIds: Set<String>,
+        accountId: Int = accountService.getCurrentAccountId(),
+    ) {
+        SyncWorker.enqueueOneTimeWork(
+            workManager,
+            workDataOf("accountId" to accountId, "feedIds" to feedIds.toTypedArray()),
         )
     }
 
