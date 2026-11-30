@@ -36,6 +36,7 @@ constructor(
     private val rssHelper: RssHelper,
     private val feedDao: FeedDao,
     private val iconOverrides: FeedIconOverrides, // Brief You
+    @param:dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context, // Brief You: for the failure record
 ) : ViewModel() {
 
     private val _feedOptionUiState = MutableStateFlow(FeedOptionUiState())
@@ -135,6 +136,7 @@ constructor(
             applicationScope.launch(ioDispatcher) {
                 rssService.get().deleteFeed(it)
                 runCatching { iconOverrides.feedDeleted(it.id, it.url) } // Brief You: its custom icon and noted picture go too
+                runCatching { com.ay.briefyou.brief.feeds.FeedFailures.forget(appContext, it.id) } // Brief You: and its failure record
                 withContext(mainDispatcher) { callback() }
             }
         }

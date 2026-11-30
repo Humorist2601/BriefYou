@@ -83,6 +83,13 @@ class FeedsViewModel @Inject constructor(
         }
     }
 
+    /** Brief You: one feed again (a feed with a problem: Retry). */
+    fun syncFeed(feedId: String) {
+        applicationScope.launch(ioDispatcher) {
+            rssService.get().doSyncOneTime(feedId = feedId)
+        }
+    }
+
     fun commitDiffs() = diffMapHolder.commitDiffsToDb()
 
     // Brief You: a feed or group pressed on this page: its list is made and its first rows read now,

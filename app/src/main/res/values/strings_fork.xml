@@ -712,4 +712,33 @@
     <string name="image_share_link">Share link</string>
     <string name="image_share_image">Share image</string>
     <string name="image_share_failed">Couldn\'t share the image</string>
+    <!-- Feeds that keep failing -->
+    <string name="feed_problem_not_found">not found</string>
+    <string name="feed_problem_blocked">blocked by the site</string>
+    <string name="feed_problem_login">needs a login</string>
+    <string name="feed_problem_timeout">timed out</string>
+    <string name="feed_problem_unreachable">site unreachable</string>
+    <string name="feed_problem_not_feed">isn\'t a valid feed</string>
+    <string name="feed_problem_server">site error</string>
+    <string name="feed_problem_other">couldn\'t be read</string>
+    <plurals name="feed_problem_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <plurals name="feed_problem_syncs">
+        <item quantity="one">%1$d sync</item>
+        <item quantity="other">%1$d syncs</item>
+    </plurals>
+    <string name="feed_problem_group">A feed in this group keeps failing</string>
+    <string name="feed_problems_title">Feeds with problems</string>
+    <string name="feed_problems_hint">last tried %1$s</string>
+    <string name="feed_problems_retry_all">Retry all</string>
+    <string name="feed_problem_retry">Retry</string>
+    <string name="feed_problem_retrying">trying again…</string>
+    <string name="feed_problem_open_site">Open site</string>
+    <string name="feed_problem_options">Options</string>
+    <plurals name="hero_chip_problems">
+        <item quantity="one">%1$d feed failing</item>
+        <item quantity="other">%1$d feeds failing</item>
+    </plurals>
 </resources>

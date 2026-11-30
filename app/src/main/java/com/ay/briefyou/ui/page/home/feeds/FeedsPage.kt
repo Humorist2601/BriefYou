@@ -186,6 +186,10 @@ fun FeedsPage(
         isSyncing = true
         syncingScope.launch { feedsViewModel.sync() }
     }
+    // Brief You: feeds that keep failing: the hero's chip opens the list of them.
+    val problems by com.ay.briefyou.brief.feeds.FeedFailures.flagged.collectAsState()
+    var problemsVisible by remember { mutableStateOf(false) }
+    var problemList by remember { mutableStateOf(emptyList<com.ay.briefyou.domain.model.feed.Feed>()) }
 
     DisposableEffect(owner) {
         scope.launch {
@@ -339,7 +343,17 @@ fun FeedsPage(
                                 },
                             syncing = isSyncing,
                             online = online,
-                            onRetry = doSync,
+                            onRetry = {
+                                // A feed that keeps failing has its own list; one that failed just now is simply tried again.
+                                val failing = groupWithFeedList.flatMap { it.feeds }.filter { it.id in problems }
+                                if (failing.isEmpty()) doSync()
+                                else { problemList = failing; problemsVisible = true }
+                            },
+                            problemFeeds = groupWithFeedList.sumOf { g -> g.feeds.count { it.id in problems } },
+                            onProblemFeeds = {
+                                problemList = groupWithFeedList.flatMap { it.feeds }.filter { it.id in problems }
+                                problemsVisible = true
+                            },
                             accountSignsIn = feedsUiState.account?.type != com.ay.briefyou.domain.model.account.AccountType.Local,
                             onSignIn = { feedsUiState.account?.id?.let(navigateToAccountDetail) },
                             lastSeen = heroSeen,
@@ -351,7 +365,7 @@ fun FeedsPage(
                                 com.ay.briefyou.brief.app.BriefShortcuts.pending = com.ay.briefyou.brief.app.BriefShortcuts.Action.Triage
                                 openList()
                             },
-                            animateBackground = !sortSheetVisible && !filtersSheetVisible && !accountTabVisible && !groupDrawerState.isVisible && !feedDrawerState.isVisible,
+                            animateBackground = !sortSheetVisible && !filtersSheetVisible && !accountTabVisible && !problemsVisible && !groupDrawerState.isVisible && !feedDrawerState.isVisible,
                             onClick = {
                                 feedsViewModel.changeFilter(filterState.copy(group = null, feed = null))
                                 openList()
@@ -517,6 +531,18 @@ fun FeedsPage(
 
     GroupOptionDrawer(drawerState = groupDrawerState)
     FeedOptionDrawer(drawerState = feedDrawerState)
+
+    // Brief You: Feeds with problems; its Options opens the feed's own options (change the address, remove it).
+    val feedOptionViewModel: com.ay.briefyou.ui.page.home.feeds.drawer.feed.FeedOptionViewModel = hiltViewModel()
+    com.ay.briefyou.brief.feeds.FeedProblemsSheet(
+        visible = problemsVisible,
+        items = problemList.mapNotNull { f -> problems[f.id]?.let { f to it } },
+        syncing = isSyncing,
+        onRetryAll = doSync,
+        onRetryFeed = { feedsViewModel.syncFeed(it.id) },
+        onOptions = { f -> scope.launch { feedOptionViewModel.fetchFeed(f.id); feedDrawerState.show() } },
+        onDismiss = { problemsVisible = false },
+    )
 
     val currentAccountId = feedsUiState.account?.id
 

@@ -170,10 +170,12 @@ constructor(
         feed: Feed,
         latestLink: String?,
         preDate: Date = Date(),
-    ): List<Article> =
-        try {
+    ): List<Article> {
+        var status = 0 // Brief You: what the site answered, to say why a feed failed
+        return try {
             val accountId = context.currentAccountId
             val response = response(okHttpClient, feed.url)
+            status = response.code
             val contentType = response.header("Content-Type")
 
             val httpContentType =
@@ -192,14 +194,17 @@ constructor(
                     .takeWhile { latestLink == null || latestLink != it.link }
                     .map { buildArticleFromSyndEntry(feed, accountId, it, preDate) }
                     .toList()
-            }
+            }.also { com.ay.briefyou.brief.feeds.FeedFailures.succeeded(context, feed.id) } // Brief You: no problem any more
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             e.printStackTrace()
             Log.e("RLog", "queryRssXml[${feed.name}]: ${e.message}")
             com.ay.briefyou.brief.app.SyncStatus.feedFailed(feed.name) // Brief You: the hero card names it
+            val (reason, code) = com.ay.briefyou.brief.feeds.FeedFailures.classify(e, status)
+            com.ay.briefyou.brief.feeds.FeedFailures.failed(context, feed.id, reason, code) // Brief You: remembered per feed
             listOf()
         }
+    }
 
     fun buildArticleFromSyndEntry(
         feed: Feed,

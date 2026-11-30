@@ -11,11 +11,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,6 +72,15 @@ fun GroupItem(
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 com.ay.briefyou.brief.filters.WatchedCount(com.ay.briefyou.brief.filters.WatchedWords.groupCounts[group.id] ?: 0) // Brief You: watched words
+                // Brief You: a red triangle when a feed inside keeps failing (the feed itself says why).
+                val failures by com.ay.briefyou.brief.feeds.FeedFailures.flagged.collectAsState()
+                if (feeds.any { it.id in failures }) {
+                    val problemLabel = stringResource(R.string.feed_problem_group)
+                    com.ay.briefyou.brief.feeds.FeedProblemIcon(
+                        size = 16.dp,
+                        modifier = Modifier.semantics { contentDescription = problemLabel },
+                    )
+                }
             }
             Text(
                 text = count.toString(), // Brief You: the number only; the page says what is counted

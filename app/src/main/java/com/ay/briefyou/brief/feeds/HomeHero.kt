@@ -11,7 +11,7 @@ import androidx.compose.animation.core.tween
 import android.view.SoundEffectConstants
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.geometry.Offset
@@ -122,6 +122,9 @@ fun HomeHero(
     syncing: Boolean,
     online: Boolean,
     onRetry: () -> Unit,
+    /** Feeds that keep failing (see FeedFailures) and what a tap on the chip does about them. */
+    problemFeeds: Int = 0,
+    onProblemFeeds: () -> Unit = {},
     onSignIn: () -> Unit,
     onClick: () -> Unit,
     onAddFeed: () -> Unit,
@@ -373,7 +376,7 @@ fun HomeHero(
             signInProblem -> HeroChip(stringResource(R.string.hero_chip_signin), Icons.Outlined.Key, onSignIn, error = true)
             !online -> HeroChip(stringResource(R.string.hero_chip_offline), Icons.Outlined.CloudOff, null)
             problem == com.ay.briefyou.brief.app.SyncStatus.Problem.Failed ->
-                HeroChip(stringResource(if (failedFeeds.isNotEmpty()) R.string.hero_chip_retry else R.string.hero_chip_failed), Icons.Outlined.ErrorOutline, onRetry, error = true)
+                HeroChip(stringResource(if (failedFeeds.isNotEmpty()) R.string.hero_chip_retry else R.string.hero_chip_failed), Icons.Outlined.WarningAmber, onRetry, error = true)
             agoText != null && stale -> HeroChip(stringResource(R.string.hero_synced_ago, agoText), Icons.Outlined.CloudOff, null) // an old sync says so before any offer
             tidyMode ->
                 HeroChip(
@@ -382,6 +385,8 @@ fun HomeHero(
                     { if (confirmTidy) { confirmTidy = false; onTidyOld() } else confirmTidy = true }, // asks once more: it marks many articles
                 )
             backlogMode -> HeroChip(stringResource(R.string.hero_chip_triage), Icons.Rounded.Style, onTriage)
+            // Feeds that keep failing stay on the card (in place of "just now") until they are fixed; it opens the list of them.
+            problemFeeds > 0 -> HeroChip(pluralStringResource(R.plurals.hero_chip_problems, problemFeeds, problemFeeds), Icons.Outlined.WarningAmber, onProblemFeeds, error = true)
             agoText == null -> null
             else -> HeroChip(agoText, Icons.Outlined.Sync, null)
         }

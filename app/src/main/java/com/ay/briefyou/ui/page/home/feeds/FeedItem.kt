@@ -7,6 +7,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -15,6 +18,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,6 +41,7 @@ import com.ay.briefyou.ui.page.home.feeds.drawer.feed.FeedOptionViewModel
 @Composable
 private fun FeedItemImpl(
     feed: Feed,
+    failure: com.ay.briefyou.brief.feeds.FeedFailures.Failure? = null, // Brief You: the feed keeps failing
     isFirstItem: Boolean = false,
     isLastItem: () -> Boolean = { false },
     onLongClickCallback: (String) -> Unit = {},
@@ -72,14 +78,28 @@ private fun FeedItemImpl(
     ) {
         Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             FeedIcon(feedName = feed.name, iconUrl = feed.icon, size = 28.dp)
-            Text(
-                modifier = Modifier.padding(start = 12.dp, end = 6.dp),
-                text = feed.name,
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Column(modifier = Modifier.padding(start = 12.dp, end = 6.dp)) {
+                Text(
+                    text = feed.name,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (failure != null) { // Brief You: a red triangle and why, in plain words
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        com.ay.briefyou.brief.feeds.FeedProblemIcon(size = 14.dp)
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = com.ay.briefyou.brief.feeds.feedProblemLine(failure),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.error,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
         }
         com.ay.briefyou.brief.filters.WatchedFeedCount(com.ay.briefyou.brief.filters.WatchedWords.feedCounts[feed.id] ?: 0) // Brief You: watched words
         if (feed.important != 0) {
@@ -116,9 +136,11 @@ fun FeedItem(
     onLongClick: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
+    val failures by com.ay.briefyou.brief.feeds.FeedFailures.flagged.collectAsState() // Brief You
     BYExtensibleVisibility(visible = isExpanded()) {
         FeedItemImpl(
             feed = feed,
+            failure = failures[feed.id],
             isFirstItem = isFirstItem,
             isLastItem = isLastItem,
             onClick = onClick,
