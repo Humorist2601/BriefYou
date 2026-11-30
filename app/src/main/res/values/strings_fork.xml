@@ -17,7 +17,7 @@
         <item quantity="one">new article</item>
         <item quantity="other">new articles</item>
     </plurals>
-    <string name="digest_watched_short">%1$d watched</string>
+    <string name="digest_watched_label">watched · %1$d</string>
     <string name="digest_more_groups">+%1$d more groups</string>
 
     <!-- On-device AI summary -->

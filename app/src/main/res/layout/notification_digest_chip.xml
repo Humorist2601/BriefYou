@@ -3,11 +3,12 @@
     android:id="@+id/digest_chip_text"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
-    android:layout_marginEnd="6dp"
+    android:layout_marginEnd="5dp"
     android:background="@drawable/bg_digest_chip"
+    android:ellipsize="end"
     android:fontFamily="sans-serif-medium"
     android:maxLines="1"
-    android:paddingHorizontal="10dp"
+    android:paddingHorizontal="8dp"
     android:paddingVertical="3dp"
-    android:textColor="@color/digest_on_chip"
-    android:textSize="12sp" />
+    android:textAppearance="@style/TextAppearance.Compat.Notification.Title"
+    android:textSize="11.5sp" />

@@ -5,19 +5,14 @@
     android:gravity="center_vertical"
     android:orientation="horizontal">
 
-    <TextView
-        android:id="@+id/digest_count"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginEnd="14dp"
-        android:fontFamily="sans-serif-medium"
-        android:textColor="@color/digest_accent"
-        android:textSize="32sp"
-        android:textStyle="bold" />
+    <include
+        android:id="@+id/digest_cookie"
+        layout="@layout/notification_digest_cookie" />
 
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
         android:layout_weight="1"
         android:orientation="vertical">
 
@@ -35,7 +30,7 @@
             android:id="@+id/digest_chips"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="5dp"
             android:orientation="horizontal" />
     </LinearLayout>
 </LinearLayout>

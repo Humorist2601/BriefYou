@@ -35,6 +35,13 @@ object GroupIcons {
         prefs(context).all.forEach { (k, v) -> if (v is String) icons[k] = v }
     }
 
+    /** A group's stored icon straight from storage (no Compose state), for the digest notification; null = the folder. */
+    fun peek(context: Context, groupId: String): String? = prefs(context).getString(groupId, null)
+
+    /** The file of a group's picture, if that is what its icon is. */
+    fun imageFile(value: String?): File? =
+        value?.takeIf { it.startsWith("file:") }?.let { Uri.parse(it).path }?.let { File(it) }?.takeIf { it.isFile }
+
     /** A Material icon from [SymbolIcons], by name. */
     fun setSymbol(context: Context, groupId: String, name: String) {
         val value = SymbolIcons.PREFIX + name

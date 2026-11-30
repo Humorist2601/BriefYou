@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The watched-word block: the first, tinted row of the list. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_digest_watch"
+    android:orientation="vertical"
+    android:paddingHorizontal="14dp"
+    android:paddingVertical="7dp">
+
+    <TextView
+        android:id="@+id/digest_watched_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:fontFamily="sans-serif-medium"
+        android:letterSpacing="0.07"
+        android:maxLines="1"
+        android:textColor="@color/digest_on_chip"
+        android:textSize="10.5sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/digest_watched_text"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textColor="@color/digest_on_chip"
+        android:textSize="12.5sp" />
+</LinearLayout>

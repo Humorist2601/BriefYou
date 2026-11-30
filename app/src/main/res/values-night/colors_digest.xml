@@ -3,4 +3,6 @@
     <color name="digest_accent">#D0BCFF</color>
     <color name="digest_chip">#4A3F66</color>
     <color name="digest_on_chip">#E9DDFF</color>
+    <color name="digest_row">#3A3643</color>
+    <color name="digest_on_accent">#381E72</color>
 </resources>
