@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.MaterialTheme
@@ -20,6 +21,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +48,7 @@ import com.ay.briefyou.ui.component.base.BYSwitch
 import com.ay.briefyou.ui.component.base.Subtitle
 import com.ay.briefyou.ui.component.base.Tips
 import com.ay.briefyou.ui.ext.collectAsStateValue
+import com.ay.briefyou.ui.ext.showToast
 import com.ay.briefyou.ui.page.settings.SettingItem
 import com.ay.briefyou.ui.theme.palette.onLight
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -59,6 +62,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** A feed with the name of its group. */
 data class NotifyRow(val feed: Feed, val group: String)
@@ -68,8 +72,9 @@ data class NotifyRow(val feed: Feed, val group: String)
 class NotificationsViewModel
 @Inject
 constructor(
-    accountService: AccountService,
+    private val accountService: AccountService,
     private val rssService: RssService,
+    private val notificationHelper: NotificationHelper,
     @IODispatcher private val ioDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
@@ -82,6 +87,10 @@ constructor(
                 groups.flatMap { g -> g.feeds.map { NotifyRow(it, g.group.name) } }
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Posts a silent digest from the newest unread articles; false when nothing is unread. */
+    suspend fun sendTest(): Boolean =
+        withContext(ioDispatcher) { notificationHelper.sendTest(accountService.getCurrentAccountId()) }
 
     fun set(feed: Feed, on: Boolean) {
         viewModelScope.launch(ioDispatcher) { rssService.get().updateFeed(feed.copy(isNotification = on)) }
@@ -96,6 +105,7 @@ constructor(
 @Composable
 fun NotificationsPage(onBack: () -> Unit, viewModel: NotificationsViewModel = hiltViewModel()) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val rows = viewModel.rows.collectAsStateValue()
     // The feeds that notified when the page opened, kept in the list while it is open.
     var openedWith by remember { mutableStateOf<Set<String>?>(null) }
@@ -151,6 +161,19 @@ fun NotificationsPage(onBack: () -> Unit, viewModel: NotificationsViewModel = hi
                             desc = stringResource(R.string.notifications_android_desc),
                             icon = Icons.Outlined.Settings,
                             onClick = { openAndroidSettings(context) },
+                        ) {}
+                        SettingItem(
+                            title = stringResource(R.string.notifications_test),
+                            desc = stringResource(R.string.notifications_test_desc),
+                            icon = Icons.Outlined.Notifications,
+                            onClick = {
+                                scope.launch {
+                                    when {
+                                        !allowed -> context.showToast(context.getString(R.string.notifications_off_title))
+                                        !viewModel.sendTest() -> context.showToast(context.getString(R.string.notifications_test_none))
+                                    }
+                                }
+                            },
                         ) {}
                     }
                     Spacer(Modifier.height(24.dp))

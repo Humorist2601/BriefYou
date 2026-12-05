@@ -7,24 +7,43 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.Typeface
 import android.text.TextPaint
 import android.text.TextUtils
 import android.util.TypedValue
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.Person
+import androidx.core.content.ContextCompat
 import androidx.core.content.edit
+import androidx.core.graphics.PathParser
+import androidx.core.graphics.drawable.IconCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import com.ay.briefyou.R
 import com.ay.briefyou.brief.app.BriefShortcuts
+import com.ay.briefyou.brief.feeds.GroupIcons
+import com.ay.briefyou.brief.feeds.SymbolIcons
 import com.ay.briefyou.brief.filters.WatchedWords
 import com.ay.briefyou.domain.model.article.Article
 import com.ay.briefyou.domain.model.feed.Feed
@@ -33,16 +52,17 @@ import com.ay.briefyou.domain.repository.ArticleDao
 import com.ay.briefyou.domain.repository.GroupDao
 import java.text.NumberFormat
 import com.ay.briefyou.infrastructure.di.ApplicationScope
+import com.ay.briefyou.ui.component.EMOJI_PREFIX
 import com.ay.briefyou.ui.page.common.ExtraName
 import com.ay.briefyou.ui.page.common.NotificationGroupName
 import timber.log.Timber
 
 /**
- * The new articles as ONE notification in Android's own style (no custom layout, so it looks like
- * every other app's): the count as the title, the biggest groups on one line when collapsed;
- * expanded, a block per group (a line with its count, name and feed, then "└" and its newest
- * headline) and, when a watched word matched, a block for that on top. Buttons: Mark
- * all read and Triage. The lock screen's version shows only the count.
+ * The new articles as ONE notification in Android's own chat layout (no custom layout, so it looks
+ * like every other app's): the count as the title and the biggest groups with their sizes when
+ * collapsed; expanded, a "message" per group (its icon as the avatar, its name and count, its
+ * newest headline) and, when a watched word matched, one for that on top. Buttons: Mark all read
+ * and Triage. The lock screen's version shows only the count.
  *
  * Every sync calls [notify] once per feed. Each call merges its articles into what is waiting
  * (kept in SharedPreferences so it survives process death), and posting is held until the sync
@@ -256,8 +276,38 @@ constructor(
     private suspend fun postStored(quiet: Boolean) {
         val entries = entries()
         val counts = storedIds().groupingBy { it.second }.eachCount()
+        if (entries.isEmpty() || counts.values.sum() == 0) return
+        post(entries, counts, quiet, test = false)
+    }
+
+    /**
+     * Posts a digest built from the newest unread articles, silently and under its own id, so you
+     * can see how it looks without waiting for new ones. It doesn't touch the waiting list.
+     * False when there is nothing unread to show.
+     */
+    suspend fun sendTest(accountId: Int): Boolean {
+        val rows = articleDao.queryLatestUnreadArticles(accountId, TEST_LIMIT).first()
+        if (rows.isEmpty()) return false
+        val names = HashMap<String, String>()
+        val entries =
+            rows.map { r ->
+                val gid = r.feed.groupId
+                Entry(
+                    feed = r.feed.name,
+                    title = r.article.title,
+                    id = r.article.id,
+                    date = r.article.date.time,
+                    groupId = gid,
+                    groupName = names.getOrPut(gid) { runCatching { groupDao.queryById(gid)?.name }.getOrNull().orEmpty() },
+                )
+            }
+        val counts = entries.groupingBy { it.groupId }.eachCount()
+        mutex.withLock { post(entries, counts, quiet = true, test = true) }
+        return true
+    }
+
+    private suspend fun post(entries: List<Entry>, counts: Map<String, Int>, quiet: Boolean, test: Boolean) {
         val total = counts.values.sum()
-        if (entries.isEmpty() || total == 0) return
         WatchedWords.load(context)
         val fallbackName = context.getString(R.string.notification_channel_new_articles)
         val format = NumberFormat.getIntegerInstance()
@@ -306,8 +356,10 @@ constructor(
 
         // A digest with a watched word comes on the louder channel; moving between channels re-posts it, so it alerts.
         val channel = if (watched.isNotEmpty()) NotificationGroupName.ARTICLE_WATCHED else NotificationGroupName.ARTICLE_UPDATE
-        if (prefs.getString(KEY_CHANNEL, null) != channel && isShowing()) notificationManager.cancel(DIGEST_ID)
-        prefs.edit { putString(KEY_CHANNEL, channel) }
+        if (!test) {
+            if (prefs.getString(KEY_CHANNEL, null) != channel && isShowing()) notificationManager.cancel(DIGEST_ID)
+            prefs.edit { putString(KEY_CHANNEL, channel) }
+        }
 
         val builder =
             NotificationCompat.Builder(context, channel)
@@ -347,71 +399,137 @@ constructor(
         }
 
         try {
-            builder.setStyle(NotificationCompat.BigTextStyle().bigText(expandedText(total, entries, bundles, watched.map { it.first }, watchedLine, format)))
+            builder.setStyle(messagingStyle(title, total, bundles, watched.map { it.first }, watchedLine, format))
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            // The text couldn't be built: the collapsed line is posted as it is.
-            Timber.w(e, "digest text failed, posting the short one")
+            // The chat layout couldn't be built: the collapsed line is posted as it is.
+            Timber.w(e, "digest layout failed, posting the short one")
             builder.setStyle(NotificationCompat.BigTextStyle().bigText(plain))
         }
 
         try {
-            notificationManager.notify(DIGEST_ID, builder.build())
+            notificationManager.notify(if (test) TEST_ID else DIGEST_ID, builder.build())
         } catch (e: SecurityException) {
             Timber.w(e, "POST_NOTIFICATIONS not granted")
         }
         // Posted by the grouped version of this notification, now gone.
-        cancelGrouped()
+        if (!test) cancelGrouped()
     }
 
     /**
-     * The expanded text, in Android's own style, as plain text (Android strips bold and sizes from
-     * notification text, so nothing here relies on them): for each group a line with its count, name
-     * and feed, then "└ " and its newest headline; the watched words first; what is left over last.
-     * Lines are cut to fit the width (a long line would wrap and push the rest out of the
-     * notification's limited height).
+     * The expanded view, in Android's chat layout: a "message" per group, its icon as the avatar,
+     * its name and count as the sender and its newest headline as the text; the watched words
+     * first; what is left over last. Headlines are cut to one line (a long one would wrap and push
+     * the rest out of the notification's limited height).
      */
-    private fun expandedText(
+    private suspend fun messagingStyle(
+        title: String,
         total: Int,
-        entries: List<Entry>,
         bundles: List<Bundle>,
         watchedEntries: List<Entry>,
         watchedLine: String?,
         format: NumberFormat,
-    ): CharSequence {
-        val text = StringBuilder()
+    ): NotificationCompat.MessagingStyle {
+        val rows = bundles.take(if (total == 1) 1 else if (watchedLine != null) MAX_ROWS_WATCHED else MAX_ROWS)
+        val left = if (total == 1) emptyList() else bundles.drop(rows.size)
+        val icons =
+            withContext(Dispatchers.IO) {
+                val byGroup = rows.mapNotNull { b -> avatar(GroupIcons.peek(context, b.groupId), R.drawable.ic_digest_folder, null)?.let { b.groupId to it } }.toMap()
+                Triple(
+                    byGroup,
+                    if (watchedLine != null) avatar(null, R.drawable.ic_digest_watch, null) else null,
+                    if (left.isNotEmpty()) avatar(null, 0, "+${left.size}") else null,
+                )
+            }
         val paint = textPaint()
-        val room = textRoom()
+        // The text column minus the avatar and its gap.
+        val room = (textRoom() - AVATAR_DP * density).coerceAtLeast(0f)
+        fun cut(text: String) = TextUtils.ellipsize(text, paint, room, TextUtils.TruncateAt.END).toString()
 
-        fun cut(line: String) = TextUtils.ellipsize(line, paint, room, TextUtils.TruncateAt.END)
-
-        /** A [head] line, then [body] under it with a branch mark. */
-        fun block(head: String, body: String) {
-            if (text.isNotEmpty()) text.append("\n")
-            text.append(cut(head)).append("\n").append(cut(BRANCH + body))
+        val me = Person.Builder().setName(context.applicationInfo.loadLabel(context.packageManager).toString()).build()
+        val style = NotificationCompat.MessagingStyle(me).setConversationTitle(title).setGroupConversation(true)
+        // Oldest first, a second apart, so the order stays as it is added.
+        var at = System.currentTimeMillis() - 60_000L
+        fun add(name: String, key: String, icon: IconCompat?, text: String) {
+            val person = Person.Builder().setName(name).setKey(key).apply { if (icon != null) setIcon(icon) }.build()
+            style.addMessage(text, at, person)
+            at += 1_000L
         }
 
         if (total == 1) {
-            val e = entries.first()
-            block("${e.feed} · ${bundles.first().name}", e.title)
-            return text
+            val b = rows.first()
+            add("${b.newest.feed} · ${b.name}", b.groupId, icons.first[b.groupId], cut(b.newest.title))
+            return style
         }
-        if (watchedLine != null) block(watchedLine, watchedEntries.first().title)
-        val rows = bundles.take(if (watchedLine != null) MAX_ROWS_WATCHED else MAX_ROWS)
-        rows.forEach { b -> block("${format.format(b.count)} ${b.name} · ${b.newest.feed}", b.newest.title) }
-        val left = bundles.drop(rows.size)
+        if (watchedLine != null) add(watchedLine, "watched", icons.second, cut(watchedEntries.first().title))
+        rows.forEach { b -> add("${b.name} · ${format.format(b.count)}", b.groupId, icons.first[b.groupId], cut(b.newest.title)) }
         if (left.isNotEmpty()) {
             val articles = left.sumOf { it.count }
-            text.append("\n").append(
-                cut(
-                    context.resources.getQuantityString(R.plurals.digest_more_groups, left.size, left.size) +
-                        " · " + context.resources.getQuantityString(R.plurals.digest_more_articles, articles, format.format(articles))
-                )
+            add(
+                context.resources.getQuantityString(R.plurals.digest_more_groups, left.size, left.size),
+                "more",
+                icons.third,
+                context.resources.getQuantityString(R.plurals.digest_more_articles, articles, format.format(articles)),
             )
         }
-        return text
+        return style
     }
+
+    /**
+     * A round avatar for a group: its Material icon, emoji or picture, or the [fallback] drawing, or
+     * [label] as text. Drawn in the colours of the theme it is posted in.
+     */
+    private fun avatar(icon: String?, fallback: Int, label: String?): IconCompat? =
+        runCatching {
+            val d = (AVATAR_DP * density).toInt().coerceAtLeast(1)
+            val night = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+            val bg = if (night) 0xFF4A3F66.toInt() else 0xFFE9DDFF.toInt()
+            val fg = if (night) 0xFFE9DDFF.toInt() else 0xFF23005C.toInt()
+            val out = Bitmap.createBitmap(d, d, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(out)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+            val picture = GroupIcons.imageFile(icon)
+            if (picture != null) {
+                val src = BitmapFactory.decodeFile(picture.path, BitmapFactory.Options().apply { inSampleSize = 2 }) ?: return@runCatching null
+                canvas.drawCircle(d / 2f, d / 2f, d / 2f, paint)
+                paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+                val side = minOf(src.width, src.height)
+                val from = Rect((src.width - side) / 2, (src.height - side) / 2, (src.width + side) / 2, (src.height + side) / 2)
+                canvas.drawBitmap(src, from, RectF(0f, 0f, d.toFloat(), d.toFloat()), paint)
+            } else {
+                paint.color = bg
+                canvas.drawCircle(d / 2f, d / 2f, d / 2f, paint)
+                paint.color = fg
+                val inner = d * 0.56f
+                val off = (d - inner) / 2f
+                val path = SymbolIcons.pathData(icon)?.let { PathParser.createPathFromPathData(it) }
+                when {
+                    path != null -> {
+                        path.transform(Matrix().apply { setScale(inner / 960f, inner / 960f); postTranslate(off, off) })
+                        canvas.drawPath(path, paint)
+                    }
+                    icon != null && icon.startsWith(EMOJI_PREFIX) -> {
+                        paint.textSize = inner * 0.9f
+                        paint.textAlign = Paint.Align.CENTER
+                        canvas.drawText(icon.removePrefix(EMOJI_PREFIX), d / 2f, d / 2f - (paint.descent() + paint.ascent()) / 2f, paint)
+                    }
+                    label != null -> {
+                        paint.textSize = d * 0.38f
+                        paint.typeface = Typeface.DEFAULT_BOLD
+                        paint.textAlign = Paint.Align.CENTER
+                        canvas.drawText(label, d / 2f, d / 2f - (paint.descent() + paint.ascent()) / 2f, paint)
+                    }
+                    else -> {
+                        val drawable = ContextCompat.getDrawable(context, fallback)?.mutate() ?: return@runCatching null
+                        drawable.setTint(fg)
+                        drawable.setBounds(off.toInt(), off.toInt(), (off + inner).toInt(), (off + inner).toInt())
+                        drawable.draw(canvas)
+                    }
+                }
+            }
+            IconCompat.createWithBitmap(out)
+        }.getOrNull()
 
     /** What the lock screen shows when notifications are hidden there: the count, never a title or a watched word. */
     private fun publicVersion(channel: String, title: String) =
@@ -487,8 +605,11 @@ constructor(
         /** The notification's text size, and what the text column loses from the screen width (measured on a 412 dp phone, where about 296 dp is left). */
         const val TEXT_SP = 14f
         const val TEXT_RESERVED_DP = 130
-        /** Leads the headline under its group (a plain character every font has). */
-        const val BRANCH = "\u2514 "
+        /** The size of a group's avatar. */
+        const val AVATAR_DP = 40f
+        /** The test notification's id (apart from the real digest's) and how many unread articles it is built from. */
+        const val TEST_ID = 0x5EAF
+        const val TEST_LIMIT = 300
         const val POST_DELAY_MS = 2_000L
         const val LINE_SEP = "\u001E"
         const val FIELD_SEP = "\u001F"
