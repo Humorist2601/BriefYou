@@ -358,7 +358,12 @@ them with an output folder, the Material Symbols rounded SVG folder (npm
   forgets the change) made an article read a moment earlier come back unread; the map is now
   copied *before* reading (`unsavedNow`, `checkIfUnread(article, before)`); (4) Undo while a save
   was writing removed the entry as "the database still holds the old state", leaving the article
-  read; the save now puts the taking back in as a change of its own. Opening an article from
+  read; the holder now knows which changes a save is writing (`inFlight`) and keeps the taking
+  back of one of those as a change of its own. Saves run one at a time (`commitLock`): the first
+  version of this fix re-added the opposite change after a save, and two overlapping saves made it
+  turn a read article unread.
+  Cards a place loads ahead (as a finger goes down in the sheet) are only used when nothing was read, saved,
+  opened or taken back since they loaded (`lastChangeAt`), so a stale batch can't list a dealt-with card again. Opening an article from
   Triage still leaves marking it read to the reader (episodes and videos stay unread by design).
 - **Restyling a long article repaints all of it** (100–240 ms frames). A picture colour that
   arrives after the article was handed to its web view only fades the screen around it; the

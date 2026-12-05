@@ -108,6 +108,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -847,8 +848,12 @@ private fun TriageContent(
             )
         } else null
 
+    // When a card was last read, saved, opened or taken back: cards loaded ahead before that may be out of date.
+    var lastChangeAt by remember { mutableLongStateOf(0L) }
+
     fun decide(action: TriageAction) {
         val article = current ?: return
+        lastChangeAt = android.os.SystemClock.uptimeMillis()
         if (action != TriageAction.Skip) ReadingStats.triaged(context, 1) // Reading stats
         when (action) {
             TriageAction.Read -> onRead(article)
@@ -878,6 +883,7 @@ private fun TriageContent(
     // group is coming back, which swipes up as one).
     fun undoCard(flyBack: Boolean) {
         val step = history.removeLastOrNull() ?: return
+        lastChangeAt = android.os.SystemClock.uptimeMillis()
         if (step.action != TriageAction.Skip) ReadingStats.triaged(context, -1) // Reading stats
         haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
         if (flyBack) returning = step
@@ -974,7 +980,8 @@ private fun TriageContent(
         ahead[target.id] = now to scope.async { runCatching { loadNext(target, 0) }.getOrDefault(TriageLoad.EMPTY) }
     }
     fun takeAhead(target: TriageNext): kotlinx.coroutines.Deferred<TriageLoad>? =
-        ahead.remove(target.id)?.takeIf { android.os.SystemClock.uptimeMillis() - it.first < AHEAD_FRESH_MS }?.second
+        // Only if nothing was read, saved or taken back since it loaded: it would list a card again that was dealt with.
+        ahead.remove(target.id)?.takeIf { android.os.SystemClock.uptimeMillis() - it.first < AHEAD_FRESH_MS && it.first > lastChangeAt }?.second
     // Carries on with [target]: the end screen floats away (or the cards drop out of the way when
     // jumping from the middle of a group), then the new stack swipes up from the bottom.
     fun goTo(target: TriageNext) {
@@ -1011,6 +1018,7 @@ private fun TriageContent(
         val rest = articles.drop(index)
         if (rest.isEmpty()) return
         ReadingStats.triaged(context, rest.size)
+        lastChangeAt = android.os.SystemClock.uptimeMillis()
         rest.forEach {
             onRead(it)
             history += TriageStep(it, TriageAction.Read)

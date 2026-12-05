@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import com.ay.briefyou.domain.model.account.Account
 import com.ay.briefyou.domain.model.account.AccountType
@@ -63,6 +64,11 @@ class DiffMapHolder @Inject constructor(
     private var currentAccount: Account? = null
 
     private val cacheFile: File get() = userCacheDir.resolve("diff_map.json")
+
+    /** The changes a save is writing to the database at this moment. */
+    @Volatile
+    private var inFlight: Map<String, Diff> = emptyMap()
+    private val commitLock = kotlinx.coroutines.sync.Mutex()
 
     var dbJob: Job? = null
     var remoteJob: Job? = null
@@ -194,8 +200,16 @@ class DiffMapHolder @Inject constructor(
             return diff
         } else {
             if (isUnread == null || diff.isUnread != isUnread) {
-                val diff = diffMap.remove(articleId)
-                return diff?.copy(isUnread = !diff.isUnread)
+                val flipped = diff.copy(isUnread = !diff.isUnread)
+                if (inFlight[articleId] == diff) {
+                    // Brief You: this change is being written to the database right now, so taking
+                    // it back is a change of its own (dropping it would leave the article as the
+                    // write puts it: read, after an Undo).
+                    diffMap[articleId] = flipped
+                } else {
+                    diffMap.remove(articleId)
+                }
+                return flipped
             }
         }
         return null
@@ -222,31 +236,31 @@ class DiffMapHolder @Inject constructor(
     }
 
     fun commitDiffsToDb() {
-        applicationScope.launch(ioDispatcher) {
+        applicationScope.launch(ioDispatcher) { commitLock.withLock {
             // Brief You: write first, then forget only the changes that were written. The original app
             // cleared every change (in a separate coroutine) before writing, so anything marked
             // read or unread in between was dropped, and lists briefly showed the old state:
             // articles "went back" to unread .
             val committed = diffMap.toMap()
-            if (committed.isEmpty()) return@launch
+            if (committed.isEmpty()) return@withLock
+            inFlight = committed
             val markAsReadArticles = committed.filter { !it.value.isUnread }.map { it.key }.toSet()
             val markAsUnreadArticles = committed.filter { it.value.isUnread }.map { it.key }.toSet()
-            rssService.get().batchMarkAsRead(articleIds = markAsReadArticles, isUnread = false)
-            rssService.get().batchMarkAsRead(articleIds = markAsUnreadArticles, isUnread = true)
-            // Brief You: a change taken back while it was being written (Undo in Triage) removed its
-            // entry as "the database still holds the old state", but the write had just put the
-            // change there; the taking back is then a change of its own, or the article stayed read.
-            committed.forEach { (id, diff) ->
-                val now = diffMap[id]
-                if (now == diff) diffMap.remove(id)
-                else if (now == null) diffMap[id] = diff.copy(isUnread = !diff.isUnread)
+            try {
+                rssService.get().batchMarkAsRead(articleIds = markAsReadArticles, isUnread = false)
+                rssService.get().batchMarkAsRead(articleIds = markAsUnreadArticles, isUnread = true)
+            } catch (e: Exception) {
+                inFlight = emptyMap()
+                throw e
             }
+            committed.forEach { (id, diff) -> if (diffMap[id] == diff) diffMap.remove(id) }
+            inFlight = emptyMap()
             if (diffMap.isEmpty()) {
                 if (cacheFile.exists() && cacheFile.canWrite()) cacheFile.delete()
             } else {
                 writeDiffsToCache()
             }
-        }
+        } }
     }
 
     private fun writeDiffsToCache() {
