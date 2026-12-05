@@ -1326,6 +1326,7 @@ private fun TriageContent(
                 feedIcon = if (nextIsFeed) shownNext?.icon else null,
                 clear = clearCount,
                 fills = runFills,
+                current = if (done) -1 else runPlaces.indexOfFirst { it.id == hereId },
                 key = isFeeds, // fades in only when the run turns from groups to feeds or back
                 onOpen = {
                     if (!loadingNext) {

@@ -157,6 +157,8 @@ internal fun TriageQueueBar(
     /** How many places are clear, and how far each place is (0..1), in the run's order: a piece fills where its place is. */
     clear: Int,
     fills: List<Float>,
+    /** Which piece is the place you're in (taller, brighter), or -1 on an end screen. The others that aren't full were left part-way and are dimmer. */
+    current: Int = -1,
     /** Changes when another place starts: the bar fades in again. */
     key: Any? = null,
     onOpen: () -> Unit,
@@ -270,19 +272,36 @@ internal fun TriageQueueBar(
                     Modifier.fillMaxWidth().padding(horizontal = 18.dp).graphicsLayer { alpha = appear.value },
                     horizontalArrangement = Arrangement.spacedBy(if (total > 14) 2.dp else 4.dp),
                 ) {
-                    fills.forEach { target ->
+                    fills.forEachIndexed { i, target ->
                         val part by androidx.compose.animation.core.animateFloatAsState(
                             target.coerceIn(0f, 1f),
                             androidx.compose.animation.core.tween(450),
                             label = "queue piece",
                         )
-                        Box(
-                            Modifier.weight(1f)
-                                .height(4.dp)
-                                .clip(CircleShape)
-                                .background(colors.primary.copy(alpha = 0.2f))
-                        ) {
-                            Box(Modifier.fillMaxWidth(part).fillMaxHeight().background(colors.primary))
+                        val here = i == current
+                        // The place you're in is taller; one left part-way is dimmer than a finished one.
+                        val thickness by androidx.compose.animation.core.animateDpAsState(
+                            if (here) 8.dp else 4.dp,
+                            androidx.compose.animation.core.tween(300),
+                            label = "queue piece height",
+                        )
+                        val fillAlpha by androidx.compose.animation.core.animateFloatAsState(
+                            if (here || target >= 1f) 1f else 0.45f,
+                            androidx.compose.animation.core.tween(300),
+                            label = "queue piece tone",
+                        )
+                        Box(Modifier.weight(1f).height(8.dp), contentAlignment = Alignment.Center) {
+                            Box(
+                                Modifier.fillMaxWidth()
+                                    .height(thickness)
+                                    .clip(CircleShape)
+                                    .background(colors.primary.copy(alpha = if (here) 0.3f else 0.2f))
+                            ) {
+                                Box(
+                                    Modifier.fillMaxWidth(part).fillMaxHeight()
+                                        .background(colors.primary.copy(alpha = fillAlpha))
+                                )
+                            }
                         }
                     }
                 }
