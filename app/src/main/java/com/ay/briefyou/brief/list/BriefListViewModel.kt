@@ -85,10 +85,18 @@ constructor(
         if (!filterStateUseCase.filterStateFlow.value.filter.isUnread()) return emptyList()
         val groups = groupWithFeedsListUseCase.groupWithFeedListFlow.value
         return if (feeds) {
-            groups
-                .flatMap { it.feeds }
-                .filter { it.important > 0 || it.id in visited }
-                .map { TriageNext(it.id, it.name, it.important, isFeed = true, icon = it.icon) }
+            // Brief You: a feed cleared in this run is no longer in the live list (empty feeds are
+            // hidden), so it comes from what was seen earlier with 0 unread, like a cleared group;
+            // otherwise it vanished from the queue bar and the sheet as soon as it was done.
+            noteSeen(groups)
+            val live = groups.flatMap { it.feeds }.associateBy { it.id }
+            seenGroups.values
+                .flatMap { it.feeds.values }
+                .distinctBy { it.id }
+                .mapNotNull { f ->
+                    val unread = live[f.id]?.important ?: 0
+                    if (unread > 0 || f.id in visited) f.copy(unread = unread) else null
+                }
         } else {
             // Brief You: groups (and, below, feeds) done in this run are no longer in the live list
             // (empty ones are hidden), so they come from what was seen earlier, with 0 unread.
