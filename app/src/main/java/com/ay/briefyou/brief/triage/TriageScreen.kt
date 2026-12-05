@@ -1021,6 +1021,8 @@ private fun TriageContent(
         remember(session.groupId, session.feedId, session.visited) {
             if (hasPlaces) findNext(session.groupId, session.feedId, session.visited) else null
         }
+    // The next group's feeds, for the pictures on its card.
+    val nextFeeds = remember(next) { if (next != null && !next.isFeed) feedsOf(next.id, emptySet()) else emptyList() }
     // A place is clear once it's finished: the one you're in counts when its end screen is up.
     val clearCount =
         runPlaces.count {
@@ -1077,8 +1079,9 @@ private fun TriageContent(
             // nothing about it). The groups sheet opens from the bar at the bottom. A gap before the
             // buttons, so a long name shortens instead of pushing against them.
             val title = session.title?.takeIf { it.isNotBlank() }
-            if (current != null) {
-                Column(modifier = Modifier.weight(1f).padding(start = 4.dp, end = 12.dp)) {
+            run {
+                // Kept (invisible) on the end screen too, so the bar doesn't change height and the page below doesn't jump.
+                Column(modifier = Modifier.weight(1f).padding(start = 4.dp, end = 12.dp).graphicsLayer { alpha = if (current == null) 0f else 1f }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             if (isFeeds) Icons.Rounded.RssFeed else Icons.Rounded.Folder,
@@ -1127,8 +1130,6 @@ private fun TriageContent(
                         )
                     }
                 }
-            } else {
-                Spacer(Modifier.weight(1f))
             }
             // The same quiet joined pill as the other screens: Auto-advance, Share, Undo. While
             // auto-advance runs it leaves the pill as its own circle with the countdown ring, and
@@ -1185,7 +1186,8 @@ private fun TriageContent(
         // While swiping: this group's wavy bar. Once it's done: the whole run, one piece per
         // group, and the bar turns into one into the other (see TriageBar).
         // The wavy line is this group's progress; the end screen has its own card instead.
-        if (!done) {
+        // Kept on the end screen too (fading out), so nothing below it moves.
+        Box(Modifier.graphicsLayer { alpha = if (current == null) 1f - doneEnter.value else 1f }) {
             TriageBar(
                 groupProgress = { progressAnim.value },
                 showRun = false, // the run's progress is in the queue bar at the bottom
@@ -1202,11 +1204,8 @@ private fun TriageContent(
             TriageDone(
                 modifier =
                     Modifier.weight(1f).fillMaxWidth().graphicsLayer {
-                        alpha = (1f - doneExit.value) * doneEnter.value
-                        translationY = -doneExit.value * 56.dp.toPx() + (1f - doneEnter.value) * 36.dp.toPx()
-                        val pop = 0.96f + 0.04f * doneEnter.value
-                        scaleX = pop
-                        scaleY = pop
+                        alpha = 1f - doneExit.value
+                        translationY = -doneExit.value * 56.dp.toPx()
                     },
                 // All caught up: the whole run, every group (or feed) of it; otherwise this one.
                 read =
@@ -1238,6 +1237,7 @@ private fun TriageContent(
                 loadingNext = loadingNext,
                 onNext = { next?.let { goTo(it) } },
                 onClose = onClose,
+                nextFeeds = nextFeeds,
             )
         } else {
             TriageStack(
@@ -2058,6 +2058,8 @@ private fun TriageDone(
     loadingNext: Boolean,
     onNext: () -> Unit,
     onClose: () -> Unit,
+    /** The next group's feeds (their pictures show on its card). */
+    nextFeeds: List<TriageNext> = emptyList(),
 ) {
     Column(
         modifier = modifier.padding(top = 4.dp),
@@ -2118,6 +2120,7 @@ private fun TriageDone(
         // Progress through the run is said once, in the queue bar at the bottom; this card says what is
         // clear and what is left.
         TriageHero(
+            animateBackground = !paused,
             label = title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.triage_all_articles),
             labelIcon = if (progress?.isFeeds == true) Icons.Rounded.RssFeed else Icons.Rounded.Folder,
             icon = if (allRead) Icons.Rounded.DoneAll else Icons.Rounded.Check,
@@ -2197,7 +2200,7 @@ private fun TriageDone(
                 showCountdown(0f)
                 continueNow()
             }
-            NextCard(next = next, loading = loadingNext, returning = returning, onClick = onNext)
+            NextCard(next = next, feeds = nextFeeds, loading = loadingNext, returning = returning, onClick = onNext)
             Spacer(Modifier.weight(1f))
             FilledTonalButton(onClick = onClose) { Text(stringResource(R.string.triage_back_to_list)) }
         } else {
@@ -2250,6 +2253,7 @@ private fun SessionTile(
 @Composable
 private fun NextCard(
     next: TriageNext,
+    feeds: List<TriageNext> = emptyList(),
     loading: Boolean,
     returning: Boolean = false,
     onClick: () -> Unit,
@@ -2301,6 +2305,23 @@ private fun NextCard(
                     maxLines = 1,
                     modifier = Modifier.weight(1f),
                 )
+                // The pictures of its feeds (the feed's own, when the next place is a feed), overlapping.
+                val shown = if (next.isFeed) listOf(next) else feeds.take(4)
+                if (shown.isNotEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy((-8).dp), modifier = Modifier.padding(end = 12.dp)) {
+                        shown.forEach { f ->
+                            Box(
+                                Modifier.size(30.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                                    .padding(2.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                                contentAlignment = Alignment.Center,
+                            ) { FeedIcon(feedName = f.name, iconUrl = f.icon, size = 22.dp) }
+                        }
+                    }
+                }
                 Box(
                     modifier = Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center,
@@ -2717,11 +2738,14 @@ private fun TriagePlacesSheet(
                     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                     .drawWithContent {
                         drawContent()
+                        // Only where the list goes on: no fade at an edge it hasn't scrolled away from.
                         val fade = 20.dp.toPx().coerceAtMost(size.height / 2)
                         val f = fade / size.height
+                        val top = if (listState.canScrollBackward) Color.Transparent else Color.Black
+                        val bottom = if (listState.canScrollForward) Color.Transparent else Color.Black
                         drawRect(
                             Brush.verticalGradient(
-                                0f to Color.Transparent, f to Color.Black, 1f - f to Color.Black, 1f to Color.Transparent,
+                                0f to top, f to Color.Black, 1f - f to Color.Black, 1f to bottom,
                             ),
                             blendMode = BlendMode.DstIn,
                         )

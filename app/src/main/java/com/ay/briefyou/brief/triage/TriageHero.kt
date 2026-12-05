@@ -70,6 +70,8 @@ internal fun TriageHero(
     modifier: Modifier = Modifier,
     cookieModifier: Modifier = Modifier,
     behind: @Composable BoxScope.() -> Unit = {},
+    /** The faint shapes turn slowly, as on Home's hero; false while a sheet is open. */
+    animateBackground: Boolean = true,
 ) {
     val container = bannerContainer()
     val ink = MaterialTheme.colorScheme.contentColorFor(container)
@@ -83,7 +85,7 @@ internal fun TriageHero(
             .clip(RoundedCornerShape(32.dp))
             .background(Brush.linearGradient(listOf(container, end)))
     ) {
-        FaintCookies(false, Modifier.matchParentSize())
+        FaintCookies(animateBackground, Modifier.matchParentSize())
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp)) {
             Row(
                 Modifier.fillMaxWidth().height(28.dp),
@@ -161,6 +163,7 @@ internal fun TriageQueueBar(
     val colors = MaterialTheme.colorScheme
     // The bar follows the finger as it's dragged up, and springs back when let go (opening the sheet past 24 dp).
     var drag by remember { mutableFloatStateOf(0f) }
+    var raw by remember { mutableFloatStateOf(0f) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val fill by androidx.compose.animation.core.animateFloatAsState(
         (clear + partial).coerceIn(0f, total.toFloat()),
@@ -175,9 +178,10 @@ internal fun TriageQueueBar(
                 .graphicsLayer { translationY = drag }
                 .pointerInput(Unit) {
                     detectVerticalDragGestures(
-                        onDragStart = {},
+                        onDragStart = { raw = 0f },
                         onDragEnd = {
-                            val opened = drag < -24.dp.toPx()
+                            // Any real upward swipe opens it (one swipe, not two).
+                            val opened = raw < -10.dp.toPx()
                             if (opened) onOpen()
                             val from = drag
                             scope.launch {
@@ -190,6 +194,7 @@ internal fun TriageQueueBar(
                         // Up only, and a little stiffer the further it goes.
                         onVerticalDrag = { change, amount ->
                             change.consume()
+                            raw += amount
                             drag = (drag + amount * 0.8f).coerceIn(-96.dp.toPx(), 0f)
                         },
                     )
