@@ -210,31 +210,46 @@ internal fun TriageQueueBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Box(
-                    Modifier.size(32.dp).clip(RoundedCornerShape(11.dp)).background(colors.secondaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (feedName != null) {
-                        com.ay.briefyou.ui.component.FeedIcon(feedName = feedName, iconUrl = feedIcon, size = 20.dp)
-                    } else {
-                        Icon(icon, contentDescription = null, tint = colors.onSecondaryContainer, modifier = Modifier.size(18.dp))
+                // What comes next (its icon and name) slides and fades into the next one when it changes.
+                androidx.compose.animation.AnimatedContent(
+                    targetState = QueueNext(top, sub, icon, feedName, feedIcon),
+                    modifier = Modifier.weight(1f),
+                    transitionSpec = {
+                        (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(260, delayMillis = 60)) +
+                            androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it / 3 }) togetherWith
+                            (androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160)) +
+                                androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { -it / 3 })
+                    },
+                    label = "queue next",
+                ) { next ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(
+                            Modifier.size(32.dp).clip(RoundedCornerShape(11.dp)).background(colors.secondaryContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (next.feedName != null) {
+                                com.ay.briefyou.ui.component.FeedIcon(feedName = next.feedName, iconUrl = next.feedIcon, size = 20.dp)
+                            } else {
+                                Icon(next.icon, contentDescription = null, tint = colors.onSecondaryContainer, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = next.top,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = next.sub,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = top,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                    Text(
-                        text = sub,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
                 }
                 Text(
                     text = stringResource(R.string.triage_queue_count, clear, total),
@@ -340,7 +355,7 @@ internal fun RollingCount(value: Int, maxDigits: Int, modifier: Modifier = Modif
     val d = with(density) { 14.sp.roundToPx() }
     val ease = androidx.compose.animation.core.FastOutSlowInEasing
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        for (pos in maxOf(maxDigits, text.length) - 1 downTo 0) {
+        for (pos in maxOf(maxDigits, text.length) - 1 downTo 0) androidx.compose.runtime.key(pos) {
             val ch = text.getOrNull(text.length - 1 - pos)
             // A digit on its way out keeps showing what it showed.
             val keep = remember { charArrayOf('0') }
@@ -375,3 +390,12 @@ internal fun RollingCount(value: Int, maxDigits: Int, modifier: Modifier = Modif
         }
     }
 }
+
+/** What the queue bar says about what comes next: it animates as a whole when any of it changes. */
+private data class QueueNext(
+    val top: String,
+    val sub: String,
+    val icon: ImageVector,
+    val feedName: String?,
+    val feedIcon: String?,
+)

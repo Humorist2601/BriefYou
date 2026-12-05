@@ -111,6 +111,9 @@ $keyframes
 .brief-scrolling .brief-box::before {
     animation-play-state: paused;
 }
+@media (prefers-reduced-motion: reduce) {
+    .brief-box:not(.brief-loaded)::before { animation: none; opacity: 0.1; }
+}
 @keyframes brief-breathe {
     from { opacity: 0.05; }
     to { opacity: 0.16; }

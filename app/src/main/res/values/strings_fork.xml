@@ -245,8 +245,6 @@
         <item quantity="one">%d left</item>
         <item quantity="other">%d left</item>
     </plurals>
-    <string name="triage_left_of">%1$d/%2$d left</string>
-    <string name="triage_of_left">/%1$d left</string>
     <string name="triage_undo">Undo</string>
     <string name="triage_read">Read</string>
     <string name="triage_save">Save</string>
@@ -277,7 +275,6 @@
         <item quantity="one">%1$d of %2$d feed clear</item>
         <item quantity="other">%1$d of %2$d feeds clear</item>
     </plurals>
-    <string name="triage_percent">%1$d%%</string>
     <plurals name="triage_skipped_left">
         <item quantity="one">%1$d skipped card still unread</item>
         <item quantity="other">%1$d skipped cards still unread</item>
@@ -540,7 +537,6 @@
     <string name="triage_queue_jump">Jump to a group</string>
     <string name="triage_queue_count">%1$d of %2$d</string>
     <string name="triage_queue_next_unread">%1$s · %2$d unread</string>
-    <string name="triage_places_clear">%1$d of %2$d clear</string>
     <string name="triage_places_unread_left">%1$d unread left</string>
     <string name="triage_place_cleared">Cleared</string>
     <string name="triage_place_here">%1$s · here</string>
@@ -752,6 +748,7 @@
     <string name="feed_problems_hint">last tried %1$s</string>
     <string name="feed_problems_retry_all">Retry all</string>
     <string name="feed_problem_retry">Retry</string>
+    <string name="feed_problem_fixed">Fixed</string>
     <string name="feed_problem_retrying">trying again…</string>
     <string name="feed_problem_open_site">Open site</string>
     <string name="feed_problem_options">Options</string>

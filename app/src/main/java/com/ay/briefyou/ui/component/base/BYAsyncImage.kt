@@ -75,7 +75,10 @@ fun BYAsyncImage(
         val resting = MaterialTheme.colorScheme.surfaceContainer
         val raised = MaterialTheme.colorScheme.surfaceContainerHighest
         val pulse =
-            if (pulseWhileLoading && loaded !is coil3.compose.AsyncImagePainter.State.Success) {
+            // Only while it is loading (a picture that failed stays still), and not with animations off or battery saver on.
+            if (pulseWhileLoading && pulseMotionAllowed() &&
+                (loaded is coil3.compose.AsyncImagePainter.State.Loading || loaded is coil3.compose.AsyncImagePainter.State.Empty)
+            ) {
                 androidx.compose.animation.core.rememberInfiniteTransition(label = "picture pulse").animateFloat(
                     initialValue = 0f,
                     targetValue = 1f,
@@ -189,6 +192,17 @@ private val DefaultOnDraw: DrawScope.(ForwardingDrawInfo) -> Unit = { info ->
             info.alpha,
             info.colorFilter,
         )
+    }
+}
+
+/** False with animations switched off or battery saver on: the breathing then stays still. */
+@Composable
+private fun pulseMotionAllowed(): Boolean {
+    val context = LocalContext.current
+    return androidx.compose.runtime.remember {
+        val scale = android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        val saving = (context.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager)?.isPowerSaveMode == true
+        scale > 0f && !saving
     }
 }
 

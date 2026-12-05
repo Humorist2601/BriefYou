@@ -19,6 +19,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.animation.animateContentSize
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.Button
@@ -116,7 +118,7 @@ fun FeedProblemsSheet(
     onDismiss: () -> Unit,
 ) {
     if (!visible) return
-    LaunchedEffect(items.isEmpty()) { if (items.isEmpty()) onDismiss() }
+    LaunchedEffect(Unit) { if (items.isEmpty()) onDismiss() }
     val context = LocalContext.current
     val state = rememberFullSheetState()
     val scope = rememberCoroutineScope()
@@ -126,6 +128,36 @@ fun FeedProblemsSheet(
     }
     var open by remember { mutableStateOf<String?>(null) }
     var retried by remember { mutableStateOf(setOf<String>()) }
+    // A feed that works again doesn't vanish: its row says "Fixed" for a moment, then folds away; when the
+    // last one is fixed the sheet slides down afterwards, like a swipe does.
+    var rows by remember { mutableStateOf(items) }
+    var fixedIds by remember { mutableStateOf(setOf<String>()) }
+    var exiting by remember { mutableStateOf(setOf<String>()) }
+    val latest by androidx.compose.runtime.rememberUpdatedState(items)
+    LaunchedEffect(items) {
+        val ids = items.map { it.first.id }.toSet()
+        fixedIds = fixedIds.filter { it !in ids }.toSet() // failing again: no longer "Fixed"
+        val kept = rows.map { r -> items.firstOrNull { it.first.id == r.first.id } ?: r }
+        val added = items.filter { i -> rows.none { it.first.id == i.first.id } }
+        val newRows = kept + added
+        val newlyFixed = newRows.map { it.first.id }.filter { it !in ids && it !in fixedIds }
+        rows = newRows
+        if (newlyFixed.isEmpty()) return@LaunchedEffect
+        fixedIds = fixedIds + newlyFixed
+        // Not in this effect (it restarts when the list changes again): the fold-away must always finish.
+        scope.launch {
+            kotlinx.coroutines.delay(1000)
+            if (latest.isEmpty()) {
+                close { onDismiss() }
+            } else {
+                exiting = exiting + newlyFixed
+                kotlinx.coroutines.delay(350)
+                rows = rows.filter { it.first.id !in newlyFixed }
+                fixedIds = fixedIds - newlyFixed.toSet()
+                exiting = exiting - newlyFixed.toSet()
+            }
+        }
+    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = state,
@@ -142,16 +174,21 @@ fun FeedProblemsSheet(
             )
             val scroll = rememberScrollState()
             Column(
-                modifier = Modifier.weight(1f, fill = false).sheetScrollFade(scroll).verticalScroll(scroll),
-                verticalArrangement = Arrangement.spacedBy(Group.Gap),
+                modifier = Modifier.weight(1f, fill = false).sheetScrollFade(scroll).verticalScroll(scroll).animateContentSize(),
             ) {
-                items.forEachIndexed { i, (feed, failure) ->
-                    val expanded = open == feed.id
+                rows.forEachIndexed { i, (feed, failure) ->
+                    val expanded = open == feed.id && feed.id !in fixedIds
+                    val fixed = feed.id in fixedIds
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = feed.id !in exiting,
+                        enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(),
+                        exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically(),
+                    ) {
                     Surface(
-                        onClick = { open = if (expanded) null else feed.id },
-                        shape = groupShape(i, items.size),
+                        onClick = { if (!fixed) open = if (expanded) null else feed.id },
+                        shape = groupShape(i, rows.size),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().padding(top = if (i > 0) Group.Gap else 0.dp),
                     ) {
                         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -166,17 +203,25 @@ fun FeedProblemsSheet(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
-                                    val trying = syncing && feed.id in retried
+                                    val trying = syncing && feed.id in retried && !fixed
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
-                                            if (trying) stringResource(R.string.feed_problem_retrying) else reasonText(failure, withCode = true),
+                                            when {
+                                                fixed -> stringResource(R.string.feed_problem_fixed)
+                                                trying -> stringResource(R.string.feed_problem_retrying)
+                                                else -> reasonText(failure, withCode = true)
+                                            },
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = if (trying) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                                            color = when {
+                                                fixed -> MaterialTheme.colorScheme.primary
+                                                trying -> MaterialTheme.colorScheme.onSurfaceVariant
+                                                else -> MaterialTheme.colorScheme.error
+                                            },
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f, fill = false),
                                         )
-                                        if (!trying) {
+                                        if (!trying && !fixed) {
                                             Text(
                                                 " · " + spanText(failure, both = true),
                                                 style = MaterialTheme.typography.bodyMedium,
@@ -187,9 +232,9 @@ fun FeedProblemsSheet(
                                     }
                                 }
                                 Icon(
-                                    if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                                    if (fixed) Icons.Rounded.Check else if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = if (fixed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                             AnimatedVisibility(visible = expanded) {
@@ -233,6 +278,7 @@ fun FeedProblemsSheet(
                                 }
                             }
                         }
+                    }
                     }
                 }
             }

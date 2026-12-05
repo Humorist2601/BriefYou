@@ -11,7 +11,6 @@ import com.ay.briefyou.brief.tour.hintText
 import com.ay.briefyou.brief.tour.HintPlacement
 import com.ay.briefyou.brief.tour.BriefHints
 import com.ay.briefyou.brief.tour.BriefHint
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.RssFeed
@@ -88,12 +87,10 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -123,7 +120,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
@@ -1043,11 +1039,19 @@ private fun TriageContent(
     // A place is clear once it's finished: the one you're in counts when its end screen is up.
     val isClear = { p: TriageNext ->
         val isHere = p.id == hereId
-        (if (isHere) done else (p.id in doneSet || (isFeeds && p.unread == 0))) && (session.leftIn[p.id] ?: 0) == 0
+        // A place of the run with nothing unread is finished (a group whose feeds were all done in a run of feeds, too).
+        (if (isHere) done else (p.id in doneSet || p.unread == 0)) && (session.leftIn[p.id] ?: 0) == 0
     }
     val clearCount = runPlaces.count(isClear)
     // How far through the place you're in (the queue bar's piece for it fills as you swipe).
-    val hereFraction = if (!done && total > 0) (index.toFloat() / total).coerceIn(0f, 1f) else 0f
+    // A place you come back to starts from what you'd already done there (as the wavy line does).
+    val hereFraction =
+        if (!done && total > 0) {
+            val swiped = (index.toFloat() / total).coerceIn(0f, 1f)
+            val size = ((hereId?.let { session.placeSizes[it] } ?: total).coerceAtLeast(1)).toFloat()
+            val before = ((hereId?.let { session.doneBeforeIn[it] } ?: 0).toFloat()).coerceIn(0f, size)
+            ((before + swiped * (size - before)) / size).coerceIn(0f, 1f)
+        } else 0f
     // Each place of the run, where it stands (0..1): the queue bar and the sheet fill the piece of each place.
     val runFills =
         runPlaces.map { p ->
@@ -1302,20 +1306,22 @@ private fun TriageContent(
         // navigation bar; without it the bar's space is kept by a spacer.
         if (showQueue) {
             LaunchedEffect(Unit) { com.ay.briefyou.brief.feeds.GroupIcons.load(context) }
-            val showNext = !done && upNext != null
-            val queueSymbol = com.ay.briefyou.brief.feeds.SymbolIcons.of(upNext?.let { com.ay.briefyou.brief.feeds.GroupIcons.icons[it.id] })
-            val nextIsFeed = showNext && upNext?.isFeed == true
+            // What comes next (not on the end screen, which has its own card for it).
+            val shownNext: TriageNext? = if (done) null else upNext
+            val showNext = shownNext != null
+            val queueSymbol = com.ay.briefyou.brief.feeds.SymbolIcons.of(shownNext?.let { com.ay.briefyou.brief.feeds.GroupIcons.icons[it.id] })
+            val nextIsFeed = shownNext?.isFeed == true
             TriageQueueBar(
                 top = stringResource(if (showNext) R.string.triage_queue_up_next else R.string.triage_queue_groups),
                 sub =
-                    if (showNext && upNext != null) stringResource(R.string.triage_queue_next_unread, upNext.name, upNext.unread)
+                    if (shownNext != null) stringResource(R.string.triage_queue_next_unread, shownNext.name, shownNext.unread)
                     else stringResource(R.string.triage_queue_jump),
                 icon = if (showNext) queueSymbol ?: Icons.Rounded.Folder else Icons.Rounded.Folder,
-                feedName = if (nextIsFeed) upNext?.name else null,
-                feedIcon = if (nextIsFeed) upNext?.icon else null,
+                feedName = if (nextIsFeed) shownNext?.name else null,
+                feedIcon = if (nextIsFeed) shownNext?.icon else null,
                 clear = clearCount,
                 fills = runFills,
-                key = hereId,
+                key = isFeeds, // fades in only when the run turns from groups to feeds or back
                 onOpen = {
                     if (!loadingNext) {
                         haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
@@ -2758,24 +2764,6 @@ private fun TriagePlacesSheet(
                         }
                 }
             }
-            // Brief You: what the list can't scroll up any more is not passed on to the sheet. The sheet
-            // is already at its top, and its springy settle overshot upward and bounced back and forth.
-            val keepSheetStill = remember {
-                object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
-                    override fun onPostScroll(
-                        consumed: Offset,
-                        available: Offset,
-                        source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
-                    ): Offset = if (available.y < 0f) Offset(0f, available.y) else Offset.Zero
-
-                    override suspend fun onPostFling(
-                        consumed: androidx.compose.ui.unit.Velocity,
-                        available: androidx.compose.ui.unit.Velocity,
-                    ): androidx.compose.ui.unit.Velocity =
-                        if (available.y < 0f) androidx.compose.ui.unit.Velocity(0f, available.y)
-                        else androidx.compose.ui.unit.Velocity.Zero
-                }
-            }
             LazyColumn(
                 state = listState,
                 modifier =
@@ -2804,7 +2792,7 @@ private fun TriagePlacesSheet(
                     val here = place.id == currentId
                     // A group you moved on from with cards still unread can be opened again.
                     val leftBehind = if (here) 0 else leftIn[place.id] ?: 0
-                    val doneHere = !here && (place.id in visited || (inFeedRun && place.unread == 0)) && leftBehind == 0 // Brief You
+                    val doneHere = !here && (place.id in visited || place.unread == 0) && leftBehind == 0 // Brief You
                     val feeds = feedsByGroup[place.id].orEmpty()
                     val open = place.id in openGroups && feeds.isNotEmpty()
                     Column(
