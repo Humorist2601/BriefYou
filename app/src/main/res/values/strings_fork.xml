@@ -541,6 +541,7 @@
     <string name="triage_place_cleared">Cleared</string>
     <string name="triage_place_here">%1$s · here</string>
     <string name="triage_place_unread">%1$d unread</string>
+    <string name="triage_place_progress">%1$d unread · %2$d%% done</string>
     <string name="triage_places_feeds">Feeds in this run</string>
     <string name="triage_place_done">Done</string>
     <string name="triage_skip_place">Skip %1$s</string>

@@ -126,6 +126,14 @@ constructor(
 
     private val seenGroups = LinkedHashMap<String, SeenGroup>()
 
+    /** Unread per feed and per group right now, what Triage's progress is measured against: (feeds, groups). */
+    fun triageStarts(): Pair<Map<String, Int>, Map<String, Int>> {
+        val groups = groupWithFeedsListUseCase.groupWithFeedListFlow.value
+        val feeds = groups.flatMap { it.feeds }.associate { it.id to it.important }
+        val sums = groups.associate { g -> g.group.id to g.feeds.sumOf { it.important } }
+        return feeds to sums
+    }
+
     /** A new Triage starts: forget what the last one saw, then note everything unread now. */
     fun startTriageSeen() {
         seenGroups.clear()

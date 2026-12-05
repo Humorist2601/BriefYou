@@ -363,7 +363,8 @@ them with an output folder, the Material Symbols rounded SVG folder (npm
   version of this fix re-added the opposite change after a save, and two overlapping saves made it
   turn a read article unread.
   Cards a place loads ahead (as a finger goes down in the sheet) are only used when nothing was read, saved,
-  opened or taken back since they loaded (`lastChangeAt`), so a stale batch can't list a dealt-with card again. Opening an article from
+  opened or taken back since they loaded (`lastChangeAt`), so a stale batch can't list a dealt-with card again.
+- **Triage progress is per feed and per group, shared by both kinds of run:** `TriageSession.noteRead` (on every read, save, open, Undo and "mark the rest read") counts the card for its feed and its feed's group; `progressOf` divides by the unread each had at the start (`setStarts`, from `BriefListViewModel.triageStarts`). The queue bar, the sheet's strip and its "N unread · 33% done" lines all use it; skips don't count. It replaced the per-run `placeSizes`/`doneBeforeIn` fills. Opening an article from
   Triage still leaves marking it read to the reader (episodes and videos stay unread by design).
 - **Restyling a long article repaints all of it** (100–240 ms frames). A picture colour that
   arrives after the article was handed to its web view only fades the screen around it; the

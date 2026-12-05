@@ -375,6 +375,39 @@ class TriageSession(
     var doneBeforeIn by mutableStateOf(mapOf<String, Int>())
         private set
 
+    /**
+     * Cards read, saved or opened in this Triage, per feed and per group, whichever kind of run they
+     * were dealt with in: reading a feed moves its group's progress too, and the other way round
+     * (a card knows its feed and the feed's group). The group's and feed's unread count when Triage
+     * started is the whole they are measured against.
+     */
+    var readInFeed by mutableStateOf(mapOf<String, Int>())
+        private set
+    var readInGroup by mutableStateOf(mapOf<String, Int>())
+        private set
+    private var feedStart: Map<String, Int> = emptyMap()
+    private var groupStart: Map<String, Int> = emptyMap()
+
+    fun setStarts(feeds: Map<String, Int>, groups: Map<String, Int>) {
+        feedStart = feeds
+        groupStart = groups
+    }
+
+    /** A card was read (or saved, or opened), or taken back ([by] = -1). */
+    fun noteRead(article: ArticleWithFeed, by: Int) {
+        val f = article.feed.id
+        val g = article.feed.groupId
+        readInFeed = readInFeed + (f to ((readInFeed[f] ?: 0) + by).coerceAtLeast(0))
+        readInGroup = readInGroup + (g to ((readInGroup[g] ?: 0) + by).coerceAtLeast(0))
+    }
+
+    /** How much of a group or feed has been read in this Triage (0..1). */
+    fun progressOf(place: TriageNext): Float {
+        val read = (if (place.isFeed) readInFeed else readInGroup)[place.id] ?: 0
+        val start = maxOf((if (place.isFeed) feedStart else groupStart)[place.id] ?: (read + place.unread), read)
+        return if (start > 0) (read.toFloat() / start).coerceIn(0f, 1f) else 0f
+    }
+
     fun setStart(unread: Int, places: Int) {
         startUnread = unread
         startPlaces = places
@@ -495,13 +528,25 @@ class TriageSession(
         savedBefore = 0
         placesWithSkips = 0
         swipedSkipsBefore = 0
-        leftIn = emptyMap()
-        notReachedIn = emptyMap()
-        doneBeforeIn = emptyMap()
+        // How far each place got is kept across the two kinds of run (their ids never meet): the place
+        // left now is noted as startNext does, and one you come back to starts from where it was.
+        (feedId ?: groupId)?.let { here ->
+            val swiped = history.count { it.action == TriageAction.Skip }
+            val notReached = (articles.size - index).coerceAtLeast(0)
+            leftIn = leftIn + (here to (swiped + notReached))
+            notReachedIn = if (notReached > 0) notReachedIn + (here to notReached) else notReachedIn - here
+            doneBeforeIn = doneBeforeIn - here
+        }
+        leftIn = leftIn - feed.id
+        notReachedIn[feed.id]?.let { notReached ->
+            val size = placeSizes[feed.id] ?: 0
+            doneBeforeIn = doneBeforeIn + (feed.id to (size - notReached).coerceAtLeast(0))
+        }
+        notReachedIn = notReachedIn - feed.id
         knownPlaces = emptyList()
         setStart(unread, places)
         visited = setOf(feed.id)
-        placeSizes = mapOf(feed.id to cards.size)
+        if (feed.id !in placeSizes) placeSizes = placeSizes + (feed.id to cards.size)
         groupId = if (feed.isFeed) null else feed.id // Brief You
         feedId = if (feed.isFeed) feed.id else null // Brief You
         title = feed.name
@@ -856,8 +901,9 @@ private fun TriageContent(
         lastChangeAt = android.os.SystemClock.uptimeMillis()
         if (action != TriageAction.Skip) ReadingStats.triaged(context, 1) // Reading stats
         when (action) {
-            TriageAction.Read -> onRead(article)
+            TriageAction.Read -> { session.noteRead(article, 1); onRead(article) }
             TriageAction.Save -> {
+                session.noteRead(article, 1)
                 onStar(article, true)
                 onRead(article)
             }
@@ -865,6 +911,7 @@ private fun TriageContent(
             // Opening marks it read. The step is recorded first, so the session is already
             // up to date if the screen is hidden while you read the article.
             TriageAction.Open -> {
+                session.noteRead(article, 1)
                 history += TriageStep(article, action)
                 session.index++
                 onOpen(article)
@@ -884,7 +931,7 @@ private fun TriageContent(
     fun undoCard(flyBack: Boolean) {
         val step = history.removeLastOrNull() ?: return
         lastChangeAt = android.os.SystemClock.uptimeMillis()
-        if (step.action != TriageAction.Skip) ReadingStats.triaged(context, -1) // Reading stats
+        if (step.action != TriageAction.Skip) { ReadingStats.triaged(context, -1); session.noteRead(step.article, -1) } // Reading stats
         haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
         if (flyBack) returning = step
         when (step.action) {
@@ -1020,6 +1067,7 @@ private fun TriageContent(
         ReadingStats.triaged(context, rest.size)
         lastChangeAt = android.os.SystemClock.uptimeMillis()
         rest.forEach {
+            session.noteRead(it, 1)
             onRead(it)
             history += TriageStep(it, TriageAction.Read)
         }
@@ -1051,27 +1099,14 @@ private fun TriageContent(
         (if (isHere) done else (p.id in doneSet || p.unread == 0)) && (session.leftIn[p.id] ?: 0) == 0
     }
     val clearCount = runPlaces.count(isClear)
-    // How far through the place you're in (the queue bar's piece for it fills as you swipe).
-    // A place you come back to starts from what you'd already done there (as the wavy line does).
-    val hereFraction =
-        if (!done && total > 0) {
-            val swiped = (index.toFloat() / total).coerceIn(0f, 1f)
-            val size = ((hereId?.let { session.placeSizes[it] } ?: total).coerceAtLeast(1)).toFloat()
-            val before = ((hereId?.let { session.doneBeforeIn[it] } ?: 0).toFloat()).coerceIn(0f, size)
-            ((before + swiped * (size - before)) / size).coerceIn(0f, 1f)
-        } else 0f
-    // Each place of the run, where it stands (0..1): the queue bar and the sheet fill the piece of each place.
+    // Each place of the run, how much of it has been read (0..1): the queue bar and the sheet fill the piece of each
+    // place. Groups and feeds share it: reading a feed moves its group's piece too, and a group's cards its feeds'.
     val runFills =
         runPlaces.map { p ->
-            val leftBehind = session.leftIn[p.id] ?: 0
             when {
-                p.id == hereId -> if (done) 1f else hereFraction
+                p.id == hereId -> if (done) 1f else session.progressOf(p)
                 isClear(p) -> 1f
-                leftBehind > 0 -> {
-                    val size = session.placeSizes[p.id] ?: 0
-                    if (size > 0) ((size - leftBehind).toFloat() / size).coerceIn(0f, 1f) else 0f
-                }
-                else -> 0f
+                else -> session.progressOf(p)
             }
         }
     val runUnreadLeft =
@@ -1364,8 +1399,9 @@ private fun TriageContent(
             runClear = clearCount,
             runUnreadLeft = runUnreadLeft,
             runIsFeeds = isFeeds,
+            progressOf = { session.progressOf(it) },
             inFeedRun = isFeeds, // Brief You
-            leftIn = if (isFeeds) emptyMap() else session.leftIn,
+            leftIn = session.leftIn, // Brief You: kept across group and feed runs
             isFeeds = false,
             title = session.title,
             skipTarget = remember(session.visited) { findNext(session.groupId, session.feedId, session.visited) },
@@ -2639,6 +2675,8 @@ private fun TriagePlacesSheet(
     runClear: Int = 0,
     runUnreadLeft: Int = 0,
     runIsFeeds: Boolean = false,
+    /** How much of a place (group or feed) has been read (0..1), for "33% done" under its name. */
+    progressOf: (TriageNext) -> Float = { 0f },
     isFeeds: Boolean,
     title: String?,
     currentFeedId: String? = null, // Brief You: the feed being triaged, shown inside its group
@@ -2887,6 +2925,12 @@ private fun TriagePlacesSheet(
                                                     pluralStringResource(R.plurals.triage_left, currentLeft, currentLeft),
                                                 )
                                             doneHere -> stringResource(R.string.triage_place_cleared)
+                                            progressOf(place) in 0.01f..0.99f ->
+                                                stringResource(
+                                                    R.string.triage_place_progress,
+                                                    if (leftBehind > 0) leftBehind else place.unread,
+                                                    (progressOf(place) * 100).toInt(),
+                                                )
                                             leftBehind > 0 -> stringResource(R.string.triage_place_unread, leftBehind)
                                             else -> stringResource(R.string.triage_place_unread, place.unread)
                                         },

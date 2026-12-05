@@ -463,8 +463,10 @@ constructor(
             add("${b.newest.feed} · ${b.name}", b.groupId, icons.first[b.groupId], cut(b.newest.title))
             return style
         }
-        if (watchedLine != null) add(watchedLine, "watched", icons.second, cut(watchedEntries.first().title))
-        rows.forEach { b -> add("${b.name} · ${format.format(b.count)}", b.groupId, icons.first[b.groupId], cut(b.newest.title)) }
+        // The feed's name comes before the headline, so you see where each one is from.
+        fun headline(e: Entry) = cut("${e.feed} · ${e.title}")
+        if (watchedLine != null) add(watchedLine, "watched", icons.second, headline(watchedEntries.first()))
+        rows.forEach { b -> add("${b.name} · ${format.format(b.count)}", b.groupId, icons.first[b.groupId], headline(b.newest)) }
         if (left.isNotEmpty()) {
             // "+4 groups · 15" over the names of those groups: this is the last message, so it is what the collapsed notification shows.
             add(
