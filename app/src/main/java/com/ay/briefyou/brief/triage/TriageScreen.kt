@@ -1080,9 +1080,14 @@ private fun TriageContent(
     LaunchedEffect(current == null) { if (current == null) doneEnter.animateTo(1f, tween(420, easing = FastOutSlowInEasing)) }
     // The name and count in the top bar and the wavy line under it fade out softly when the end screen comes,
     // and fade back in (a little slower) when the next place starts.
+    // Also while you move from one place to another from the middle of one (the sheet, Undo): the old place's
+    // line and count fade out as its cards leave, and the new place's fade in as its cards arrive, so
+    // neither jumps to the other's value.
+    val leavingId = remember(loadingNext) { hereId }
+    val headerHidden = current == null || (loadingNext && hereId == leavingId)
     val headerAlpha by androidx.compose.animation.core.animateFloatAsState(
-        if (current == null) 0f else 1f,
-        tween(if (current == null) 260 else 420, easing = FastOutSlowInEasing),
+        if (headerHidden) 0f else 1f,
+        tween(if (headerHidden) 220 else 420, easing = FastOutSlowInEasing),
         label = "header alpha",
     )
 

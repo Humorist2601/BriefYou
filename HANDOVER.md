@@ -353,6 +353,13 @@ them with an output folder, the Material Symbols rounded SVG folder (npm
   from a copy taken at once; (2) the cache was written 2 s after the last change and never on
   leaving, so closing the app at once lost the last swipes; now 0.5 s, `flush()` on pause and
   `commitDiffsToDb()` on stop (`BriefActivity`).
+  Two races left in the same place were fixed for Triage: (3) a card loaded for a place (`loadTriage`)
+  was filtered by the map after the database was read, so a save in between (it writes, then
+  forgets the change) made an article read a moment earlier come back unread; the map is now
+  copied *before* reading (`unsavedNow`, `checkIfUnread(article, before)`); (4) Undo while a save
+  was writing removed the entry as "the database still holds the old state", leaving the article
+  read; the save now puts the taking back in as a change of its own. Opening an article from
+  Triage still leaves marking it read to the reader (episodes and videos stay unread by design).
 - **Restyling a long article repaints all of it** (100–240 ms frames). A picture colour that
   arrives after the article was handed to its web view only fades the screen around it; the
   article keeps the colours it opened with (`BriefReadingTheme`).

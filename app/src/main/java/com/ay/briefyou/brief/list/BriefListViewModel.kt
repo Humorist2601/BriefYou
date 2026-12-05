@@ -194,6 +194,7 @@ constructor(
      */
     suspend fun loadTriage(next: TriageNext, from: Int = 0): com.ay.briefyou.brief.triage.TriageLoad =
         withContext(ioDispatcher) {
+            val unsaved = diffMapHolder.unsavedNow() // before the database is read
             val source =
                 rssService
                     .get()
@@ -212,7 +213,7 @@ constructor(
                 )
             val rows = (result as? PagingSource.LoadResult.Page)?.data.orEmpty()
             val cards = rows
-                .filter { diffMapHolder.checkIfUnread(it) }
+                .filter { diffMapHolder.checkIfUnread(it, unsaved) }
                 .distinctBy { it.article.id }
                 .let { list -> com.ay.briefyou.brief.filters.WatchedWords.watchedFirst(list) { it.article.title } } // watched first
                 .onEach {

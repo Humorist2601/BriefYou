@@ -133,6 +133,19 @@ class DiffMapHolder @Inject constructor(
         return diffMap[articleWithFeed.article.id]?.isUnread ?: articleWithFeed.article.isUnread
     }
 
+    /** Brief You: the unsaved changes now; take this before reading articles from the database. */
+    fun unsavedNow(): Map<String, Diff> = diffMap.toMap()
+
+    /**
+     * Brief You: like [checkIfUnread] for articles read from the database after [before] was taken.
+     * A save in between writes a change and then forgets it, so an article read from the database
+     * a moment too early would look unread again.
+     */
+    fun checkIfUnread(articleWithFeed: ArticleWithFeed, before: Map<String, Diff>): Boolean {
+        val id = articleWithFeed.article.id
+        return (diffMap[id] ?: before[id])?.isUnread ?: articleWithFeed.article.isUnread
+    }
+
     /**
      * Updates the diff map with changes to an article's read/unread status.
      *
@@ -220,7 +233,14 @@ class DiffMapHolder @Inject constructor(
             val markAsUnreadArticles = committed.filter { it.value.isUnread }.map { it.key }.toSet()
             rssService.get().batchMarkAsRead(articleIds = markAsReadArticles, isUnread = false)
             rssService.get().batchMarkAsRead(articleIds = markAsUnreadArticles, isUnread = true)
-            committed.forEach { (id, diff) -> if (diffMap[id] == diff) diffMap.remove(id) }
+            // Brief You: a change taken back while it was being written (Undo in Triage) removed its
+            // entry as "the database still holds the old state", but the write had just put the
+            // change there; the taking back is then a change of its own, or the article stayed read.
+            committed.forEach { (id, diff) ->
+                val now = diffMap[id]
+                if (now == diff) diffMap.remove(id)
+                else if (now == null) diffMap[id] = diff.copy(isUnread = !diff.isUnread)
+            }
             if (diffMap.isEmpty()) {
                 if (cacheFile.exists() && cacheFile.canWrite()) cacheFile.delete()
             } else {
