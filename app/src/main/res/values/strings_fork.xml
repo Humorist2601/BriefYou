@@ -13,12 +13,18 @@
     </plurals>
     <string name="digest_more_feeds">+%1$d more: %2$s</string>
     <string name="digest_mark_all_read">Mark all read</string>
-    <plurals name="digest_label">
-        <item quantity="one">new article</item>
-        <item quantity="other">new articles</item>
+    <plurals name="digest_groups">
+        <item quantity="one">%1$d group</item>
+        <item quantity="other">%1$d groups</item>
     </plurals>
-    <string name="digest_watched_label">watched · %1$d</string>
-    <string name="digest_more_groups">+%1$d more groups</string>
+    <plurals name="digest_more_groups">
+        <item quantity="one">+%1$d more group</item>
+        <item quantity="other">+%1$d more groups</item>
+    </plurals>
+    <plurals name="digest_more_articles">
+        <item quantity="one">%1$s article</item>
+        <item quantity="other">%1$s articles</item>
+    </plurals>
 
     <!-- On-device AI summary -->
     <string name="ai_summarize">Summarize</string>

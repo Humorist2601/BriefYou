@@ -33,10 +33,6 @@ object SymbolIcons {
     fun of(value: String?): ImageVector? =
         if (value != null && value.startsWith(PREFIX)) byName[value.removePrefix(PREFIX)] else null
 
-    /** The path data (a 960 x 960 drawing) for a stored `icon:<name>` value, for drawing it without Compose (the digest notification). */
-    fun pathData(value: String?): String? =
-        if (value != null && value.startsWith(PREFIX)) SYMBOL_PATHS[value.removePrefix(PREFIX)] else null
-
     /** Whether [value] is a stored icon this app knows (for imports). */
     fun isKnown(value: String): Boolean = of(value) != null
 }
