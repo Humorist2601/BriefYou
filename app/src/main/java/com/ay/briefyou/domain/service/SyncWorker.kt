@@ -29,7 +29,7 @@ constructor(
         require(accountId != -1)
         val feedId = data.getString("feedId")
         val groupId = data.getString("groupId")
-        val feedIds = data.getStringArray("feedIds")?.toSet() // Brief You: only these feeds again
+        val feedIds = data.getNullableStringArray("feedIds")?.filterNotNull()?.toSet() // Brief You: only these feeds again
 
         return brief.duringSync { // Brief You: one new-articles notification, once it's all done
         com.ay.briefyou.brief.app.SyncStatus.started() // Brief You: the hero card follows the sync
