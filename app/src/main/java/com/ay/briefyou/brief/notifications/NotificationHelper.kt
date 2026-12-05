@@ -25,6 +25,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
 import androidx.core.content.ContextCompat
+import androidx.core.content.res.ResourcesCompat
 import androidx.core.content.edit
 import androidx.core.graphics.PathParser
 import androidx.core.graphics.drawable.IconCompat
@@ -443,8 +444,8 @@ constructor(
                 )
             }
         val paint = textPaint()
-        // The text column minus the avatar and its gap.
-        val room = (textRoom() - AVATAR_DP * density).coerceAtLeast(0f)
+        // The messages' text starts where the title does (the avatar sits to its left), so it has the whole text column.
+        val room = textRoom()
         fun cut(text: String) = TextUtils.ellipsize(text, paint, room, TextUtils.TruncateAt.END).toString()
 
         val me = Person.Builder().setName(context.applicationInfo.loadLabel(context.packageManager).toString()).build()
@@ -465,12 +466,12 @@ constructor(
         if (watchedLine != null) add(watchedLine, "watched", icons.second, cut(watchedEntries.first().title))
         rows.forEach { b -> add("${b.name} · ${format.format(b.count)}", b.groupId, icons.first[b.groupId], cut(b.newest.title)) }
         if (left.isNotEmpty()) {
-            val articles = left.sumOf { it.count }
+            // "+4 groups · 15" over the names of those groups: this is the last message, so it is what the collapsed notification shows.
             add(
-                context.resources.getQuantityString(R.plurals.digest_more_groups, left.size, left.size),
+                context.resources.getQuantityString(R.plurals.digest_more_groups, left.size, left.size, format.format(left.sumOf { it.count })),
                 "more",
                 icons.third,
-                context.resources.getQuantityString(R.plurals.digest_more_articles, articles, format.format(articles)),
+                cut(left.joinToString(", ") { it.name }),
             )
         }
         return style
@@ -516,7 +517,9 @@ constructor(
                     }
                     label != null -> {
                         paint.textSize = d * 0.38f
-                        paint.typeface = Typeface.DEFAULT_BOLD
+                        // The app's own Google Sans Flex (a variable font), at bold; the system bold if it can't be loaded.
+                        paint.typeface = runCatching { ResourcesCompat.getFont(context, R.font.google_sans_flex) }.getOrNull() ?: Typeface.DEFAULT_BOLD
+                        paint.fontVariationSettings = "'wght' 700"
                         paint.textAlign = Paint.Align.CENTER
                         canvas.drawText(label, d / 2f, d / 2f - (paint.descent() + paint.ascent()) / 2f, paint)
                     }
@@ -604,7 +607,7 @@ constructor(
         const val MAX_ROWS_WATCHED = 2
         /** The notification's text size, and what the text column loses from the screen width (measured on a 412 dp phone, where about 296 dp is left). */
         const val TEXT_SP = 14f
-        const val TEXT_RESERVED_DP = 130
+        const val TEXT_RESERVED_DP = 124
         /** The size of a group's avatar. */
         const val AVATAR_DP = 40f
         /** The test notification's id (apart from the real digest's) and how many unread articles it is built from. */

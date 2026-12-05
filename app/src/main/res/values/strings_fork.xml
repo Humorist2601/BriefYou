@@ -18,12 +18,8 @@
         <item quantity="other">%1$d groups</item>
     </plurals>
     <plurals name="digest_more_groups">
-        <item quantity="one">+%1$d more group</item>
-        <item quantity="other">+%1$d more groups</item>
-    </plurals>
-    <plurals name="digest_more_articles">
-        <item quantity="one">%1$s article</item>
-        <item quantity="other">%1$s articles</item>
+        <item quantity="one">+%1$d group · %2$s</item>
+        <item quantity="other">+%1$d groups · %2$s</item>
     </plurals>
 
     <!-- On-device AI summary -->
