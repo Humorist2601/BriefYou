@@ -75,6 +75,7 @@ fun BriefArticleHero(
         size = SIZE_1000,
         contentScale = ContentScale.Crop,
         contentDescription = title,
+        pulseWhileLoading = true, // Brief You: breathes while the picture loads
     )
 }
 

@@ -185,6 +185,7 @@ private fun NextArticle(next: ArticleWithFeed, onNext: () -> Unit) {
                     precision = Precision.INEXACT,
                     size = SIZE_1000,
                     contentScale = ContentScale.Crop,
+                    pulseWhileLoading = true, // Brief You
                 )
             }
         }

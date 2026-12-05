@@ -93,7 +93,13 @@ images.forEach(function(img) {
     if (!img.onerror) {
         img.onerror = function() {
             console.error("Failed to load image:", img.src);
+            img.classList.add("failed"); // Brief You: stop breathing
         };
+    }
+    // Brief You: already there (cached), so no load event will come.
+    if (img.complete && img.naturalWidth > 0) {
+        img.classList.add("loaded");
+        if (img.width < 412) img.classList.add("thin");
     }
 });
 """
