@@ -488,7 +488,7 @@
     <string name="hint_reading_ai_bold">Tap ✨</string>
     <string name="hint_reading_ai">for this article\'s key points. Hold it for the AI\'s settings.</string>
     <string name="hint_triage_hold_bold">Hold a card</string>
-    <string name="hint_triage_hold">for a 3-point summary from the AI.</string>
+    <string name="hint_triage_hold">for a 3-point summary from the AI. Hold a button to see its name.</string>
 
     <!-- AI model download -->
     <string name="ai_download_channel">AI model download</string>
@@ -541,9 +541,9 @@
     <string name="triage_place_cleared">Cleared</string>
     <string name="triage_place_here">%1$s · here</string>
     <string name="triage_place_unread">%1$d unread</string>
-    <string name="triage_place_progress">%1$d unread · %2$d%% done</string>
+    <string name="triage_place_progress">%1$d unread · %2$d%% read</string>
     <string name="triage_places_feeds">Feeds in this run</string>
-    <string name="triage_place_done">Done</string>
+    <string name="triage_place_done">Cleared</string>
     <string name="triage_skip_place">Skip %1$s</string>
     <string name="triage_jump_hint">The cards you leave here stay unread.</string>
     <string name="triage_summary_working">Summarising…</string>

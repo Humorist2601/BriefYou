@@ -1096,7 +1096,8 @@ private fun TriageContent(
     val isClear = { p: TriageNext ->
         val isHere = p.id == hereId
         // A place of the run with nothing unread is finished (a group whose feeds were all done in a run of feeds, too).
-        (if (isHere) done else (p.id in doneSet || p.unread == 0)) && (session.leftIn[p.id] ?: 0) == 0
+        // The one you're in is clear only if nothing was skipped in it (skipped cards stay unread).
+        (if (isHere) done && history.none { it.action == TriageAction.Skip } else (p.id in doneSet || p.unread == 0)) && (session.leftIn[p.id] ?: 0) == 0
     }
     val clearCount = runPlaces.count(isClear)
     // Each place of the run, how much of it has been read (0..1): the queue bar and the sheet fill the piece of each
@@ -1104,7 +1105,8 @@ private fun TriageContent(
     val runFills =
         runPlaces.map { p ->
             when {
-                p.id == hereId -> if (done) 1f else session.progressOf(p)
+                // The real share read, also on the place's own end screen: it doesn't change when you move on.
+                p.id == hereId -> if (isClear(p)) 1f else session.progressOf(p)
                 isClear(p) -> 1f
                 else -> session.progressOf(p)
             }
