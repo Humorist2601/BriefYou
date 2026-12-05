@@ -411,7 +411,12 @@ class TriageSession(
         val knownPlaces: List<TriageNext>, // Brief You: a run of groups can turn into a run of feeds
         val startUnread: Int,
         val startPlaces: Int,
+        val finishedEarlier: Set<String> = emptySet(), // Brief You
     )
+
+    /** Places finished in an earlier run of the other kind (groups before a feed run, and back): still shown as done. Brief You. */
+    var finishedEarlier: Set<String> by mutableStateOf(emptySet())
+        private set
 
     private val previous = ArrayDeque<Saved>()
 
@@ -447,6 +452,7 @@ class TriageSession(
         notReachedIn = saved.notReachedIn
         doneBeforeIn = saved.doneBeforeIn
         knownPlaces = saved.knownPlaces
+        finishedEarlier = saved.finishedEarlier
         startUnread = saved.startUnread
         startPlaces = saved.startPlaces
         previousCount = previous.size
@@ -475,10 +481,18 @@ class TriageSession(
                 articles, groupId, feedId, title, visited, placeSizes, index, history.toList(),
                 skippedBefore, readBefore, savedBefore, placesWithSkips, leftIn,
                 swipedSkipsBefore, notReachedIn, doneBeforeIn,
-                knownPlaces, startUnread, startPlaces,
+                knownPlaces, startUnread, startPlaces, finishedEarlier,
             )
         )
         previousCount = previous.size
+        // What was finished so far stays shown as done in the new kind of run (the sheet and the queue bar).
+        run {
+            val here = feedId ?: groupId
+            val hereDone = here != null && index >= articles.size && history.none { it.action == TriageAction.Skip }
+            finishedEarlier = finishedEarlier + visited.filter { id ->
+                if (id == here) hereDone else (leftIn[id] ?: 0) == 0
+            }
+        }
         skippedBefore = 0
         readBefore = 0
         savedBefore = 0
@@ -505,7 +519,7 @@ class TriageSession(
                 articles, groupId, feedId, title, visited, placeSizes, index, history.toList(),
                 skippedBefore, readBefore, savedBefore, placesWithSkips, leftIn,
                 swipedSkipsBefore, notReachedIn, doneBeforeIn,
-                knownPlaces, startUnread, startPlaces,
+                knownPlaces, startUnread, startPlaces, finishedEarlier,
             )
         )
         previousCount = previous.size
@@ -910,9 +924,11 @@ private fun TriageContent(
     val hasPlaces = session.groupId != null || session.feedId != null
     var sheetOpen by remember { mutableStateOf(false) }
     val hereId = session.feedId ?: session.groupId
+    // Finished in this run, and in an earlier run of the other kind (they stay shown as done).
+    val doneSet = remember(session.visited, session.finishedEarlier) { session.visited + session.finishedEarlier }
     val runPlaces =
-        remember(session.visited, hereId, done) {
-            if (hasPlaces) session.mergePlaces(listPlaces(isFeeds, session.visited)) else emptyList()
+        remember(doneSet, hereId, done) {
+            if (hasPlaces) session.mergePlaces(listPlaces(isFeeds, doneSet)) else emptyList()
         }
     // Where this group (or feed) is in the run, in the Feeds page order: "2 of 5".
     val position = runPlaces.indexOfFirst { it.id == hereId } + 1
@@ -1025,13 +1041,36 @@ private fun TriageContent(
     // The next group's feeds, for the pictures on its card.
     val nextFeeds = remember(next) { if (next != null && !next.isFeed) feedsOf(next.id, emptySet()) else emptyList() }
     // A place is clear once it's finished: the one you're in counts when its end screen is up.
-    val clearCount =
-        runPlaces.count {
-            val isHere = it.id == hereId
-            (if (isHere) done else (it.id in session.visited || (isFeeds && it.unread == 0))) && (session.leftIn[it.id] ?: 0) == 0
-        }
+    val isClear = { p: TriageNext ->
+        val isHere = p.id == hereId
+        (if (isHere) done else (p.id in doneSet || (isFeeds && p.unread == 0))) && (session.leftIn[p.id] ?: 0) == 0
+    }
+    val clearCount = runPlaces.count(isClear)
     // How far through the place you're in (the queue bar's piece for it fills as you swipe).
     val hereFraction = if (!done && total > 0) (index.toFloat() / total).coerceIn(0f, 1f) else 0f
+    // Each place of the run, where it stands (0..1): the queue bar and the sheet fill the piece of each place.
+    val runFills =
+        runPlaces.map { p ->
+            val leftBehind = session.leftIn[p.id] ?: 0
+            when {
+                p.id == hereId -> if (done) 1f else hereFraction
+                isClear(p) -> 1f
+                leftBehind > 0 -> {
+                    val size = session.placeSizes[p.id] ?: 0
+                    if (size > 0) ((size - leftBehind).toFloat() / size).coerceIn(0f, 1f) else 0f
+                }
+                else -> 0f
+            }
+        }
+    val runUnreadLeft =
+        runPlaces.sumOf { p ->
+            when {
+                p.id == hereId -> (total - index).coerceAtLeast(0)
+                isClear(p) -> 0
+                (session.leftIn[p.id] ?: 0) > 0 -> session.leftIn.getValue(p.id)
+                else -> p.unread
+            }
+        }
     // The end screen comes in (fades and rises) when the last card is gone.
     val doneEnter = remember(current == null) { Animatable(if (current == null) 0f else 1f) }
     LaunchedEffect(current == null) { if (current == null) doneEnter.animateTo(1f, tween(420, easing = FastOutSlowInEasing)) }
@@ -1084,14 +1123,19 @@ private fun TriageContent(
                 // Kept (invisible) on the end screen too, so the bar doesn't change height and the page below doesn't jump.
                 Column(modifier = Modifier.weight(1f).padding(start = 4.dp, end = 12.dp).graphicsLayer { alpha = if (current == null) 0f else 1f }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        PlaceIcon(
-                            isFeed = isFeeds,
-                            id = hereId,
-                            name = title.orEmpty(),
-                            feedIcon = runPlaces.firstOrNull { it.id == hereId }?.icon,
-                            size = 16.dp,
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
+                        // A feed's own picture is on the card already: the top bar keeps the RSS symbol for feeds.
+                        if (isFeeds) {
+                            Icon(Icons.Rounded.RssFeed, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                        } else {
+                            PlaceIcon(
+                                isFeed = false,
+                                id = hereId,
+                                name = title.orEmpty(),
+                                feedIcon = null,
+                                size = 16.dp,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
                         Spacer(Modifier.width(6.dp))
                         Text(
                             text = (title ?: stringResource(R.string.triage_all_articles)).uppercase(),
@@ -1102,27 +1146,8 @@ private fun TriageContent(
                         )
                     }
                     Row(verticalAlignment = Alignment.Bottom) {
-                        // The number sits in a box as wide as the biggest count, so "left" stays where it is
-                        // while the number counts down.
-                        Box {
-                            Text(
-                                text = "8".repeat(total.toString().length),
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontFamily = GoogleSansWideFontFamily,
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.graphicsLayer { alpha = 0f },
-                            )
-                            Text(
-                                text = (total - index).toString(),
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontFamily = GoogleSansWideFontFamily,
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1,
-                                softWrap = false,
-                            )
-                        }
+                        // The count rolls digit by digit like the hero card's; "left" glides to the left when it loses a digit.
+                        RollingCount(value = (total - index).coerceAtLeast(0), maxDigits = total.toString().length)
                         Spacer(Modifier.width(6.dp))
                         Text(
                             text = stringResource(R.string.triage_left_word),
@@ -1278,8 +1303,8 @@ private fun TriageContent(
                 feedName = if (nextIsFeed) upNext?.name else null,
                 feedIcon = if (nextIsFeed) upNext?.icon else null,
                 clear = clearCount,
-                partial = hereFraction,
-                total = runPlaces.size,
+                fills = runFills,
+                key = hereId,
                 onOpen = {
                     if (!loadingNext) {
                         haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
@@ -1294,7 +1319,7 @@ private fun TriageContent(
     }
 
     // Brief You: the groups with unread articles, listed in a run of feeds so you can go back to a group.
-    val sheetGroups = remember(sheetOpen, isFeeds) { if (sheetOpen && isFeeds) listPlaces(false, session.visited) else emptyList() }
+    val sheetGroups = remember(sheetOpen, isFeeds) { if (sheetOpen && isFeeds) listPlaces(false, doneSet) else emptyList() }
     if (sheetOpen) {
         TriagePlacesSheet(
             // The run's groups, finished ones included (ticked "Done").
@@ -1303,7 +1328,11 @@ private fun TriageContent(
             currentId = if (isFeeds) null else session.feedId ?: session.groupId,
             currentFeedId = if (isFeeds) session.feedId else null,
             currentLeft = (total - index).coerceAtLeast(0),
-            visited = session.visited,
+            visited = doneSet,
+            runFills = runFills,
+            runClear = clearCount,
+            runUnreadLeft = runUnreadLeft,
+            runIsFeeds = isFeeds,
             inFeedRun = isFeeds, // Brief You
             leftIn = if (isFeeds) emptyMap() else session.leftIn,
             isFeeds = false,
@@ -1726,7 +1755,7 @@ private fun ActionButton(
                     ),
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = label, modifier = Modifier.size(if (big) 40.dp else 26.dp))
+                Icon(icon, contentDescription = label, modifier = Modifier.size(if (big) 34.dp else 26.dp))
             }
         }
         if (hint) com.ay.briefyou.brief.tour.TransientHint(label) { hint = false }
@@ -2574,6 +2603,11 @@ private fun TriagePlacesSheet(
     currentLeft: Int,
     visited: Set<String>,
     leftIn: Map<String, Int>,
+    /** The whole run (groups, or feeds in a run of feeds): where each place stands, how many are clear, what is unread. */
+    runFills: List<Float> = emptyList(),
+    runClear: Int = 0,
+    runUnreadLeft: Int = 0,
+    runIsFeeds: Boolean = false,
     isFeeds: Boolean,
     title: String?,
     currentFeedId: String? = null, // Brief You: the feed being triaged, shown inside its group
@@ -2646,49 +2680,37 @@ private fun TriagePlacesSheet(
                 }
             }
             Spacer(Modifier.height(14.dp))
-            // How far the run is: places clear, what is unread, one piece per place.
+            // How far the run is (the same as the queue bar at the bottom: in a run of feeds it counts feeds):
+            // places clear, what is unread, one piece per place where that place stands.
             run {
-                val clearIn = { p: TriageNext ->
-                    p.id != currentId && (p.id in visited || (inFeedRun && p.unread == 0)) && (leftIn[p.id] ?: 0) == 0
-                }
-                val clear = places.count(clearIn)
-                val unreadLeft =
-                    places.sumOf { p ->
-                        when {
-                            p.id == currentId -> currentLeft
-                            clearIn(p) -> 0
-                            else -> leftIn[p.id]?.takeIf { it > 0 } ?: p.unread
-                        }
-                    }
                 Column(Modifier.padding(horizontal = 4.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(
                             text = pluralStringResource(
-                                if (isFeeds) R.plurals.triage_feeds_clear else R.plurals.triage_groups_clear,
-                                places.size, clear, places.size,
+                                if (runIsFeeds) R.plurals.triage_feeds_clear else R.plurals.triage_groups_clear,
+                                runFills.size, runClear, runFills.size,
                             ),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
-                            text = stringResource(R.string.triage_places_unread_left, unreadLeft),
+                            text = stringResource(R.string.triage_places_unread_left, runUnreadLeft),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     Spacer(Modifier.height(8.dp))
-                    if (places.size in 2..12) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            places.forEachIndexed { i, _ ->
+                    if (runFills.size in 2..40) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (runFills.size > 14) 2.dp else 4.dp)) {
+                            runFills.forEach { f ->
                                 Box(
                                     Modifier.weight(1f)
                                         .height(6.dp)
                                         .clip(CircleShape)
-                                        .background(
-                                            if (i < clear) MaterialTheme.colorScheme.primary
-                                            else MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
-                                        )
-                                )
+                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
+                                ) {
+                                    Box(Modifier.fillMaxWidth(f.coerceIn(0f, 1f)).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
+                                }
                             }
                         }
                     }
@@ -2746,7 +2768,7 @@ private fun TriagePlacesSheet(
             LazyColumn(
                 state = listState,
                 modifier =
-                    Modifier.nestedScroll(keepSheetStill).then(
+                    Modifier.then(
                     if (tall) Modifier.fillMaxWidth().weight(1f)
                     else Modifier.fillMaxWidth().weight(1f, fill = false))
                     // The rows fade out at the top and bottom edge instead of being cut off.

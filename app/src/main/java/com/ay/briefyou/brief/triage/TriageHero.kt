@@ -2,6 +2,7 @@
 
 package com.ay.briefyou.brief.triage
 
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -153,25 +154,25 @@ internal fun TriageQueueBar(
     top: String,
     sub: String,
     icon: ImageVector,
+    /** How many places are clear, and how far each place is (0..1), in the run's order: a piece fills where its place is. */
     clear: Int,
-    total: Int,
+    fills: List<Float>,
+    /** Changes when another place starts: the bar fades in again. */
+    key: Any? = null,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
     /** The next place is a feed: its own icon (and name for the letter) instead of [icon]. */
     feedName: String? = null,
     feedIcon: String? = null,
-    /** How far through the place you're in (0..1): its piece fills as you go. */
-    partial: Float = 0f,
 ) {
     val colors = MaterialTheme.colorScheme
+    val total = fills.size
+    // The bar comes in softly when another place starts.
+    val appear = remember(key) { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(key) { appear.animateTo(1f, androidx.compose.animation.core.tween(450)) }
     // Dragged up it opens the sheet at once (the sheet then follows the finger itself); the bar doesn't move.
     var raw by remember { mutableFloatStateOf(0f) }
     var opened by remember { mutableStateOf(false) }
-    val fill by androidx.compose.animation.core.animateFloatAsState(
-        (clear + partial).coerceIn(0f, total.toFloat()),
-        androidx.compose.animation.core.tween(450),
-        label = "queue fill",
-    )
     Surface(
         onClick = onOpen,
         modifier =
@@ -251,29 +252,35 @@ internal fun TriageQueueBar(
             // One piece per place; with many places, one plain bar.
             if (total in 2..40) {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 18.dp).graphicsLayer { alpha = appear.value },
                     horizontalArrangement = Arrangement.spacedBy(if (total > 14) 2.dp else 4.dp),
                 ) {
-                    repeat(total) { i ->
+                    fills.forEach { target ->
+                        val part by androidx.compose.animation.core.animateFloatAsState(
+                            target.coerceIn(0f, 1f),
+                            androidx.compose.animation.core.tween(450),
+                            label = "queue piece",
+                        )
                         Box(
                             Modifier.weight(1f)
                                 .height(4.dp)
                                 .clip(CircleShape)
                                 .background(colors.primary.copy(alpha = 0.2f))
                         ) {
-                            Box(Modifier.fillMaxWidth((fill - i).coerceIn(0f, 1f)).fillMaxHeight().background(colors.primary))
+                            Box(Modifier.fillMaxWidth(part).fillMaxHeight().background(colors.primary))
                         }
                     }
                 }
             } else {
                 Box(
                     Modifier.fillMaxWidth()
+                        .graphicsLayer { alpha = appear.value }
                         .padding(horizontal = 18.dp)
                         .height(4.dp)
                         .clip(CircleShape)
                         .background(colors.primary.copy(alpha = 0.2f))
                 ) {
-                    val fraction = if (total > 0) (fill / total).coerceIn(0f, 1f) else 0f
+                    val fraction = if (total > 0) (fills.sum() / total).coerceIn(0f, 1f) else 0f
                     Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(colors.primary))
                 }
             }
@@ -309,5 +316,62 @@ internal fun PlaceIcon(
                 tint = tint,
                 modifier = Modifier.size(size),
             )
+    }
+}
+
+/**
+ * The cards left, rolling digit by digit as the hero card's count does: a digit that changes slides
+ * in from above (the count went down) and fades into the next. Every digit has a slot as wide as the
+ * widest digit, so "left" next to it stays still while the number counts down; a digit that goes
+ * away (10 to 9) shrinks its slot, so "left" glides to the left.
+ */
+@Composable
+internal fun RollingCount(value: Int, maxDigits: Int, modifier: Modifier = Modifier) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val prev = remember { androidx.compose.runtime.mutableIntStateOf(value) }
+    val up = value >= prev.intValue
+    androidx.compose.runtime.SideEffect { prev.intValue = value }
+    val text = value.toString()
+    val style =
+        MaterialTheme.typography.headlineSmall.copy(
+            fontFamily = GoogleSansWideFontFamily,
+            fontWeight = FontWeight.ExtraBold,
+        )
+    val d = with(density) { 14.sp.roundToPx() }
+    val ease = androidx.compose.animation.core.FastOutSlowInEasing
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        for (pos in maxOf(maxDigits, text.length) - 1 downTo 0) {
+            val ch = text.getOrNull(text.length - 1 - pos)
+            // A digit on its way out keeps showing what it showed.
+            val keep = remember { charArrayOf('0') }
+            if (ch != null) keep[0] = ch
+            androidx.compose.animation.AnimatedVisibility(
+                visible = ch != null,
+                enter =
+                    androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)) +
+                        androidx.compose.animation.expandHorizontally(androidx.compose.animation.core.tween(260, easing = ease)),
+                exit =
+                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160)) +
+                        androidx.compose.animation.shrinkHorizontally(androidx.compose.animation.core.tween(260, easing = ease)),
+            ) {
+                androidx.compose.animation.AnimatedContent(
+                    targetState = keep[0],
+                    transitionSpec = {
+                        (androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(260, easing = ease)) { if (up) d else -d } +
+                            androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200, delayMillis = 60)) togetherWith
+                            androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(260, easing = ease)) { if (up) -d else d } +
+                            androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160))) using
+                            androidx.compose.animation.SizeTransform(clip = false) { _, _ -> androidx.compose.animation.core.snap() }
+                    },
+                    label = "count digit",
+                ) { c ->
+                    // The slot is as wide as the widest digit.
+                    Box {
+                        Text(text = "8", style = style, maxLines = 1, softWrap = false, modifier = Modifier.graphicsLayer { alpha = 0f })
+                        Text(text = c.toString(), style = style, maxLines = 1, softWrap = false)
+                    }
+                }
+            }
+        }
     }
 }
