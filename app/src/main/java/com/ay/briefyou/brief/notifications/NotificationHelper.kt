@@ -8,11 +8,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.Paint
-import android.graphics.Typeface
-import android.text.SpannableStringBuilder
-import android.text.Spanned
-import android.text.style.RelativeSizeSpan
-import android.text.style.StyleSpan
 import android.text.TextPaint
 import android.text.TextUtils
 import android.util.TypedValue
@@ -45,8 +40,8 @@ import timber.log.Timber
 /**
  * The new articles as ONE notification in Android's own style (no custom layout, so it looks like
  * every other app's): the count as the title, the biggest groups on one line when collapsed;
- * expanded, a block per group (its count, name and feed in bold, its newest headline under it,
- * a gap between groups) and, when a watched word matched, a block for that on top. Buttons: Mark
+ * expanded, a block per group (a line with its count, name and feed, then "└" and its newest
+ * headline) and, when a watched word matched, a block for that on top. Buttons: Mark
  * all read and Triage. The lock screen's version shows only the count.
  *
  * Every sync calls [notify] once per feed. Each call merges its articles into what is waiting
@@ -371,9 +366,11 @@ constructor(
     }
 
     /**
-     * The expanded text, in Android's own style: for each group its count, name and feed in bold and
-     * its newest headline under it, with a small gap between groups; the watched words first; what is
-     * left over last. Lines are cut to fit the width (a long line would wrap and push the rest out).
+     * The expanded text, in Android's own style, as plain text (Android strips bold and sizes from
+     * notification text, so nothing here relies on them): for each group a line with its count, name
+     * and feed, then "└ " and its newest headline; the watched words first; what is left over last.
+     * Lines are cut to fit the width (a long line would wrap and push the rest out of the
+     * notification's limited height).
      */
     private fun expandedText(
         total: Int,
@@ -383,46 +380,35 @@ constructor(
         watchedLine: String?,
         format: NumberFormat,
     ): CharSequence {
-        val text = SpannableStringBuilder()
-        val bold = textPaint(bold = true)
-        val regular = textPaint(bold = false)
+        val text = StringBuilder()
+        val paint = textPaint()
         val room = textRoom()
 
-        fun gap() {
-            // A small gap, not a whole blank line.
-            text.append("\n")
-            val start = text.length
-            text.append(" ")
-            text.setSpan(RelativeSizeSpan(GAP_SIZE), start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            text.append("\n")
-        }
+        fun cut(line: String) = TextUtils.ellipsize(line, paint, room, TextUtils.TruncateAt.END)
 
-        /** A bold [strong] and a plain [rest] on one line, then [body] under it. */
-        fun block(strong: String, rest: String, body: String) {
-            if (text.isNotEmpty()) gap()
-            val head = TextUtils.ellipsize(strong + rest, bold, room, TextUtils.TruncateAt.END).toString()
-            val start = text.length
-            text.append(head)
-            text.setSpan(StyleSpan(Typeface.BOLD), start, start + minOf(strong.length, head.length), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            text.append("\n").append(TextUtils.ellipsize(body, regular, room, TextUtils.TruncateAt.END))
+        /** A [head] line, then [body] under it with a branch mark. */
+        fun block(head: String, body: String) {
+            if (text.isNotEmpty()) text.append("\n")
+            text.append(cut(head)).append("\n").append(cut(BRANCH + body))
         }
 
         if (total == 1) {
             val e = entries.first()
-            block(e.feed, " · " + bundles.first().name, e.title)
+            block("${e.feed} · ${bundles.first().name}", e.title)
             return text
         }
-        if (watchedLine != null) block(watchedLine, "", watchedEntries.first().title)
+        if (watchedLine != null) block(watchedLine, watchedEntries.first().title)
         val rows = bundles.take(if (watchedLine != null) MAX_ROWS_WATCHED else MAX_ROWS)
-        rows.forEach { b -> block("${format.format(b.count)} ${b.name}", " · " + b.newest.feed, b.newest.title) }
+        rows.forEach { b -> block("${format.format(b.count)} ${b.name} · ${b.newest.feed}", b.newest.title) }
         val left = bundles.drop(rows.size)
         if (left.isNotEmpty()) {
             val articles = left.sumOf { it.count }
-            val line =
-                context.resources.getQuantityString(R.plurals.digest_more_groups, left.size, left.size) +
-                    " · " + context.resources.getQuantityString(R.plurals.digest_more_articles, articles, format.format(articles))
-            gap()
-            text.append(TextUtils.ellipsize(line, regular, room, TextUtils.TruncateAt.END))
+            text.append("\n").append(
+                cut(
+                    context.resources.getQuantityString(R.plurals.digest_more_groups, left.size, left.size) +
+                        " · " + context.resources.getQuantityString(R.plurals.digest_more_articles, articles, format.format(articles))
+                )
+            )
         }
         return text
     }
@@ -436,9 +422,8 @@ constructor(
 
     private val density get() = context.resources.displayMetrics.density
 
-    private fun textPaint(bold: Boolean) =
+    private fun textPaint() =
         TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, TEXT_SP, context.resources.displayMetrics)
         }
 
@@ -447,7 +432,7 @@ constructor(
 
     /** The collapsed line: "70 News · 27 Linux · 4 Daily briefs · +3", with as many groups as fit and "+N" for the rest. */
     private fun countsLine(bundles: List<Bundle>): String {
-        val paint = textPaint(bold = false)
+        val paint = textPaint()
         val room = textRoom()
         val format = NumberFormat.getIntegerInstance()
         val parts = bundles.map { "${format.format(it.count)} ${it.name}" }
@@ -502,8 +487,8 @@ constructor(
         /** The notification's text size, and what the text column loses from the screen width (measured on a 412 dp phone, where about 296 dp is left). */
         const val TEXT_SP = 14f
         const val TEXT_RESERVED_DP = 130
-        /** The gap between groups, as a share of a line. */
-        const val GAP_SIZE = 0.4f
+        /** Leads the headline under its group (a plain character every font has). */
+        const val BRANCH = "\u2514 "
         const val POST_DELAY_MS = 2_000L
         const val LINE_SEP = "\u001E"
         const val FIELD_SEP = "\u001F"
