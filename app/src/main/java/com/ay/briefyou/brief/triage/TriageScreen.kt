@@ -13,6 +13,7 @@ import com.ay.briefyou.brief.tour.BriefHints
 import com.ay.briefyou.brief.tour.BriefHint
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.RssFeed
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -2706,16 +2707,13 @@ private fun TriagePlacesSheet(
     com.ay.briefyou.brief.ui.ModalBottomSheet(shape = com.ay.briefyou.brief.ui.SheetShape, onDismissRequest = onDismiss, sheetState = sheetState) {
         // The app's sheet design: title, muted subtitle, divider, 24 dp sides, a connected list.
         val feedsByGroup = remember(places, isFeeds, visited) { if (isFeeds) emptyMap() else places.associate { it.id to feedsOf(it.id, if (inFeedRun) visited else emptySet()) } } // Brief You
-        // Brief You: with many rows the sheet nearly fills the screen anyway, so it gets that height from the
-        // start. (Sized by its rows, it opened about 50 dp too low and then rose as it settled.)
         val screenDp = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
         // The tallest it gets is the AI sheet's height (70% of the screen). Below that it is as tall
         // as what it shows: opening a group's feeds makes it grow with them, closing shrinks it back.
         val maxSheet = (screenDp * 0.7f).dp
-        val tall = places.size * 65 + 300 > screenDp * 0.7f
         Column(
             modifier =
-                Modifier.then(if (tall) Modifier.height(maxSheet) else Modifier.heightIn(max = maxSheet))
+                Modifier.heightIn(max = maxSheet)
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 16.dp)
         ) {
@@ -2729,7 +2727,8 @@ private fun TriagePlacesSheet(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        if (isFeeds) Icons.Rounded.RssFeed else Icons.Rounded.Folder,
+                        // The same sheet in both kinds of run: groups with their feeds, so a tree icon stands for both.
+                        Icons.Rounded.AccountTree,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.size(22.dp),
@@ -2738,7 +2737,7 @@ private fun TriagePlacesSheet(
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = stringResource(if (isFeeds) R.string.triage_places_feeds else R.string.triage_places_groups),
+                        text = stringResource(R.string.triage_places_both),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -2821,9 +2820,7 @@ private fun TriagePlacesSheet(
             LazyColumn(
                 state = listState,
                 modifier =
-                    Modifier.then(
-                    if (tall) Modifier.fillMaxWidth().weight(1f)
-                    else Modifier.fillMaxWidth().weight(1f, fill = false))
+                    Modifier.fillMaxWidth().weight(1f, fill = false)
                     // The rows fade out at the top and bottom edge instead of being cut off.
                     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                     .drawWithContent {
