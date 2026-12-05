@@ -523,7 +523,7 @@
     <string name="triage_tile_read">read</string>
     <string name="triage_tile_saved">saved</string>
     <string name="triage_tile_skipped">skipped</string>
-    <string name="triage_next_up">Next up</string>
+    <string name="triage_next_up">Up next</string>
     <string name="triage_back_to">Back to</string>
     <string name="triage_share_picture">Share the card as a picture</string>
     <string name="triage_share_brand" translatable="false">Brief You</string>

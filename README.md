@@ -144,7 +144,7 @@ Brief You is a calm, private RSS reader with AI that runs **entirely on your pho
 - The groups sheet shows how far the run is ("1 of 5 groups clear", "131 unread left", one piece per group) above the list: two-line rows (the group you're in filled, cleared ones dimmed with a tick), laid out like the Feeds page: jump to any of them, or skip this one. Cards you leave stay unread. The arrow on a group opens its feeds; tap a feed to Triage just that feed, and the run carries on through the next feeds. Undo on that feed's first card returns to the group. In a run of feeds the sheet lists the groups too, with the feed you're on open inside its group: tap a group to go back to it, or another feed to switch.
 - Top right, Auto-advance and Undo share one joined pill, like the other screens; while auto-advance runs it becomes a circle with its countdown ring.
 - The shared picture is drawn just for sharing: the feed and date, the picture, title and a few lines (or the summary's points), the site and the Brief You icon, on a soft backdrop in your colours.
-- The four buttons at the bottom and the Next up card squeeze when pressed and spring back.
+- The four buttons at the bottom and the Up next card squeeze when pressed and spring back.
 - Auto-advance pauses while you hold a card, while a card shows its summary and while the groups sheet is open: the button turns grey and its ring stops where it was, then carries on. Long press the button (in the pill or as the circle) to choose the delay (3–30 s, 5 by default).
 - Haptics mark the swipe threshold, each choice, Undo and finishing the stack.
 - Undo on the first card of a group goes back into the group before it and takes back its last card.
