@@ -12,6 +12,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.runtime.key
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -292,29 +293,52 @@ fun CardSummaryContent(summary: CardSummary, onOpenAiSettings: () -> Unit) {
                 }
             }
             summary.failed -> {}
-            summary.points.isEmpty() -> ShimmerLines()
             else ->
-                summary.points.take(4).forEach { point ->
-                    Row {
-                        Box(
-                            modifier =
-                                Modifier.padding(top = 9.dp)
-                                    .size(7.dp)
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(
-                                        Brush.linearGradient(
-                                            listOf(Color(0xFF4285F4), Color(0xFFD96570))
-                                        )
-                                    )
-                        )
-                        Text(
-                            text = point,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 4,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(start = 10.dp),
-                        )
+                // The same way the AI summary sheet writes: the shimmer gives way to the points, each point rises
+                // and fades in once when it first appears, and the newest characters fade in from faint.
+                androidx.compose.animation.Crossfade(
+                    targetState = summary.points.isEmpty(),
+                    animationSpec = tween(240),
+                    label = "summary shimmer",
+                ) { empty ->
+                    if (empty) {
+                        ShimmerLines()
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            val points = summary.points.take(4)
+                            points.forEachIndexed { index, point ->
+                                key(index) {
+                                    com.ay.briefyou.brief.ai.SlideIn {
+                                        Row {
+                                            Box(
+                                                modifier =
+                                                    Modifier.padding(top = 9.dp)
+                                                        .size(7.dp)
+                                                        .clip(RoundedCornerShape(4.dp))
+                                                        .background(
+                                                            Brush.linearGradient(
+                                                                listOf(Color(0xFF4285F4), Color(0xFFD96570))
+                                                            )
+                                                        )
+                                            )
+                                            Text(
+                                                text =
+                                                    com.ay.briefyou.brief.ai.writingText(
+                                                        point,
+                                                        writing = summary.working && index == points.lastIndex,
+                                                        base = MaterialTheme.colorScheme.onSurface,
+                                                    ),
+                                                style = MaterialTheme.typography.bodyLarge,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 4,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.padding(start = 10.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
         }

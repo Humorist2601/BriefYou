@@ -678,7 +678,7 @@ private fun SummaryCards(text: String, streaming: Boolean) {
 
 /** Each card rises a little and fades in once, when it first appears (no clipping, no jump). */
 @Composable
-private fun SlideIn(content: @Composable () -> Unit) {
+internal fun SlideIn(content: @Composable () -> Unit) {
     val progress = remember { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(Unit) {
         progress.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.85f, stiffness = 300f))
@@ -702,7 +702,7 @@ private fun Modifier.riseIn(progress: androidx.compose.animation.core.Animatable
  * The text as it is written: while [writing], the newest characters fade in from faint, so the
  * text appears like ink instead of a cursor jumping along (a cursor glyph also made lines wrap early).
  */
-private fun writingText(
+internal fun writingText(
     text: String,
     writing: Boolean,
     base: androidx.compose.ui.graphics.Color,
