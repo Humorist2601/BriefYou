@@ -307,23 +307,7 @@ constructor(
         return true
     }
 
-    /**
-     * A test for finding how many group messages the phone's notification fits: eight made-up groups,
-     * all shown (no cap), silently, under the test id. Count the round pictures you can see; the
-     * oldest (biggest groups) are the ones Android hides first. Touches nothing stored.
-     */
-    suspend fun sendFitTest() {
-        val entries =
-            (1..FIT_TEST_GROUPS).flatMap { g ->
-                (1..(FIT_TEST_GROUPS + 1 - g)).map { n ->
-                    Entry("Test feed", "Newest headline of test group $g", "fit-$g-$n", System.currentTimeMillis() - n, "fit-$g", "Test group $g")
-                }
-            }
-        val counts = entries.groupingBy { it.groupId }.eachCount()
-        mutex.withLock { post(entries, counts, quiet = true, test = true, rowCap = FIT_TEST_GROUPS) }
-    }
-
-    private suspend fun post(entries: List<Entry>, counts: Map<String, Int>, quiet: Boolean, test: Boolean, rowCap: Int? = null) {
+    private suspend fun post(entries: List<Entry>, counts: Map<String, Int>, quiet: Boolean, test: Boolean) {
         val total = counts.values.sum()
         WatchedWords.load(context)
         val fallbackName = context.getString(R.string.notification_channel_new_articles)
@@ -416,7 +400,7 @@ constructor(
         }
 
         try {
-            builder.setStyle(messagingStyle(title, total, bundles, watched.map { it.first }, watchedLine, format, rowCap))
+            builder.setStyle(messagingStyle(title, total, bundles, watched.map { it.first }, watchedLine, format))
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -447,9 +431,8 @@ constructor(
         watchedEntries: List<Entry>,
         watchedLine: String?,
         format: NumberFormat,
-        rowCap: Int? = null,
     ): NotificationCompat.MessagingStyle {
-        val rows = bundles.take(if (total == 1) 1 else rowCap ?: if (watchedLine != null) MAX_ROWS_WATCHED else MAX_ROWS)
+        val rows = bundles.take(if (total == 1) 1 else if (watchedLine != null) MAX_ROWS_WATCHED else MAX_ROWS)
         val left = if (total == 1) emptyList() else bundles.drop(rows.size)
         val icons =
             withContext(Dispatchers.IO) {
@@ -628,7 +611,6 @@ constructor(
         /** The size of a group's avatar. */
         const val AVATAR_DP = 40f
         /** The test notification's id (apart from the real digest's) and how many unread articles it is built from. */
-        const val FIT_TEST_GROUPS = 8
         const val TEST_ID = 0x5EAF
         const val TEST_LIMIT = 300
         const val POST_DELAY_MS = 2_000L

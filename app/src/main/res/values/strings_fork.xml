@@ -227,8 +227,6 @@
     <string name="notifications_android_desc">Sound, vibration, lock screen</string>
     <string name="notifications_test">Send a test notification</string>
     <string name="notifications_test_desc">Shows your newest unread articles as a new-articles notification, silently</string>
-    <string name="notifications_fit_test">Test how many groups fit</string>
-    <string name="notifications_fit_test_desc">Shows eight made-up groups, silently; count the round pictures you see</string>
     <string name="notifications_test_none">No unread articles to show</string>
     <string name="notifications_feeds">Feeds that notify</string>
     <string name="notifications_none">No feed notifies yet. Turn it on in a feed\'s options: hold a feed on the Feeds page.</string>

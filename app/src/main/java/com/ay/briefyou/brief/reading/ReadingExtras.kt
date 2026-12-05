@@ -116,7 +116,7 @@ fun NextArticleCard(
 /** Closes the article: a hairline with a short accent bar in the middle. */
 @Composable
 private fun ArticleEndMark() {
-    Box(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 28.dp)) {
+    Box(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp)) {
         Box(
             Modifier.fillMaxWidth()
                 .height(1.dp)
