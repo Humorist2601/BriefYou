@@ -92,6 +92,9 @@ constructor(
     suspend fun sendTest(): Boolean =
         withContext(ioDispatcher) { notificationHelper.sendTest(accountService.getCurrentAccountId()) }
 
+    /** Posts a silent digest of eight made-up groups, to count how many the phone shows. */
+    suspend fun sendFitTest() = withContext(ioDispatcher) { notificationHelper.sendFitTest() }
+
     fun set(feed: Feed, on: Boolean) {
         viewModelScope.launch(ioDispatcher) { rssService.get().updateFeed(feed.copy(isNotification = on)) }
     }
@@ -171,6 +174,20 @@ fun NotificationsPage(onBack: () -> Unit, viewModel: NotificationsViewModel = hi
                                     when {
                                         !allowed -> context.showToast(context.getString(R.string.notifications_off_title))
                                         !viewModel.sendTest() -> context.showToast(context.getString(R.string.notifications_test_none))
+                                    }
+                                }
+                            },
+                        ) {}
+                        SettingItem(
+                            title = stringResource(R.string.notifications_fit_test),
+                            desc = stringResource(R.string.notifications_fit_test_desc),
+                            icon = Icons.Outlined.Notifications,
+                            onClick = {
+                                scope.launch {
+                                    if (!allowed) {
+                                        context.showToast(context.getString(R.string.notifications_off_title))
+                                    } else {
+                                        viewModel.sendFitTest()
                                     }
                                 }
                             },
