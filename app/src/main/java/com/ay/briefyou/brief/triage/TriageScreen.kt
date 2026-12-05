@@ -1074,6 +1074,13 @@ private fun TriageContent(
     // The end screen comes in (fades and rises) when the last card is gone.
     val doneEnter = remember(current == null) { Animatable(if (current == null) 0f else 1f) }
     LaunchedEffect(current == null) { if (current == null) doneEnter.animateTo(1f, tween(420, easing = FastOutSlowInEasing)) }
+    // The name and count in the top bar and the wavy line under it fade out softly when the end screen comes,
+    // and fade back in (a little slower) when the next place starts.
+    val headerAlpha by androidx.compose.animation.core.animateFloatAsState(
+        if (current == null) 0f else 1f,
+        tween(if (current == null) 260 else 420, easing = FastOutSlowInEasing),
+        label = "header alpha",
+    )
 
     // The bars' space is kept even while a bar is hidden for a moment: pulling the notification
     // shade hides the navigation bar, and with plain systemBarsPadding the whole screen dropped
@@ -1121,7 +1128,7 @@ private fun TriageContent(
             val title = session.title?.takeIf { it.isNotBlank() }
             run {
                 // Kept (invisible) on the end screen too, so the bar doesn't change height and the page below doesn't jump.
-                Column(modifier = Modifier.weight(1f).padding(start = 4.dp, end = 12.dp).graphicsLayer { alpha = if (current == null) 0f else 1f }) {
+                Column(modifier = Modifier.weight(1f).padding(start = 4.dp, end = 12.dp).graphicsLayer { alpha = headerAlpha }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         // A feed's own picture is on the card already: the top bar keeps the RSS symbol for feeds.
                         if (isFeeds) {
@@ -1215,7 +1222,7 @@ private fun TriageContent(
         // group, and the bar turns into one into the other (see TriageBar).
         // The wavy line is this group's progress; the end screen has its own card instead.
         // Kept on the end screen too (fading out), so nothing below it moves.
-        Box(Modifier.graphicsLayer { alpha = if (current == null) 1f - doneEnter.value else 1f }) {
+        Box(Modifier.graphicsLayer { alpha = headerAlpha }) {
             TriageBar(
                 groupProgress = { progressAnim.value },
                 showRun = false, // the run's progress is in the queue bar at the bottom
@@ -1232,8 +1239,12 @@ private fun TriageContent(
             TriageDone(
                 modifier =
                     Modifier.weight(1f).fillMaxWidth().graphicsLayer {
-                        alpha = 1f - doneExit.value
-                        translationY = -doneExit.value * 56.dp.toPx()
+                        // It comes in (fades, rises and settles) when the last card is gone, and floats away when you carry on.
+                        alpha = (1f - doneExit.value) * doneEnter.value
+                        translationY = -doneExit.value * 56.dp.toPx() + (1f - doneEnter.value) * 40.dp.toPx()
+                        val settle = 0.94f + 0.06f * doneEnter.value
+                        scaleX = settle
+                        scaleY = settle
                     },
                 // All caught up: the whole run, every group (or feed) of it; otherwise this one.
                 read =
@@ -2102,15 +2113,15 @@ private fun TriageDone(
         // in on its cookie and small shapes burst around it (once, with a tick). A group or feed done
         // while more is unread elsewhere: a calm check.
         val celebrate = allRead
-        val pop = remember { Animatable(if (celebrate) 0f else 1f) }
+        // The check's cookie pops in on every end screen (turning a little), as Home's cookie does.
+        val pop = remember { Animatable(0f) }
         val burst = remember { Animatable(if (celebrate) 0f else 1f) }
         val haptic = LocalHapticFeedback.current
-        if (celebrate) {
-            LaunchedEffect(Unit) {
-                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                launch { pop.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = 380f)) }
-                burst.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
-            }
+        LaunchedEffect(Unit) {
+            kotlinx.coroutines.delay(120) // after the card has started to come in
+            if (celebrate) haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+            launch { pop.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = 380f)) }
+            if (celebrate) burst.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
         }
         // Which group (or feed) is clear, and what's left: how much is still unread elsewhere, or
         // the cards skipped here.
