@@ -37,6 +37,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -150,20 +152,48 @@ internal fun TriageQueueBar(
     total: Int,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
+    /** The next place is a feed: its own icon (and name for the letter) instead of [icon]. */
+    feedName: String? = null,
+    feedIcon: String? = null,
+    /** How far through the place you're in (0..1): its piece fills as you go. */
+    partial: Float = 0f,
 ) {
     val colors = MaterialTheme.colorScheme
+    // The bar follows the finger as it's dragged up, and springs back when let go (opening the sheet past 24 dp).
     var drag by remember { mutableFloatStateOf(0f) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val fill by androidx.compose.animation.core.animateFloatAsState(
+        (clear + partial).coerceIn(0f, total.toFloat()),
+        androidx.compose.animation.core.tween(450),
+        label = "queue fill",
+    )
     Surface(
         onClick = onOpen,
         modifier =
-            modifier.fillMaxWidth().pointerInput(Unit) {
-                detectVerticalDragGestures(
-                    onDragStart = { drag = 0f },
-                    onDragEnd = { if (drag < -24.dp.toPx()) onOpen() },
-                    onDragCancel = {},
-                    onVerticalDrag = { _, amount -> drag += amount },
-                )
-            },
+            modifier
+                .fillMaxWidth()
+                .graphicsLayer { translationY = drag }
+                .pointerInput(Unit) {
+                    detectVerticalDragGestures(
+                        onDragStart = {},
+                        onDragEnd = {
+                            val opened = drag < -24.dp.toPx()
+                            if (opened) onOpen()
+                            val from = drag
+                            scope.launch {
+                                androidx.compose.animation.core
+                                    .Animatable(from)
+                                    .animateTo(0f, androidx.compose.animation.core.spring(stiffness = 400f)) { drag = value }
+                            }
+                        },
+                        onDragCancel = { drag = 0f },
+                        // Up only, and a little stiffer the further it goes.
+                        onVerticalDrag = { change, amount ->
+                            change.consume()
+                            drag = (drag + amount * 0.8f).coerceIn(-96.dp.toPx(), 0f)
+                        },
+                    )
+                },
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         color = colors.surfaceContainerLow,
         shadowElevation = 4.dp,
@@ -185,7 +215,11 @@ internal fun TriageQueueBar(
                     Modifier.size(32.dp).clip(RoundedCornerShape(11.dp)).background(colors.secondaryContainer),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(icon, contentDescription = null, tint = colors.onSecondaryContainer, modifier = Modifier.size(18.dp))
+                    if (feedName != null) {
+                        com.ay.briefyou.ui.component.FeedIcon(feedName = feedName, iconUrl = feedIcon, size = 20.dp)
+                    } else {
+                        Icon(icon, contentDescription = null, tint = colors.onSecondaryContainer, modifier = Modifier.size(18.dp))
+                    }
                 }
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -227,8 +261,10 @@ internal fun TriageQueueBar(
                             Modifier.weight(1f)
                                 .height(4.dp)
                                 .clip(CircleShape)
-                                .background(if (i < clear) colors.primary else colors.primary.copy(alpha = 0.2f))
-                        )
+                                .background(colors.primary.copy(alpha = 0.2f))
+                        ) {
+                            Box(Modifier.fillMaxWidth((fill - i).coerceIn(0f, 1f)).fillMaxHeight().background(colors.primary))
+                        }
                     }
                 }
             } else {
@@ -239,7 +275,7 @@ internal fun TriageQueueBar(
                         .clip(CircleShape)
                         .background(colors.primary.copy(alpha = 0.2f))
                 ) {
-                    val fraction = if (total > 0) (clear.toFloat() / total).coerceIn(0f, 1f) else 0f
+                    val fraction = if (total > 0) (fill / total).coerceIn(0f, 1f) else 0f
                     Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(colors.primary))
                 }
             }

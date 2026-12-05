@@ -104,6 +104,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.zIndex
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -1019,10 +1021,17 @@ private fun TriageContent(
         remember(session.groupId, session.feedId, session.visited) {
             if (hasPlaces) findNext(session.groupId, session.feedId, session.visited) else null
         }
+    // A place is clear once it's finished: the one you're in counts when its end screen is up.
     val clearCount =
         runPlaces.count {
-            it.id != hereId && (it.id in session.visited || (isFeeds && it.unread == 0)) && (session.leftIn[it.id] ?: 0) == 0
+            val isHere = it.id == hereId
+            (if (isHere) done else (it.id in session.visited || (isFeeds && it.unread == 0))) && (session.leftIn[it.id] ?: 0) == 0
         }
+    // How far through the place you're in (the queue bar's piece for it fills as you swipe).
+    val hereFraction = if (!done && total > 0) (index.toFloat() / total).coerceIn(0f, 1f) else 0f
+    // The end screen comes in (fades and rises) when the last card is gone.
+    val doneEnter = remember(current == null) { Animatable(if (current == null) 0f else 1f) }
+    LaunchedEffect(current == null) { if (current == null) doneEnter.animateTo(1f, tween(420, easing = FastOutSlowInEasing)) }
 
     // The bars' space is kept even while a bar is hidden for a moment: pulling the notification
     // shade hides the navigation bar, and with plain systemBarsPadding the whole screen dropped
@@ -1087,14 +1096,27 @@ private fun TriageContent(
                         )
                     }
                     Row(verticalAlignment = Alignment.Bottom) {
-                        Text(
-                            text = (total - index).toString(),
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontFamily = GoogleSansWideFontFamily,
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
+                        // The number sits in a box as wide as the biggest count, so "left" stays where it is
+                        // while the number counts down.
+                        Box {
+                            Text(
+                                text = "8".repeat(total.toString().length),
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontFamily = GoogleSansWideFontFamily,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.graphicsLayer { alpha = 0f },
+                            )
+                            Text(
+                                text = (total - index).toString(),
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontFamily = GoogleSansWideFontFamily,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
                         Spacer(Modifier.width(6.dp))
                         Text(
                             text = stringResource(R.string.triage_left_word),
@@ -1180,8 +1202,11 @@ private fun TriageContent(
             TriageDone(
                 modifier =
                     Modifier.weight(1f).fillMaxWidth().graphicsLayer {
-                        alpha = 1f - doneExit.value
-                        translationY = -doneExit.value * 56.dp.toPx()
+                        alpha = (1f - doneExit.value) * doneEnter.value
+                        translationY = -doneExit.value * 56.dp.toPx() + (1f - doneEnter.value) * 36.dp.toPx()
+                        val pop = 0.96f + 0.04f * doneEnter.value
+                        scaleX = pop
+                        scaleY = pop
                     },
                 // All caught up: the whole run, every group (or feed) of it; otherwise this one.
                 read =
@@ -1240,13 +1265,17 @@ private fun TriageContent(
             LaunchedEffect(Unit) { com.ay.briefyou.brief.feeds.GroupIcons.load(context) }
             val showNext = !done && upNext != null
             val queueSymbol = com.ay.briefyou.brief.feeds.SymbolIcons.of(upNext?.let { com.ay.briefyou.brief.feeds.GroupIcons.icons[it.id] })
+            val nextIsFeed = showNext && upNext?.isFeed == true
             TriageQueueBar(
                 top = stringResource(if (showNext) R.string.triage_queue_up_next else R.string.triage_queue_groups),
                 sub =
                     if (showNext && upNext != null) stringResource(R.string.triage_queue_next_unread, upNext.name, upNext.unread)
                     else stringResource(R.string.triage_queue_jump),
-                icon = if (showNext && upNext?.isFeed == true) Icons.Rounded.RssFeed else if (showNext) queueSymbol ?: Icons.Rounded.Folder else Icons.Rounded.Folder,
+                icon = if (showNext) queueSymbol ?: Icons.Rounded.Folder else Icons.Rounded.Folder,
+                feedName = if (nextIsFeed) upNext?.name else null,
+                feedIcon = if (nextIsFeed) upNext?.icon else null,
                 clear = clearCount,
+                partial = hereFraction,
                 total = runPlaces.size,
                 onOpen = {
                     if (!loadingNext) {
@@ -1606,7 +1635,7 @@ private fun TriageStack(
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 12.dp),
                     // The buttons sit together in the middle, level with each other (Read is the biggest).
-                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ActionButton(
@@ -1665,32 +1694,39 @@ private fun ActionButton(
     val bounce = spring<Float>(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow)
     val roundness by animateFloatAsState(if (pressed) 0.55f else 1f, bounce, label = "press shape")
     val squeeze by animateFloatAsState(if (pressed) 0.94f else 1f, bounce, label = "press size")
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        FilledIconButton(
-            onClick = onClick,
-            interactionSource = interaction,
+    // No label under the button: hold it to see what it does, in the app's small hint bubble.
+    val haptic = LocalHapticFeedback.current
+    var hint by remember { mutableStateOf(false) }
+    Box(contentAlignment = Alignment.Center) {
+        Surface(
             // Corner as a share of half the size: 1 is a circle, lower is a squarer shape. The
             // spring lets it overshoot a little on the way back.
             shape = RoundedCornerShape(size / 2 * roundness.coerceIn(0.3f, 1f)),
+            color = container,
+            contentColor = content,
             modifier =
-                Modifier.size(size).graphicsLayer {
-                    scaleX = squeeze
-                    scaleY = squeeze
-                },
-            colors =
-                IconButtonDefaults.filledIconButtonColors(
-                    containerColor = container,
-                    contentColor = content,
-                ),
+                Modifier.size(size)
+                    .graphicsLayer {
+                        scaleX = squeeze
+                        scaleY = squeeze
+                    }
+                    .clip(RoundedCornerShape(size / 2 * roundness.coerceIn(0.3f, 1f)))
+                    .combinedClickable(
+                        interactionSource = interaction,
+                        indication = androidx.compose.material3.ripple(),
+                        role = androidx.compose.ui.semantics.Role.Button,
+                        onClick = onClick,
+                        onLongClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            hint = true
+                        },
+                    ),
         ) {
-            Icon(icon, contentDescription = label, modifier = Modifier.size(if (big) 40.dp else 26.dp))
+            Box(contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = label, modifier = Modifier.size(if (big) 40.dp else 26.dp))
+            }
         }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (hint) com.ay.briefyou.brief.tour.TransientHint(label) { hint = false }
     }
 }
 
@@ -2526,8 +2562,7 @@ private fun TriagePlacesSheet(
     fun close(then: () -> Unit) {
         sheetScope.launch { sheetState.hide() }.invokeOnCompletion { then() }
     }
-    // In the app's own window (Material's opens its own, and making and tearing it down stuttered).
-    com.ay.briefyou.brief.ui.InWindowModalSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    com.ay.briefyou.brief.ui.ModalBottomSheet(shape = com.ay.briefyou.brief.ui.SheetShape, onDismissRequest = onDismiss, sheetState = sheetState) {
         // The app's sheet design: title, muted subtitle, divider, 24 dp sides, a connected list.
         val feedsByGroup = remember(places, isFeeds, visited) { if (isFeeds) emptyMap() else places.associate { it.id to feedsOf(it.id, if (inFeedRun) visited else emptySet()) } } // Brief You
         // Brief You: with many rows the sheet nearly fills the screen anyway, so it gets that height from the
@@ -2677,7 +2712,20 @@ private fun TriagePlacesSheet(
                 modifier =
                     Modifier.nestedScroll(keepSheetStill).then(
                     if (tall) Modifier.fillMaxWidth().weight(1f)
-                    else Modifier.fillMaxWidth().weight(1f, fill = false)),
+                    else Modifier.fillMaxWidth().weight(1f, fill = false))
+                    // The rows fade out at the top and bottom edge instead of being cut off.
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        val fade = 20.dp.toPx().coerceAtMost(size.height / 2)
+                        val f = fade / size.height
+                        drawRect(
+                            Brush.verticalGradient(
+                                0f to Color.Transparent, f to Color.Black, 1f - f to Color.Black, 1f to Color.Transparent,
+                            ),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    },
                 verticalArrangement = Arrangement.spacedBy(com.ay.briefyou.brief.ui.Group.Gap),
             ) {
                 itemsIndexed(places, key = { _, it -> it.id }) { index, place ->

@@ -362,9 +362,9 @@ them with an output folder, the Material Symbols rounded SVG folder (npm
   by loading a page into it: tried in 0.16.2.119, it flashed white on the first article and made
   its frames slower (99–162 ms), without making the page load sooner.
 - **`ModalBottomSheet` opens its own window**; making and tearing it down costs 30–60 ms frames on
-  the main thread. Triage's places sheet uses `brief/ui/InWindowSheet.kt` (`InWindowModalSheet`:
-  Material's in-window `BottomSheet` + `Scrim`, same look and gestures) — it must sit in a
-  full-window parent.
+  the main thread. Triage's places sheet used an in-window sheet to avoid it; the owner asked for it to
+  work like every other sheet, so it is now `brief/ui/BlurSheet.kt`'s `ModalBottomSheet` (page blur
+  included). Watch the stutter log when it opens.
 - **Lists are prepared on the press.** `FeedsPage` → `FeedsViewModel.warmList` →
   `ArticlePagingListUseCase.prepare(filterState)`: the pager is made (own scope) and its first page
   read while the finger is down; the filter change on tap adopts it when equal, so `LazyPagingItems`
