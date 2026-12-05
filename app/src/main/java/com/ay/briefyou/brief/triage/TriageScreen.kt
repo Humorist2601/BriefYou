@@ -61,6 +61,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -76,6 +79,8 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
@@ -1007,13 +1012,29 @@ private fun TriageContent(
         }
     }
 
+    // The queue bar at the bottom: shown when the run has other places to go to, not on an inbox zero or
+    // an empty run. Up next on a card (the end screen names the next place itself); how many are clear.
+    val showQueue = hasPlaces && runPlaces.size > 1 && !allRead && !(done && total == 0 && !session.canGoBack)
+    val upNext =
+        remember(session.groupId, session.feedId, session.visited) {
+            if (hasPlaces) findNext(session.groupId, session.feedId, session.visited) else null
+        }
+    val clearCount =
+        runPlaces.count {
+            it.id != hereId && (it.id in session.visited || (isFeeds && it.unread == 0)) && (session.leftIn[it.id] ?: 0) == 0
+        }
+
     // The bars' space is kept even while a bar is hidden for a moment: pulling the notification
     // shade hides the navigation bar, and with plain systemBarsPadding the whole screen dropped
     // by the bar's height for a frame or two when it came back.
     Column(
         modifier =
             Modifier.fillMaxSize()
-                .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.systemBarsIgnoringVisibility)
+                // The bottom inset is left to the queue bar (or a spacer), so the bar can reach the screen's edge.
+                .windowInsetsPadding(
+                    androidx.compose.foundation.layout.WindowInsets.systemBarsIgnoringVisibility
+                        .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                )
                 .padding(horizontal = 16.dp)
     ) {
         // Top bar: close, title and counter, the buttons. 12dp wider on each side than the cards,
@@ -1042,81 +1063,50 @@ private fun TriageContent(
                 description = stringResource(R.string.close),
                 onClick = onClose,
             )
-            // "Triage", and under it the group (or feed) you're in as a small tonal button, then the
-            // cards left. Tap the button to see the run's groups and jump or skip. The count comes
-            // after it, so the button only changes when the group does.
-            val canJump = hasPlaces && position > 0
+            // The group (or feed) you're in and the cards left in it, between the close button and the
+            // buttons: a small label with its icon, the count big under it (the card's own header says
+            // nothing about it). The groups sheet opens from the bar at the bottom. A gap before the
+            // buttons, so a long name shortens instead of pushing against them.
             val title = session.title?.takeIf { it.isNotBlank() }
-            val leftText =
-                if (current != null) stringResource(R.string.triage_left_of, total - index, total)
-                else null
-            // A gap before the buttons, so a long group name shortens instead of pushing the count
-            // against them.
-            Column(modifier = Modifier.weight(1f).padding(start = 4.dp, end = 12.dp)) {
-                Text(
-                    text = stringResource(R.string.triage),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontFamily = GoogleSansWideFontFamily,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                )
-                if (canJump && title != null) {
+            if (current != null) {
+                Column(modifier = Modifier.weight(1f).padding(start = 4.dp, end = 12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        // Without this the button would take the 48dp minimum touch height and
-                        // push this line away from "Triage".
-                        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
-                            Surface(
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
-                                    sheetOpen = true
-                                },
-                                enabled = !loadingNext,
-                                // Quiet, like the top-right pill: the same barely-there tone, a
-                                // little apart from "Triage", in normal weight.
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainer,
-                                contentColor = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(top = 4.dp).weight(1f, fill = false),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(start = 8.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    // A plain symbol: the feed's own icon is already on every card.
-                                    Icon(
-                                        if (isFeeds) Icons.Rounded.RssFeed else Icons.Rounded.Folder,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(14.dp),
-                                    )
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(
-                                        text = title,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Normal,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-                        if (current != null) {
-                            Spacer(Modifier.width(2.dp))
-                            // Lined up with the button, which sits a little lower.
-                            TriageLeftCount(left = total - index, total = total, modifier = Modifier.padding(top = 4.dp))
-                        }
-                    }
-                } else {
-                    val sub = listOfNotNull(title, leftText).joinToString(" · ")
-                    if (sub.isNotEmpty()) {
+                        Icon(
+                            if (isFeeds) Icons.Rounded.RssFeed else Icons.Rounded.Folder,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Spacer(Modifier.width(5.dp))
                         Text(
-                            text = sub,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = (title ?: stringResource(R.string.triage_all_articles)).uppercase(),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.3.sp),
+                            color = MaterialTheme.colorScheme.primary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(
+                            text = (total - index).toString(),
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontFamily = GoogleSansWideFontFamily,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.triage_left_word),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            modifier = Modifier.padding(bottom = 3.dp),
+                        )
+                    }
                 }
+            } else {
+                Spacer(Modifier.weight(1f))
             }
             // The same quiet joined pill as the other screens: Auto-advance, Share, Undo. While
             // auto-advance runs it leaves the pill as its own circle with the countdown ring, and
@@ -1172,16 +1162,19 @@ private fun TriageContent(
         }
         // While swiping: this group's wavy bar. Once it's done: the whole run, one piece per
         // group, and the bar turns into one into the other (see TriageBar).
-        TriageBar(
-            groupProgress = { progressAnim.value },
-            showRun = done && runPlaces.size > 1,
-            runPlaces = runPlaces,
-            sizes = session.placeSizes,
-            visited = session.visited,
-            notReached = session.notReachedIn,
-            doneBefore = session.doneBeforeIn,
-            hereId = hereId,
-        )
+        // The wavy line is this group's progress; the end screen has its own card instead.
+        if (!done) {
+            TriageBar(
+                groupProgress = { progressAnim.value },
+                showRun = false, // the run's progress is in the queue bar at the bottom
+                runPlaces = runPlaces,
+                sizes = session.placeSizes,
+                visited = session.visited,
+                notReached = session.notReachedIn,
+                doneBefore = session.doneBeforeIn,
+                hereId = hereId,
+            )
+        }
 
         if (current == null) {
             TriageDone(
@@ -1238,6 +1231,33 @@ private fun TriageContent(
                 returnFrom = returning?.takeIf { it.article.article.id == current.article.id }?.action,
                 onReturned = { returning = null },
             )
+        }
+
+        // The groups sheet, closed, at the bottom like a queue: what comes next, how many places of the
+        // run are clear, one piece each. Tap it or drag it up to open the sheet. It reaches under the
+        // navigation bar; without it the bar's space is kept by a spacer.
+        if (showQueue) {
+            LaunchedEffect(Unit) { com.ay.briefyou.brief.feeds.GroupIcons.load(context) }
+            val showNext = !done && upNext != null
+            val queueSymbol = com.ay.briefyou.brief.feeds.SymbolIcons.of(upNext?.let { com.ay.briefyou.brief.feeds.GroupIcons.icons[it.id] })
+            TriageQueueBar(
+                top = stringResource(if (showNext) R.string.triage_queue_up_next else R.string.triage_queue_groups),
+                sub =
+                    if (showNext && upNext != null) stringResource(R.string.triage_queue_next_unread, upNext.name, upNext.unread)
+                    else stringResource(R.string.triage_queue_jump),
+                icon = if (showNext && upNext?.isFeed == true) Icons.Rounded.RssFeed else if (showNext) queueSymbol ?: Icons.Rounded.Folder else Icons.Rounded.Folder,
+                clear = clearCount,
+                total = runPlaces.size,
+                onOpen = {
+                    if (!loadingNext) {
+                        haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
+                        sheetOpen = true
+                    }
+                },
+                modifier = Modifier.bleed(32.dp),
+            )
+        } else {
+            Spacer(Modifier.windowInsetsBottomHeight(androidx.compose.foundation.layout.WindowInsets.systemBarsIgnoringVisibility))
         }
     }
 
@@ -1585,7 +1605,8 @@ private fun TriageStack(
                 // Buttons
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    // The buttons sit together in the middle, level with each other (Read is the biggest).
+                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ActionButton(
@@ -1615,8 +1636,8 @@ private fun TriageStack(
                     ActionButton(
                         icon = Icons.Rounded.Check,
                         label = stringResource(R.string.triage_read),
-                        container = MaterialTheme.colorScheme.primary,
-                        content = MaterialTheme.colorScheme.onPrimary,
+                        container = MaterialTheme.colorScheme.primaryContainer,
+                        content = MaterialTheme.colorScheme.onPrimaryContainer,
                         big = true,
                     ) {
                         trigger(TriageAction.Read)
@@ -1640,7 +1661,7 @@ private fun ActionButton(
     // when let go: the same Expressive press as the back and top-bar buttons.
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val size = if (big) 68.dp else 56.dp
+    val size = if (big) 84.dp else 60.dp
     val bounce = spring<Float>(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow)
     val roundness by animateFloatAsState(if (pressed) 0.55f else 1f, bounce, label = "press shape")
     val squeeze by animateFloatAsState(if (pressed) 0.94f else 1f, bounce, label = "press size")
@@ -1662,7 +1683,7 @@ private fun ActionButton(
                     contentColor = content,
                 ),
         ) {
-            Icon(icon, contentDescription = label, modifier = Modifier.size(if (big) 32.dp else 26.dp))
+            Icon(icon, contentDescription = label, modifier = Modifier.size(if (big) 40.dp else 26.dp))
         }
         Spacer(Modifier.height(4.dp))
         Text(
@@ -1794,6 +1815,7 @@ private fun TriageCard(
                         precision = Precision.INEXACT,
                         size = SIZE_1000,
                         contentScale = ContentScale.Crop,
+                        pulseWhileLoading = true,
                     )
                 }
 
@@ -2002,16 +2024,15 @@ private fun TriageDone(
     onClose: () -> Unit,
 ) {
     Column(
-        modifier = modifier.padding(32.dp),
+        modifier = modifier.padding(top = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+        verticalArrangement = Arrangement.Top,
     ) {
         // Inbox zero, like the Unread list: when nothing is unread anywhere any more, the check pops
-        // in on an Expressive cookie shape and small shapes burst around it (once, with a tick).
-        // A group or feed done while more is unread elsewhere: a calm check on a cookie shape.
+        // in on its cookie and small shapes burst around it (once, with a tick). A group or feed done
+        // while more is unread elsewhere: a calm check.
         val celebrate = allRead
-        val groupDone = !allRead && !nothingToDo
-        val pop =remember { Animatable(if (celebrate) 0f else 1f) }
+        val pop = remember { Animatable(if (celebrate) 0f else 1f) }
         val burst = remember { Animatable(if (celebrate) 0f else 1f) }
         val haptic = LocalHapticFeedback.current
         if (celebrate) {
@@ -2021,66 +2042,6 @@ private fun TriageDone(
                 burst.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
             }
         }
-        if (groupDone && progress != null) {
-            // How much of everything unread is cleared, as a wavy Expressive ring that fills in.
-            ProgressRing(progress.fraction)
-        } else Box(contentAlignment = Alignment.Center) {
-            if (celebrate) CelebrationBurst(progress = { burst.value })
-            Box(
-                modifier =
-                    Modifier.size(96.dp)
-                        .graphicsLayer {
-                            scaleX = pop.value
-                            scaleY = pop.value
-                            rotationZ = (1f - pop.value) * -45f
-                        }
-                        .clip(
-                            if (nothingToDo) CircleShape else MaterialShapes.Cookie9Sided.toShape()
-                        )
-                        // The same tick colour as everywhere else (Unread, end of article) for
-                        // inbox zero; the accent's container for a group done.
-                        .background(
-                            if (groupDone) MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.tertiaryContainer
-                        ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Rounded.Check,
-                    contentDescription = null,
-                    modifier = Modifier.size(48.dp),
-                    tint =
-                        if (groupDone) MaterialTheme.colorScheme.onPrimaryContainer
-                        else MaterialTheme.colorScheme.onTertiaryContainer,
-                )
-            }
-        }
-        Spacer(Modifier.height(24.dp))
-        Text(
-            text =
-                when {
-                    nothingToDo -> stringResource(R.string.triage_nothing)
-                    allRead -> stringResource(R.string.triage_all_done)
-                    // How many groups (or feeds) are clear, of all that had unread at the start.
-                    progress != null ->
-                        pluralStringResource(
-                            if (progress.isFeeds) R.plurals.triage_feeds_clear
-                            else R.plurals.triage_groups_clear,
-                            progress.total,
-                            progress.clear,
-                            progress.total,
-                        )
-                    // Triage on everything: every card dealt with.
-                    else -> {
-                        val cleared = read + saved + skipped
-                        pluralStringResource(R.plurals.triage_cards_cleared, cleared, cleared)
-                    }
-                },
-            style = MaterialTheme.typography.headlineMedium,
-            fontFamily = GoogleSansWideFontFamily,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center,
-        )
         // Which group (or feed) is clear, and what's left: how much is still unread elsewhere, or
         // the cards skipped here.
         val clearText = title?.let { stringResource(R.string.triage_group_clear, it) }
@@ -2096,7 +2057,7 @@ private fun TriageDone(
                 skipped > 0 -> pluralStringResource(R.plurals.triage_skipped_left, skipped, skipped)
                 else -> null
             }
-        // With the ring: what's still unread, and where (by name when it's one group).
+        // With progress known: what's still unread, and where (by name when it's one group).
         val placesLeft = progress?.let { it.total - it.clear } ?: 0
         val ringText =
             when {
@@ -2115,25 +2076,42 @@ private fun TriageDone(
             when {
                 nothingToDo -> null
                 allRead -> stringResource(R.string.triage_everything_read)
-                progress != null -> ringText
+                progress != null -> listOfNotNull(title?.takeIf { it.isNotBlank() }, ringText).joinToString(" · ").ifEmpty { null }
                 else -> listOfNotNull(clearText, remainText).joinToString(" · ").ifEmpty { null }
             }
-        if (leftText != null) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = leftText,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-        }
+        // Progress through the run is said once, in the queue bar at the bottom; this card says what is
+        // clear and what is left.
+        TriageHero(
+            label = title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.triage_all_articles),
+            labelIcon = if (progress?.isFeeds == true) Icons.Rounded.RssFeed else Icons.Rounded.Folder,
+            icon = if (allRead) Icons.Rounded.DoneAll else Icons.Rounded.Check,
+            title =
+                when {
+                    nothingToDo -> stringResource(R.string.triage_nothing)
+                    allRead -> stringResource(R.string.triage_all_done)
+                    progress != null -> stringResource(R.string.triage_hero_clear)
+                    // Triage on everything: every card dealt with.
+                    else -> {
+                        val cleared = read + saved + skipped
+                        pluralStringResource(R.plurals.triage_cards_cleared, cleared, cleared)
+                    }
+                },
+            sentence = leftText,
+            cookieModifier =
+                Modifier.graphicsLayer {
+                    scaleX = pop.value
+                    scaleY = pop.value
+                    rotationZ = (1f - pop.value) * -45f
+                },
+            behind = { if (celebrate) CelebrationBurst(progress = { burst.value }) },
+        )
         if (!nothingToDo) {
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(12.dp))
             // This session at a glance, in the same order as the swipes: saved (left), skipped
-            // (down), read (right).
+            // (down), read (right), each in its button's colour.
             Row(
                 modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 SessionTile(
                     Modifier.weight(1f).fillMaxHeight(),
@@ -2161,7 +2139,7 @@ private fun TriageDone(
                 )
             }
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(8.dp))
         if (next != null) {
             // Auto-advance: counts down (in the play button's ring at the top), then carries on.
             val countdown = remember(next) { Animatable(0f) }
@@ -2184,39 +2162,13 @@ private fun TriageDone(
                 continueNow()
             }
             NextCard(next = next, loading = loadingNext, returning = returning, onClick = onNext)
-            Spacer(Modifier.height(8.dp))
-            TextButton(onClick = onClose) { Text(stringResource(R.string.triage_back_to_list)) }
+            Spacer(Modifier.weight(1f))
+            FilledTonalButton(onClick = onClose) { Text(stringResource(R.string.triage_back_to_list)) }
         } else {
+            Spacer(Modifier.weight(1f))
             Button(onClick = onClose) { Text(stringResource(R.string.triage_back_to_list)) }
         }
-    }
-}
-
-/**
- * How much of everything unread is cleared: a wavy Expressive ring that fills in from where it
- * starts, with the percentage in the middle.
- */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun ProgressRing(fraction: Float) {
-    val shown = remember { Animatable(0f) }
-    LaunchedEffect(fraction) { shown.animateTo(fraction, tween(900, easing = FastOutSlowInEasing)) }
-    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(128.dp)) {
-        // A softer wave than the default: a bit lower and longer, between calm and lively.
-        CircularWavyProgressIndicator(
-            progress = { shown.value },
-            modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.primary,
-            trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
-            amplitude = { p -> if (p <= 0.05f || p >= 0.97f) 0f else 0.7f },
-            wavelength = 22.dp,
-        )
-        Text(
-            text = stringResource(R.string.triage_percent, (shown.value * 100).roundToInt()),
-            style = MaterialTheme.typography.headlineSmall,
-            fontFamily = GoogleSansWideFontFamily,
-            fontWeight = FontWeight.SemiBold,
-        )
+        Spacer(Modifier.height(16.dp))
     }
 }
 
@@ -2230,20 +2182,26 @@ private fun SessionTile(
     container: Color,
     content: Color,
 ) {
+    // Like Home's group cards: the label with its icon on top, the number big under it.
     Surface(color = container, contentColor = content, shape = RoundedCornerShape(24.dp), modifier = modifier) {
-        Column(
-            modifier = Modifier.padding(vertical = 14.dp, horizontal = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.height(6.dp))
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = label.uppercase(),
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.3.sp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Text(
                 text = count.toString(),
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.headlineMedium,
                 fontFamily = GoogleSansWideFontFamily,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
             )
-            Text(text = label, style = MaterialTheme.typography.labelMedium)
         }
     }
 }
@@ -2261,19 +2219,24 @@ private fun NextCard(
     onClick: () -> Unit,
 ) {
     // The same press as the four buttons: the card squeezes a little, its corners tighten, and it
-    // springs back a little past its size when let go. The cookie turns by one of its bumps.
+    // springs back a little past its size when let go.
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val bounce = spring<Float>(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow)
     val squeeze by animateFloatAsState(if (pressed) 0.96f else 1f, bounce, label = "next press size")
-    val corner by animateDpAsState(if (pressed) 18.dp else 28.dp, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow), label = "next press corner")
-    val turn by animateFloatAsState(if (pressed) 360f / 7 else 0f, bounce, label = "next press turn")
+    val corner by animateDpAsState(if (pressed) 18.dp else 24.dp, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow), label = "next press corner")
+    // The group's own icon (what you chose on the Feeds page), else a folder; a feed gets the feed symbol.
+    val iconContext = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(Unit) { com.ay.briefyou.brief.feeds.GroupIcons.load(iconContext) }
+    val symbol = com.ay.briefyou.brief.feeds.SymbolIcons.of(com.ay.briefyou.brief.feeds.GroupIcons.icons[next.id])
+    val labelIcon = if (next.isFeed) Icons.Rounded.RssFeed else symbol ?: Icons.Rounded.Folder
+    // Like Home's group cards: the label with its icon, the count big under it, the arrow at the end.
     Surface(
         onClick = onClick,
         enabled = !loading,
         interactionSource = interaction,
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         shape = RoundedCornerShape(corner),
         modifier =
             Modifier.fillMaxWidth().graphicsLayer {
@@ -2281,74 +2244,42 @@ private fun NextCard(
                 scaleY = squeeze
             },
     ) {
-        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier =
-                    Modifier.size(52.dp)
-                        .graphicsLayer { rotationZ = turn }
-                        .clip(MaterialShapes.Cookie7Sided.toShape())
-                        .background(MaterialTheme.colorScheme.primary),
-                contentAlignment = Alignment.Center,
-            ) {
-                // Turned back the other way, so only the shape turns and the icon stays upright.
-                Box(Modifier.graphicsLayer { rotationZ = -turn }, contentAlignment = Alignment.Center) {
-                if (loading) {
-                    LoadingIndicator(
-                        modifier = Modifier.size(32.dp),
-                        color = MaterialTheme.colorScheme.onPrimary,
-                    )
-                } else if (next.isFeed) {
-                    // The feed's icon fills the whole cookie shape: it is round and as big as the
-                    // shape, so the shape's clip cuts it into the cookie.
-                    FeedIcon(feedName = next.name, iconUrl = next.icon, size = 52.dp)
-                } else {
-                    // The group's own icon (what you chose on the Feeds page), else a folder.
-                    val iconContext = androidx.compose.ui.platform.LocalContext.current
-                    LaunchedEffect(Unit) { com.ay.briefyou.brief.feeds.GroupIcons.load(iconContext) }
-                    val chosen = com.ay.briefyou.brief.feeds.GroupIcons.icons[next.id]
-                    val symbol = com.ay.briefyou.brief.feeds.SymbolIcons.of(chosen)
-                    if (chosen != null && symbol == null) {
-                        // An emoji or a picture fills the shape, like a feed's icon.
-                        FeedIcon(feedName = next.name, iconUrl = chosen, size = 52.dp)
-                    } else {
-                        Icon(
-                            symbol ?: Icons.Rounded.Folder,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(26.dp),
-                        )
-                    }
-                }
-                }
-            }
-            Spacer(Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(labelIcon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
                 Text(
-                    text = stringResource(if (returning) R.string.triage_back_to else R.string.triage_next_up),
-                    style = MaterialTheme.typography.labelLarge,
-                )
-                Text(
-                    text = next.name,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    text = (stringResource(if (returning) R.string.triage_back_to else R.string.triage_next_up) + " · " + next.name).uppercase(),
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.3.sp),
+                    color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    text =
-                        if (returning) pluralStringResource(R.plurals.triage_left, next.unread, next.unread)
-                        else stringResource(R.string.triage_next_unread, next.unread),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
             }
-            Box(
-                modifier =
-                    Modifier.size(40.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Rounded.ArrowUpward, contentDescription = null, modifier = Modifier.size(22.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = next.unread.toString(),
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontFamily = GoogleSansWideFontFamily,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f),
+                )
+                Box(
+                    modifier = Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (loading) {
+                        LoadingIndicator(modifier = Modifier.size(28.dp), color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    } else {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowForward,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
             }
         }
     }
@@ -2605,26 +2536,93 @@ private fun TriagePlacesSheet(
         // The tallest it gets is the AI sheet's height (70% of the screen). Below that it is as tall
         // as what it shows: opening a group's feeds makes it grow with them, closing shrinks it back.
         val maxSheet = (screenDp * 0.7f).dp
-        val tall = places.size * 56 + 230 > screenDp * 0.7f
+        val tall = places.size * 65 + 300 > screenDp * 0.7f
         Column(
             modifier =
                 Modifier.then(if (tall) Modifier.height(maxSheet) else Modifier.heightIn(max = maxSheet))
-                    .padding(horizontal = 24.dp)
+                    .padding(horizontal = 16.dp)
                     .padding(bottom = 16.dp)
         ) {
-            Text(
-                text = stringResource(if (isFeeds) R.string.triage_places_feeds else R.string.triage_places_groups),
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = stringResource(R.string.triage_jump_hint),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 2.dp),
-            )
-            Spacer(Modifier.height(12.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            // The app's sheet head: the cookie, the title and a muted line. No divider.
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
+                Box(
+                    modifier =
+                        Modifier.size(44.dp)
+                            .clip(MaterialShapes.Cookie9Sided.toShape())
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (isFeeds) Icons.Rounded.RssFeed else Icons.Rounded.Folder,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text(
+                        text = stringResource(if (isFeeds) R.string.triage_places_feeds else R.string.triage_places_groups),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(R.string.triage_jump_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            // How far the run is: places clear, what is unread, one piece per place.
+            run {
+                val clearIn = { p: TriageNext ->
+                    p.id != currentId && (p.id in visited || (inFeedRun && p.unread == 0)) && (leftIn[p.id] ?: 0) == 0
+                }
+                val clear = places.count(clearIn)
+                val unreadLeft =
+                    places.sumOf { p ->
+                        when {
+                            p.id == currentId -> currentLeft
+                            clearIn(p) -> 0
+                            else -> leftIn[p.id]?.takeIf { it > 0 } ?: p.unread
+                        }
+                    }
+                Column(Modifier.padding(horizontal = 4.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(
+                            text = pluralStringResource(
+                                if (isFeeds) R.plurals.triage_feeds_clear else R.plurals.triage_groups_clear,
+                                places.size, clear, places.size,
+                            ),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = stringResource(R.string.triage_places_unread_left, unreadLeft),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    if (places.size in 2..12) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            places.forEachIndexed { i, _ ->
+                                Box(
+                                    Modifier.weight(1f)
+                                        .height(6.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (i < clear) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
+                                        )
+                                )
+                            }
+                        }
+                    }
+                }
+            }
             Spacer(Modifier.height(14.dp))
             // The groups as on the Feeds page (one joined list; a group's row with its icon tile,
             // count pill and arrow, its feeds under it lined up with the row), and the feeds
@@ -2693,35 +2691,38 @@ private fun TriagePlacesSheet(
                         modifier =
                             Modifier.fillMaxWidth()
                                 .clip(com.ay.briefyou.brief.ui.groupShape(index, places.size))
-                                // One shade up from the sheet, so the feeds under a group show.
-                                .background(MaterialTheme.colorScheme.surfaceContainer)
+                                .graphicsLayer { alpha = if (doneHere) 0.72f else 1f }
+                                // The one you're in is filled with the accent; the rest are one shade up from the sheet.
+                                .background(
+                                    if (here) MaterialTheme.colorScheme.primaryContainer
+                                    else MaterialTheme.colorScheme.surfaceContainer
+                                )
                     ) {
+                        val nameColor =
+                            if (here) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                        val softColor =
+                            if (here) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
                         Row(
                             modifier =
                                 Modifier.fillMaxWidth()
-                                    .background(
-                                        if (here) MaterialTheme.colorScheme.secondaryContainer
-                                        else MaterialTheme.colorScheme.surfaceContainerHigh
-                                    )
                                     .then(
                                         if (!here && !doneHere)
                                             Modifier.onFingerDown(place.id) { onPressStart(place) }
                                                 .clickable { close { onPick(place) } }
                                         else Modifier
                                     )
-                                    .padding(vertical = 12.dp),
+                                    .heightIn(min = 62.dp)
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            // The group's icon tile (36 dp, rounded square) like the Feeds page: the
-                            // chosen icon, a folder, or a tick once done; the one you're in is lit.
+                            // The group's icon tile: the chosen icon, a folder, or a tick once cleared; lit for the one you're in.
                             val chosen = if (!isFeeds) com.ay.briefyou.brief.feeds.GroupIcons.icons[place.id] else null
                             val symbol = com.ay.briefyou.brief.feeds.SymbolIcons.of(chosen)
                             val lit = here || doneHere
                             Box(
                                 modifier =
-                                    Modifier.padding(start = 14.dp)
-                                        .size(36.dp)
-                                        .clip(RoundedCornerShape(12.dp))
+                                    Modifier.size(40.dp)
+                                        .clip(RoundedCornerShape(14.dp))
                                         .background(
                                             if (lit) MaterialTheme.colorScheme.primary
                                             else MaterialTheme.colorScheme.secondaryContainer
@@ -2732,89 +2733,69 @@ private fun TriagePlacesSheet(
                                     if (lit) MaterialTheme.colorScheme.onPrimary
                                     else MaterialTheme.colorScheme.onSecondaryContainer
                                 when {
-                                    doneHere -> Icon(Icons.Rounded.Check, null, tint = tint, modifier = Modifier.size(20.dp))
-                                    isFeeds -> FeedIcon(feedName = place.name, iconUrl = place.icon, size = 24.dp)
+                                    doneHere -> Icon(Icons.Rounded.Check, null, tint = tint, modifier = Modifier.size(22.dp))
+                                    isFeeds -> FeedIcon(feedName = place.name, iconUrl = place.icon, size = 28.dp)
                                     chosen != null && symbol == null ->
-                                        FeedIcon(feedName = place.name, iconUrl = chosen, size = 22.dp)
+                                        FeedIcon(feedName = place.name, iconUrl = chosen, size = 24.dp)
                                     else ->
                                         Icon(
                                             symbol ?: Icons.Rounded.Folder,
                                             contentDescription = null,
                                             tint = tint,
-                                            modifier = Modifier.size(20.dp),
+                                            modifier = Modifier.size(22.dp),
                                         )
                                 }
                             }
-                            Text(
-                                text = place.name,
-                                style = MaterialTheme.typography.titleLarge.copy(fontSize = 16.sp),
-                                fontWeight = if (here) FontWeight.SemiBold else null,
-                                color =
-                                    when {
-                                        doneHere -> MaterialTheme.colorScheme.onSurfaceVariant
-                                        here -> MaterialTheme.colorScheme.onSecondaryContainer
-                                        else -> MaterialTheme.colorScheme.onSurface
-                                    },
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f).padding(horizontal = 14.dp),
-                            )
-                            val label =
-                                when {
-                                    here -> pluralStringResource(R.plurals.triage_left, currentLeft, currentLeft)
-                                    doneHere -> stringResource(R.string.triage_place_done)
-                                    leftBehind > 0 -> leftBehind.toString()
-                                    else -> place.unread.toString()
-                                }
-                            // The count in a pill, as on the Feeds page.
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelMedium,
-                                color =
-                                    if (here) MaterialTheme.colorScheme.onSecondaryContainer
-                                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                                // Brief You: "Done" sits in a pill too, like the other counts (and like a done feed's).
-                                modifier =
-                                    Modifier.padding(
-                                            end =
-                                                if (doneHere && !(inFeedRun && feeds.isNotEmpty())) 20.dp else 10.dp
-                                        )
-                                        .clip(RoundedCornerShape(50))
-                                        .background(
-                                            if (here) MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.16f)
-                                            else MaterialTheme.colorScheme.surfaceContainerHighest
-                                        )
-                                        .padding(horizontal = 10.dp, vertical = 3.dp),
-                            )
+                            Column(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                                Text(
+                                    text = place.name,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = if (here) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (doneHere) MaterialTheme.colorScheme.onSurfaceVariant else nameColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                // Where it stands: the cards left here, cleared, or how many are unread.
+                                Text(
+                                    text =
+                                        when {
+                                            here ->
+                                                stringResource(
+                                                    R.string.triage_place_here,
+                                                    pluralStringResource(R.plurals.triage_left, currentLeft, currentLeft),
+                                                )
+                                            doneHere -> stringResource(R.string.triage_place_cleared)
+                                            leftBehind > 0 -> stringResource(R.string.triage_place_unread, leftBehind)
+                                            else -> stringResource(R.string.triage_place_unread, place.unread)
+                                        },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = softColor,
+                                    maxLines = 1,
+                                )
+                            }
                             if (!isFeeds && (!doneHere || inFeedRun) && feeds.isNotEmpty()) { // Brief You
                                 // The arrow button, as on the Feeds page: opens the group's feeds.
-                                Row(
+                                Box(
                                     modifier =
-                                        Modifier.padding(end = 20.dp)
-                                            .size(24.dp)
+                                        Modifier.size(32.dp)
                                             .clip(CircleShape)
                                             .background(
-                                                // Brief You: on the lit row, the same soft tint as its count pill.
-                                                if (here)
-                                                    MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.16f)
-                                                else MaterialTheme.colorScheme.surfaceContainerHighest
+                                                if (here) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.13f)
+                                                else MaterialTheme.colorScheme.surfaceContainerHigh
                                             )
                                             .clickable {
                                                 openGroups = if (place.id in openGroups) openGroups - place.id else openGroups + place.id
                                             },
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically,
+                                    contentAlignment = Alignment.Center,
                                 ) {
                                     val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 180f else 0f, label = "group arrow")
                                     Icon(
                                         imageVector = Icons.Rounded.ExpandMore,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.graphicsLayer { rotationZ = turn },
+                                        tint = nameColor,
+                                        modifier = Modifier.size(22.dp).graphicsLayer { rotationZ = turn },
                                     )
                                 }
-                            } else {
-                                Spacer(Modifier.width(if (doneHere) 0.dp else 44.dp))
                             }
                         }
                         androidx.compose.animation.AnimatedVisibility(
@@ -2823,52 +2804,46 @@ private fun TriagePlacesSheet(
                             enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(),
                             exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically(),
                         ) {
-                            Column {
-                                feeds.forEachIndexed { i, feed ->
+                            // The group's feeds, inset like Home's open group: darker rows with the feed's icon and count.
+                            Column(
+                                modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                feeds.forEach { feed ->
                                     val hereFeed = feed.id == currentFeedId // Brief You
                                     val feedDone = !hereFeed && feed.unread == 0 && feed.id in visited // Brief You: finished in this run
                                     Row(
                                         modifier =
                                             Modifier.fillMaxWidth()
-                                                .background(if (hereFeed) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                                                .clip(RoundedCornerShape(18.dp))
+                                                .background(
+                                                    if (hereFeed) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                                                    else MaterialTheme.colorScheme.surface
+                                                )
                                                 .then(if (!hereFeed && !feedDone) Modifier.onFingerDown(feed.id) { onPressStart(feed) } else Modifier)
                                                 .clickable(enabled = !hereFeed && !feedDone) { close { onPickFeed(feed) } } // Brief You
-                                                .padding(
-                                                    top = 8.dp,
-                                                    bottom = if (i == feeds.lastIndex) 12.dp else 8.dp,
-                                                    end = 14.dp,
-                                                )
-                                                .padding(start = 14.dp, end = 6.dp),
+                                                .padding(horizontal = 12.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        // Lined up with the group's row: the icon under its tile,
-                                        // the name under its name.
-                                        Box(Modifier.size(width = 36.dp, height = 24.dp), contentAlignment = Alignment.Center) {
+                                        Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
                                             if (feedDone) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp)) // Brief You
                                             else FeedIcon(feedName = feed.name, iconUrl = feed.icon)
                                         }
                                         Text(
                                             text = feed.name,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f).padding(start = 14.dp, end = 6.dp),
+                                            modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
                                         )
-                                        // Brief You: the same pill as the group's count (it was a dark, hard to read badge).
                                         Text(
                                             text = if (feedDone) stringResource(R.string.triage_place_done) else if (hereFeed) currentLeft.toString() else feed.unread.toString(),
                                             style = MaterialTheme.typography.labelMedium,
-                                            color =
-                                                if (hereFeed) MaterialTheme.colorScheme.onSecondaryContainer
-                                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier =
-                                                Modifier.padding(end = 6.dp)
-                                                    .clip(RoundedCornerShape(50))
-                                                    .background(
-                                                        if (hereFeed) MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.16f)
-                                                        else MaterialTheme.colorScheme.surfaceContainerHighest
-                                                    )
+                                                Modifier.clip(RoundedCornerShape(50))
+                                                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
                                                     .padding(horizontal = 10.dp, vertical = 3.dp),
                                         )
                                     }
@@ -3135,23 +3110,10 @@ private fun SharePicture(article: ArticleWithFeed, summary: CardSummary?, modifi
     }
 }
 
-/**
- * "12/40 left", with "/40 left" always in the same place: the number before it is right-aligned in
- * a box as wide as the run's total can be (its digits at the widest digit), so a count going down
- * only changes the number's own left edge, never the words after it.
- */
-@Composable
-private fun TriageLeftCount(left: Int, total: Int, modifier: Modifier = Modifier) {
-    val style = MaterialTheme.typography.labelLarge
-    val color = MaterialTheme.colorScheme.onSurfaceVariant
-    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val digit = remember(style, density) { (0..9).maxOf { measurer.measure(it.toString(), style).size.width } }
-    val width = with(density) { (digit * total.toString().length).toDp() }
-    Row(modifier = modifier) {
-        Box(modifier = Modifier.width(width), contentAlignment = Alignment.CenterEnd) {
-            Text(text = left.toString(), style = style, color = color, maxLines = 1, softWrap = false)
-        }
-        Text(text = stringResource(R.string.triage_of_left, total), style = style, color = color, maxLines = 1)
-    }
+/** Wider than the space it is given by [extra] in all (half on each side): for a bar that reaches the screen's edges. */
+private fun Modifier.bleed(extra: androidx.compose.ui.unit.Dp): Modifier = layout { measurable, constraints ->
+    val e = extra.roundToPx()
+    val placeable =
+        measurable.measure(constraints.copy(minWidth = constraints.minWidth + e, maxWidth = constraints.maxWidth + e))
+    layout(constraints.maxWidth, placeable.height) { placeable.place(-e / 2, 0) }
 }

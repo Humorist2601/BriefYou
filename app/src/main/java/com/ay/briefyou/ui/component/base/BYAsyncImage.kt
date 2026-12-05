@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import com.ay.briefyou.brief.reading.extractReferer // Brief You
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -42,6 +43,7 @@ fun BYAsyncImage(
     @DrawableRes error: Int? = null,
     imageLoader: coil3.ImageLoader? = null, // Brief You: a loader of its own (the feed icons' store)
     fallback: (@Composable () -> Unit)? = null, // Brief You: drawn until the picture has loaded (a feed's letter)
+    pulseWhileLoading: Boolean = false, // Brief You: the empty slot breathes softly until the picture is there (Triage's cards)
 ) {
     val context = LocalContext.current // Brief You
     // Brief You: the request is made once per picture, not again on every recomposition of a row.
@@ -68,11 +70,30 @@ fun BYAsyncImage(
     if (fallback != null && loaded !is coil3.compose.AsyncImagePainter.State.Success) { // Brief You: the letter circle until the icon is there
         fallback()
     } else {
+        // Brief You: while it loads, the slot's colour breathes between two tones; the picture then fades in over it.
+        val resting = MaterialTheme.colorScheme.surfaceContainer
+        val raised = MaterialTheme.colorScheme.surfaceContainerHighest
+        val pulse =
+            if (pulseWhileLoading && loaded !is coil3.compose.AsyncImagePainter.State.Success) {
+                androidx.compose.animation.core.rememberInfiniteTransition(label = "picture pulse").animateFloat(
+                    initialValue = 0f,
+                    targetValue = 1f,
+                    animationSpec =
+                        androidx.compose.animation.core.infiniteRepeatable(
+                            androidx.compose.animation.core.tween(1100, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                            androidx.compose.animation.core.RepeatMode.Reverse,
+                        ),
+                    label = "picture pulse",
+                )
+            } else null
         Image(
             painter = painter,
             contentDescription = contentDescription,
             contentScale = contentScale,
-            modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainer),
+            modifier =
+                if (pulse != null) {
+                    modifier.breathingBackground(resting, raised, pulse)
+                } else modifier.background(resting),
         )
     }
 
@@ -169,3 +190,13 @@ private val DefaultOnDraw: DrawScope.(ForwardingDrawInfo) -> Unit = { info ->
         )
     }
 }
+
+/** The slot's colour between [from] and [to] as [progress] moves; read while drawing, so only the drawing is redone. */
+private fun Modifier.breathingBackground(
+    from: androidx.compose.ui.graphics.Color,
+    to: androidx.compose.ui.graphics.Color,
+    progress: androidx.compose.runtime.State<Float>,
+): Modifier =
+    this.then(
+        Modifier.drawBehind { drawRect(androidx.compose.ui.graphics.lerp(from, to, progress.value)) }
+    )

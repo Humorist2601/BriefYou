@@ -743,7 +743,7 @@ private fun rememberMotionAllowed(resumed: Boolean): Boolean {
  * kept sheets from opening smoothly).
  */
 @Composable
-private fun FaintCookies(animate: Boolean, modifier: Modifier = Modifier) {
+internal fun FaintCookies(animate: Boolean, modifier: Modifier = Modifier) {
     // (toPath is itself @Composable and keeps the path for as long as the shape stays the same)
     val cookie = MaterialShapes.Cookie12Sided.toPath()
     val pill = MaterialShapes.Pill.toPath()
