@@ -29,6 +29,7 @@ import com.ay.briefyou.brief.reading.FeedContent
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -1083,13 +1084,15 @@ private fun TriageContent(
                 // Kept (invisible) on the end screen too, so the bar doesn't change height and the page below doesn't jump.
                 Column(modifier = Modifier.weight(1f).padding(start = 4.dp, end = 12.dp).graphicsLayer { alpha = if (current == null) 0f else 1f }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            if (isFeeds) Icons.Rounded.RssFeed else Icons.Rounded.Folder,
-                            contentDescription = null,
+                        PlaceIcon(
+                            isFeed = isFeeds,
+                            id = hereId,
+                            name = title.orEmpty(),
+                            feedIcon = runPlaces.firstOrNull { it.id == hereId }?.icon,
+                            size = 16.dp,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(14.dp),
                         )
-                        Spacer(Modifier.width(5.dp))
+                        Spacer(Modifier.width(6.dp))
                         Text(
                             text = (title ?: stringResource(R.string.triage_all_articles)).uppercase(),
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.3.sp),
@@ -2326,16 +2329,28 @@ private fun NextCard(
                     modifier = Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (loading) {
-                        LoadingIndicator(modifier = Modifier.size(28.dp), color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    } else {
-                        Icon(
-                            Icons.AutoMirrored.Rounded.ArrowForward,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
+                    // While the next place loads the arrow breathes. (The Expressive loading indicator was
+                    // dropped here: composing it the first time took 14-17 ms at the moment of the tap,
+                    // the stutter log's "go to another place" spike.)
+                    val breath =
+                        if (loading) {
+                            androidx.compose.animation.core.rememberInfiniteTransition(label = "next loading").animateFloat(
+                                initialValue = 1f,
+                                targetValue = 0.35f,
+                                animationSpec =
+                                    androidx.compose.animation.core.infiniteRepeatable(
+                                        tween(600, easing = FastOutSlowInEasing),
+                                        androidx.compose.animation.core.RepeatMode.Reverse,
+                                    ),
+                                label = "next loading",
+                            )
+                        } else null
+                    Icon(
+                        Icons.AutoMirrored.Rounded.ArrowForward,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(22.dp).graphicsLayer { alpha = breath?.value ?: 1f },
+                    )
                 }
             }
         }

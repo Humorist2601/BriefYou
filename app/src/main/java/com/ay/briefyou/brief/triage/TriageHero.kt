@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +34,7 @@ import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -161,10 +164,9 @@ internal fun TriageQueueBar(
     partial: Float = 0f,
 ) {
     val colors = MaterialTheme.colorScheme
-    // The bar follows the finger as it's dragged up, and springs back when let go (opening the sheet past 24 dp).
-    var drag by remember { mutableFloatStateOf(0f) }
+    // Dragged up it opens the sheet at once (the sheet then follows the finger itself); the bar doesn't move.
     var raw by remember { mutableFloatStateOf(0f) }
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var opened by remember { mutableStateOf(false) }
     val fill by androidx.compose.animation.core.animateFloatAsState(
         (clear + partial).coerceIn(0f, total.toFloat()),
         androidx.compose.animation.core.tween(450),
@@ -175,27 +177,18 @@ internal fun TriageQueueBar(
         modifier =
             modifier
                 .fillMaxWidth()
-                .graphicsLayer { translationY = drag }
                 .pointerInput(Unit) {
                     detectVerticalDragGestures(
-                        onDragStart = { raw = 0f },
-                        onDragEnd = {
-                            // Any real upward swipe opens it (one swipe, not two).
-                            val opened = raw < -10.dp.toPx()
-                            if (opened) onOpen()
-                            val from = drag
-                            scope.launch {
-                                androidx.compose.animation.core
-                                    .Animatable(from)
-                                    .animateTo(0f, androidx.compose.animation.core.spring(stiffness = 400f)) { drag = value }
-                            }
-                        },
-                        onDragCancel = { drag = 0f },
-                        // Up only, and a little stiffer the further it goes.
+                        onDragStart = { raw = 0f; opened = false },
+                        onDragEnd = {},
+                        onDragCancel = {},
                         onVerticalDrag = { change, amount ->
                             change.consume()
                             raw += amount
-                            drag = (drag + amount * 0.8f).coerceIn(-96.dp.toPx(), 0f)
+                            if (!opened && raw < -8.dp.toPx()) {
+                                opened = true
+                                onOpen()
+                            }
                         },
                     )
                 },
@@ -256,10 +249,10 @@ internal fun TriageQueueBar(
             }
             Spacer(Modifier.height(8.dp))
             // One piece per place; with many places, one plain bar.
-            if (total in 2..12) {
+            if (total in 2..40) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 18.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (total > 14) 2.dp else 4.dp),
                 ) {
                     repeat(total) { i ->
                         Box(
@@ -286,5 +279,35 @@ internal fun TriageQueueBar(
             }
             Spacer(Modifier.height(12.dp))
         }
+    }
+}
+
+/**
+ * A place's own icon: the group's chosen icon (a Material symbol, or an emoji or picture) or a folder,
+ * and for a feed its own picture.
+ */
+@Composable
+internal fun PlaceIcon(
+    isFeed: Boolean,
+    id: String?,
+    name: String,
+    feedIcon: String?,
+    size: androidx.compose.ui.unit.Dp,
+    tint: androidx.compose.ui.graphics.Color,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(Unit) { com.ay.briefyou.brief.feeds.GroupIcons.load(context) }
+    val chosen = if (!isFeed && id != null) com.ay.briefyou.brief.feeds.GroupIcons.icons[id] else null
+    val symbol = com.ay.briefyou.brief.feeds.SymbolIcons.of(chosen)
+    when {
+        isFeed -> com.ay.briefyou.ui.component.FeedIcon(feedName = name, iconUrl = feedIcon, size = size)
+        chosen != null && symbol == null -> com.ay.briefyou.ui.component.FeedIcon(feedName = name, iconUrl = chosen, size = size)
+        else ->
+            Icon(
+                symbol ?: Icons.Rounded.Folder,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(size),
+            )
     }
 }

@@ -96,6 +96,25 @@ $keyframes
 .brief-box.brief-loaded > .brief-spin {
     opacity: 0;
 }
+/* Pictures breathe softly while they load, like the app's other pictures (the turning shape is not shown). */
+.brief-spin {
+    display: none !important;
+}
+.brief-box:not(.brief-loaded)::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: $indicator;
+    opacity: 0.06;
+    animation: brief-breathe 2.2s ease-in-out infinite alternate;
+}
+.brief-scrolling .brief-box::before {
+    animation-play-state: paused;
+}
+@keyframes brief-breathe {
+    from { opacity: 0.05; }
+    to { opacity: 0.16; }
+}
 .brief-box > img {
     display: block !important;
     margin: 0 !important;

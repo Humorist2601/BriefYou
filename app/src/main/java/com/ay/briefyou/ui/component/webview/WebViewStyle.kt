@@ -207,18 +207,6 @@ img.loaded {
     opacity: 1; /* 加载完成后设置透明度为1 */
 }
 
-/* Brief You: until a picture is there its slot breathes softly (the app's other pictures do too). */
-img:not(.loaded):not(.failed) {
-    min-height: 160px;
-    background-color: rgba(128, 128, 128, 0.12);
-    animation: br-breathe 2.2s ease-in-out infinite alternate;
-}
-
-@keyframes br-breathe {
-    from { background-color: rgba(128, 128, 128, 0.10); }
-    to { background-color: rgba(128, 128, 128, 0.24); }
-}
-
 img.thin {
     margin-top: 0.5em !important;
     margin-bottom: 0.5em !important;
