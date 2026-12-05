@@ -90,13 +90,13 @@ constructor(
             // otherwise it vanished from the queue bar and the sheet as soon as it was done.
             noteSeen(groups)
             val live = groups.flatMap { it.feeds }.associateBy { it.id }
+            // Every feed seen with unread articles in this Triage stays, cleared or not: a feed
+            // with nothing unread any more is "cleared" (whichever way it was cleared: in a run of
+            // feeds, inside a group's run, or part-way through a group you jumped away from).
             seenGroups.values
                 .flatMap { it.feeds.values }
                 .distinctBy { it.id }
-                .mapNotNull { f ->
-                    val unread = live[f.id]?.important ?: 0
-                    if (unread > 0 || f.id in visited) f.copy(unread = unread) else null
-                }
+                .map { f -> f.copy(unread = live[f.id]?.important ?: 0) }
         } else {
             // Brief You: groups (and, below, feeds) done in this run are no longer in the live list
             // (empty ones are hidden), so they come from what was seen earlier, with 0 unread.
@@ -106,12 +106,12 @@ constructor(
             val result = mutableListOf<TriageNext>()
             for (g in groups) {
                 val unread = unreadOf(g.group.id)
-                if (unread > 0 || g.group.id in visited || g.feeds.any { it.id in visited })
+                if (unread > 0 || g.group.id in seenGroups) // seen here: cleared or not, it stays
                     result += TriageNext(g.group.id, g.group.name, unread)
             }
             var before: String? = null
             for ((id, seen) in seenGroups) {
-                if (id !in live && (id in visited || seen.feeds.keys.any { it in visited })) {
+                if (id !in live) {
                     val at = before?.let { b -> result.indexOfFirst { it.id == b } + 1 } ?: 0
                     result.add(at, TriageNext(id, seen.name, 0))
                 }
@@ -126,11 +126,23 @@ constructor(
 
     private val seenGroups = LinkedHashMap<String, SeenGroup>()
 
+    /** A new Triage starts: forget what the last one saw, then note everything unread now. */
+    fun startTriageSeen() {
+        seenGroups.clear()
+        noteSeen(groupWithFeedsListUseCase.groupWithFeedListFlow.value)
+    }
+
     private fun noteSeen(groups: List<com.ay.briefyou.domain.model.group.GroupWithFeed>) {
         for (g in groups) {
+            // Only what has unread articles is noted (a list that shows empty ones would otherwise
+            // fill the run with places that were never there to clear).
+            if (g.group.id !in seenGroups && g.feeds.sumOf { it.important } == 0) continue
             val seen = seenGroups.getOrPut(g.group.id) { SeenGroup(g.group.name, LinkedHashMap()) }
             seen.name = g.group.name
-            for (f in g.feeds) seen.feeds[f.id] = TriageNext(f.id, f.name, f.important, isFeed = true, icon = f.icon)
+            for (f in g.feeds) {
+                if (f.important > 0 || f.id in seen.feeds)
+                    seen.feeds[f.id] = TriageNext(f.id, f.name, f.important, isFeed = true, icon = f.icon)
+            }
         }
     }
 
@@ -142,7 +154,7 @@ constructor(
         val live = groups.firstOrNull { it.group.id == groupId }?.feeds.orEmpty().associateBy { it.id }
         return seenGroups[groupId]?.feeds?.values.orEmpty().mapNotNull { f -> // Brief You
             val unread = live[f.id]?.important ?: 0
-            if (unread > 0 || f.id in visited) f.copy(unread = unread) else null
+            f.copy(unread = unread) // cleared ones stay, shown as cleared
         }
     }
 

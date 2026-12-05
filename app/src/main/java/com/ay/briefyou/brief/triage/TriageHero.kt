@@ -281,7 +281,7 @@ internal fun TriageQueueBar(
                         val here = i == current
                         // The place you're in is taller; one left part-way is dimmer than a finished one.
                         val thickness by androidx.compose.animation.core.animateDpAsState(
-                            if (here) 8.dp else 4.dp,
+                            if (here) 6.dp else 4.dp,
                             androidx.compose.animation.core.tween(300),
                             label = "queue piece height",
                         )
@@ -290,7 +290,7 @@ internal fun TriageQueueBar(
                             androidx.compose.animation.core.tween(300),
                             label = "queue piece tone",
                         )
-                        Box(Modifier.weight(1f).height(8.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.weight(1f).height(6.dp), contentAlignment = Alignment.Center) {
                             Box(
                                 Modifier.fillMaxWidth()
                                     .height(thickness)

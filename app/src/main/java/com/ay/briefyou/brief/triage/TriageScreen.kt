@@ -2925,7 +2925,7 @@ private fun TriagePlacesSheet(
                             ) {
                                 feeds.forEach { feed ->
                                     val hereFeed = feed.id == currentFeedId // Brief You
-                                    val feedDone = !hereFeed && feed.unread == 0 && feed.id in visited // Brief You: finished in this run
+                                    val feedDone = !hereFeed && feed.unread == 0 // Brief You: cleared (kept in the list)
                                     Row(
                                         modifier =
                                             Modifier.fillMaxWidth()

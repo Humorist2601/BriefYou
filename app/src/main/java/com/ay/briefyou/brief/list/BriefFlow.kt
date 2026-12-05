@@ -204,6 +204,7 @@ fun BriefFlowOverlays(
                             val (unread, places) = briefViewModel.triageTotals(feeds = it.feedId != null)
                             it.setStart(unread, places)
                         }
+                        briefViewModel.startTriageSeen()
                         briefViewModel.triageSession = it
                     }
         }

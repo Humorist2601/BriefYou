@@ -104,7 +104,7 @@ fun FeedProblemIcon(size: androidx.compose.ui.unit.Dp = 14.dp, modifier: Modifie
 /**
  * "Feeds with problems": the feeds that keep failing, one connected list. A row opens to show what can
  * be done: try again, open the site, or the feed's own options (change the address, remove it).
- * [items] are the feeds still failing; the sheet closes by itself when the last one is fixed.
+ * [items] are the feeds still failing; a fixed one stays in the list, marked "Fixed", until the sheet is closed.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -128,12 +128,10 @@ fun FeedProblemsSheet(
     }
     var open by remember { mutableStateOf<String?>(null) }
     var retried by remember { mutableStateOf(setOf<String>()) }
-    // A feed that works again doesn't vanish: its row says "Fixed" for a moment, then folds away; when the
-    // last one is fixed the sheet slides down afterwards, like a swipe does.
+    // A feed that works again doesn't vanish: its row stays and says "Fixed" until you close the sheet
+    // (nothing leaves or closes on its own).
     var rows by remember { mutableStateOf(items) }
     var fixedIds by remember { mutableStateOf(setOf<String>()) }
-    var exiting by remember { mutableStateOf(setOf<String>()) }
-    val latest by androidx.compose.runtime.rememberUpdatedState(items)
     LaunchedEffect(items) {
         val ids = items.map { it.first.id }.toSet()
         fixedIds = fixedIds.filter { it !in ids }.toSet() // failing again: no longer "Fixed"
@@ -144,19 +142,6 @@ fun FeedProblemsSheet(
         rows = newRows
         if (newlyFixed.isEmpty()) return@LaunchedEffect
         fixedIds = fixedIds + newlyFixed
-        // Not in this effect (it restarts when the list changes again): the fold-away must always finish.
-        scope.launch {
-            kotlinx.coroutines.delay(1000)
-            if (latest.isEmpty()) {
-                close { onDismiss() }
-            } else {
-                exiting = exiting + newlyFixed
-                kotlinx.coroutines.delay(350)
-                rows = rows.filter { it.first.id !in newlyFixed }
-                fixedIds = fixedIds - newlyFixed.toSet()
-                exiting = exiting - newlyFixed.toSet()
-            }
-        }
     }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -165,7 +150,7 @@ fun FeedProblemsSheet(
         contentWindowInsets = { androidx.compose.foundation.layout.WindowInsets.navigationBars },
     ) {
         Column(modifier = Modifier.sheetMaxHeight().padding(horizontal = 16.dp)) {
-            val last = items.maxOfOrNull { it.second.lastAt } ?: System.currentTimeMillis()
+            val last = rows.maxOfOrNull { it.second.lastAt } ?: System.currentTimeMillis()
             val ago = DateUtils.getRelativeTimeSpanString(last, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
             SheetTitle(
                 stringResource(R.string.feed_problems_title),
@@ -179,11 +164,7 @@ fun FeedProblemsSheet(
                 rows.forEachIndexed { i, (feed, failure) ->
                     val expanded = open == feed.id && feed.id !in fixedIds
                     val fixed = feed.id in fixedIds
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = feed.id !in exiting,
-                        enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(),
-                        exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically(),
-                    ) {
+                    run {
                     Surface(
                         onClick = { if (!fixed) open = if (expanded) null else feed.id },
                         shape = groupShape(i, rows.size),
@@ -285,6 +266,7 @@ fun FeedProblemsSheet(
             Spacer(Modifier.height(16.dp))
             FilledTonalButton(
                 onClick = onRetryAll,
+                enabled = items.isNotEmpty(),
                 shape = CircleShape,
                 modifier = Modifier.fillMaxWidth().height(48.dp),
             ) {
