@@ -168,7 +168,8 @@ fun TipsAndSupportPage(
             ) {
                 item {
                     Column(
-                        modifier = Modifier.pointerInput(Unit) {
+                        // Room above the logo for its glow, which would otherwise be cut off at the top of the list.
+                        modifier = Modifier.padding(top = 44.dp).pointerInput(Unit) {
                             detectTapGestures(
                                 onPress = {
                                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
