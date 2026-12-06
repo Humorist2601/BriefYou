@@ -40,6 +40,7 @@ import com.ay.briefyou.infrastructure.preference.LocalReadingFonts
 import com.ay.briefyou.infrastructure.preference.LocalReadingTheme
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material3.Icon
+import androidx.compose.material3.toShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -277,10 +278,11 @@ fun ColorAndStylePage(
  * Brief You: a compressed Home in the colours and dark setting now chosen: the hero as a short strip
  * (cookie with a count, the sentence) and two one-line group rows. It recolours live.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun StylePreview() {
     val container = com.ay.briefyou.brief.ui.bannerContainer()
-    val ink = MaterialTheme.colorScheme.contentColorFor(container)
+    val ink = androidx.compose.material3.contentColorFor(container)
     val end =
         if (LocalDarkTheme.current.isDarkTheme()) {
             androidx.compose.ui.graphics.lerp(container, MaterialTheme.colorScheme.surface, 0.35f)
