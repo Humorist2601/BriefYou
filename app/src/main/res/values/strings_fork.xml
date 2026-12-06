@@ -880,6 +880,7 @@
     <string name="reading_look">Look</string>
     <string name="reading_behavior">Behavior</string>
     <string name="reading_details">Details</string>
+    <string name="stats_group">Stats</string>
     <string name="feeds_filter_all">All %1$d</string>
     <string name="feeds_filter_notifying">Notifying %1$d</string>
     <string name="feeds_filter_empty">No feed has this setting yet.</string>

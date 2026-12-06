@@ -343,70 +343,50 @@ fun ReadingStatsPage(onBack: () -> Unit) {
                     }
                     Spacer(Modifier.height(28.dp))
                     PastMonths(data)
-                    // Counting on or off (what is kept stays; Reset below clears it).
+                    Spacer(Modifier.height(24.dp))
+                    Subtitle(
+                        modifier = Modifier.padding(horizontal = 24.dp),
+                        text = stringResource(R.string.stats_group),
+                    )
+                    // Counting on or off (what is kept stays; Reset below clears it), the recap, and Reset, in one card.
                     val collecting = com.ay.briefyou.infrastructure.preference.BriefSwitch.CollectStats.isOn()
                     val collectScope = androidx.compose.runtime.rememberCoroutineScope()
-                    Row(
-                        modifier =
-                            Modifier.fillMaxWidth()
-                                .clickable {
-                                    com.ay.briefyou.infrastructure.preference.BriefSwitch.CollectStats.put(context, collectScope, !collecting)
-                                }
-                                .padding(horizontal = 24.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f).padding(end = 16.dp)) {
-                            Text(
-                                text = stringResource(R.string.collect_stats),
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                            Text(
-                                text = stringResource(R.string.collect_stats_desc),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Switch(
-                            checked = collecting,
-                            onCheckedChange = {
-                                com.ay.briefyou.infrastructure.preference.BriefSwitch.CollectStats.put(context, collectScope, it)
+                    com.ay.briefyou.brief.ui.SettingGroup {
+                        com.ay.briefyou.ui.page.settings.SettingItem(
+                            title = stringResource(R.string.collect_stats),
+                            desc = stringResource(R.string.collect_stats_desc),
+                            descMaxLines = 3,
+                            onClick = {
+                                com.ay.briefyou.infrastructure.preference.BriefSwitch.CollectStats.put(context, collectScope, !collecting)
                             },
-                        )
-                    }
-                    // Last month's recap on home too (the first week of a month).
-                    Row(
-                        modifier =
-                            Modifier.fillMaxWidth()
-                                .clickable { ReadingStats.setRecapOnHome(context, !ReadingStats.recapOnHome) }
-                                .padding(horizontal = 24.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f).padding(end = 16.dp)) {
-                            Text(
-                                text = stringResource(R.string.recap_on_home),
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                            Text(
-                                text = stringResource(R.string.recap_on_home_desc),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ) {
+                            com.ay.briefyou.ui.component.base.BYSwitch(activated = collecting) {
+                                com.ay.briefyou.infrastructure.preference.BriefSwitch.CollectStats.put(context, collectScope, !collecting)
+                            }
+                        }
+                        // Last month's recap on home too (the first week of a month).
+                        com.ay.briefyou.ui.page.settings.SettingItem(
+                            title = stringResource(R.string.recap_on_home),
+                            desc = stringResource(R.string.recap_on_home_desc),
+                            descMaxLines = 3,
+                            onClick = { ReadingStats.setRecapOnHome(context, !ReadingStats.recapOnHome) },
+                        ) {
+                            com.ay.briefyou.ui.component.base.BYSwitch(activated = ReadingStats.recapOnHome) {
+                                ReadingStats.setRecapOnHome(context, !ReadingStats.recapOnHome)
+                            }
+                        }
+                        Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                            com.ay.briefyou.brief.ui.DangerPill(
+                                text = stringResource(R.string.stats_reset),
+                                onClick = { confirmReset = true },
                             )
                         }
-                        Switch(
-                            checked = ReadingStats.recapOnHome,
-                            onCheckedChange = { ReadingStats.setRecapOnHome(context, it) },
-                        )
                     }
                     Text(
                         text = stringResource(R.string.stats_footer),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp),
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    com.ay.briefyou.brief.ui.DangerPill(
-                        text = stringResource(R.string.stats_reset),
-                        onClick = { confirmReset = true },
+                        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp),
                     )
                     Spacer(Modifier.height(24.dp))
                     Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
