@@ -632,21 +632,19 @@ private fun PromptCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(Modifier.width(8.dp))
-                    Surface(
-                        color =
-                            if (edited) MaterialTheme.colorScheme.tertiaryContainer
-                            else MaterialTheme.colorScheme.surfaceContainerHighest,
-                        contentColor =
-                            if (edited) MaterialTheme.colorScheme.onTertiaryContainer
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                        shape = CircleShape,
-                    ) {
-                        Text(
-                            text = stringResource(if (edited) R.string.ai_prompt_edited else R.string.ai_prompt_default),
-                            style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        )
+                    if (edited) { // only a changed instruction gets a chip
+                        Spacer(Modifier.width(8.dp))
+                        Surface(
+                            color = MaterialTheme.colorScheme.tertiaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            shape = CircleShape,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.ai_prompt_edited),
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
                     }
                 }
                 Spacer(Modifier.height(6.dp))
