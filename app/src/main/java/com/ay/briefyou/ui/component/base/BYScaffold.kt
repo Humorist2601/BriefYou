@@ -12,6 +12,11 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -97,6 +102,14 @@ fun BYScaffold(
         },
         content = {
             val layoutDirection = LocalLayoutDirection.current
+            // Brief You: no bottom bar on these pages, so the list fades into the system navigation bar instead
+            // (its height + 14 dp, the same S-curve as Home's bottom).
+            val plain = topBar == null && bottomBar == null
+            val navBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            val fadeBottom =
+                MaterialTheme.colorScheme.surfaceColorAtElevation(containerTonalElevation, color = containerColor) onDark
+                    MaterialTheme.colorScheme.surface
+            Box {
             Column(
                 modifier =
                     Modifier.padding(
@@ -106,6 +119,15 @@ fun BYScaffold(
             ) {
                 Spacer(modifier = Modifier.height(it.calculateTopPadding()))
                 content()
+            }
+            if (plain) {
+                Box(
+                    Modifier.align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(navBar + 14.dp)
+                        .background(com.ay.briefyou.brief.ui.edgeFadeBrush(fadeBottom, solidAtBottom = true))
+                )
+            }
             }
         },
         bottomBar = { bottomBar?.invoke() },
