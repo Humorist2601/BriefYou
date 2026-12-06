@@ -285,20 +285,21 @@ fun SettingsPage(
         content = {
             LazyColumn {
                 item(key = "title") { DisplayText(text = stringResource(R.string.settings), desc = "") }
-                if (searching) {
-                    item(key = "search-field") {
-                        androidx.compose.animation.AnimatedVisibility(
-                            visibleState = remember { androidx.compose.animation.core.MutableTransitionState(false).apply { targetState = true } },
-                            enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(),
-                        ) {
-                            com.ay.briefyou.ui.component.base.BYTextField2(
-                                value = query,
-                                onValueChange = { query = it },
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                                label = stringResource(R.string.settings_search_hint),
-                            )
-                        }
+                item(key = "search-field") {
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = searching,
+                        enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(),
+                        exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically(),
+                    ) {
+                        com.ay.briefyou.ui.component.base.BYTextField2(
+                            value = query,
+                            onValueChange = { query = it },
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            label = stringResource(R.string.settings_search_hint),
+                        )
                     }
+                }
+                if (searching) {
                     if (settled.isNotBlank()) {
                         item(key = "search-count") {
                             androidx.compose.animation.AnimatedContent(
@@ -350,10 +351,10 @@ fun SettingsPage(
                         }
                     }
                 }
-                if (!searching) {
                 // Brief You: something that needs you is a small joined card at the top, one action per row.
                 if (updateAvailable || modelMissing || notificationsBlocked) {
                     item(key = "attention") {
+                      Collapsing(!searching) {
                         SettingGroup {
                             if (updateAvailable) {
                                 SelectableSettingGroupItem(
@@ -390,9 +391,11 @@ fun SettingsPage(
                             }
                         }
                         Spacer(modifier = Modifier.height(8.dp))
+                      }
                     }
                 }
                 item(key = "sections") {
+                  Collapsing(!searching) {
                     Subtitle(modifier = Modifier.padding(horizontal = 24.dp), text = stringResource(R.string.settings_section_reading))
                     SettingGroup {
                         SelectableSettingGroupItem(
@@ -479,8 +482,9 @@ fun SettingsPage(
                             onClick = navigateToTipsAndSupport,
                         )
                     }
+                  }
                 }
-                } // end if (!searching)
+                // end sections
                 item(key = "footer") {
                     // Brief You: the version is a quiet line, not a card.
                     Text(
@@ -499,6 +503,16 @@ fun SettingsPage(
     )
 
     UpdateDialog()
+}
+
+/** Brief You: content that folds away (and back) smoothly, so opening the search doesn't jump. */
+@Composable
+private fun Collapsing(visible: Boolean, content: @Composable () -> Unit) {
+    androidx.compose.animation.AnimatedVisibility(
+        visible = visible,
+        enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(),
+        exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically(),
+    ) { Column { content() } }
 }
 
 private class SettingHit(val title: Int, val path: Int, val route: Route)
