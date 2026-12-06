@@ -5,6 +5,7 @@ import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
@@ -165,17 +166,27 @@ fun NotificationsPage(onBack: () -> Unit, viewModel: NotificationsViewModel = hi
     val followsBrowser = com.ay.briefyou.infrastructure.preference.BriefSwitch.NotifyFollowsBrowser.isOn()
     val scope = rememberCoroutineScope()
     val rows = viewModel.rows.collectAsStateValue()
-    // The feeds that notified when the page opened, kept in the list while it is open.
-    var openedWith by remember { mutableStateOf<Set<String>?>(null) }
+    // The feeds that had each setting when the page opened, kept in the list while it is open (so a feed you
+    // just switched off does not vanish from the filter under your finger).
+    var openedWith by remember { mutableStateOf<Triple<Set<String>, Set<String>, Set<String>>?>(null) }
     LaunchedEffect(rows != null) {
         if (openedWith == null && rows != null) {
-            openedWith = rows.filter { it.feed.isNotification }.map { it.feed.id }.toSet()
+            openedWith = Triple(
+                rows.filter { it.feed.isNotification }.map { it.feed.id }.toSet(),
+                rows.filter { it.feed.isFullContent }.map { it.feed.id }.toSet(),
+                rows.filter { it.feed.isBrowser }.map { it.feed.id }.toSet(),
+            )
         }
     }
-    var onlyNotifying by remember { mutableStateOf(false) }
+    // 0 = All, 1 = Notifying, 2 = Full content, 3 = In browser.
+    var filter by remember { mutableStateOf(0) }
     val all = rows.orEmpty()
-    val shown =
-        if (onlyNotifying) all.filter { it.feed.isNotification || it.feed.id in (openedWith ?: emptySet()) } else all
+    val shown = when (filter) {
+        1 -> all.filter { it.feed.isNotification || it.feed.id in (openedWith?.first ?: emptySet()) }
+        2 -> all.filter { it.feed.isFullContent || it.feed.id in (openedWith?.second ?: emptySet()) }
+        3 -> all.filter { it.feed.isBrowser || it.feed.id in (openedWith?.third ?: emptySet()) }
+        else -> all
+    }
 
     // Whether Android lets the app notify at all, checked again when coming back from its settings.
     var allowed by remember { mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled()) }
@@ -252,32 +263,32 @@ fun NotificationsPage(onBack: () -> Unit, viewModel: NotificationsViewModel = hi
                         text = stringResource(R.string.notifications_feeds),
                     )
                     androidx.compose.foundation.layout.Row(
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+                        modifier = Modifier
+                            .horizontalScroll(androidx.compose.foundation.rememberScrollState())
+                            .padding(horizontal = 24.dp, vertical = 4.dp),
                         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
                     ) {
-                        androidx.compose.material3.FilterChip(
-                            selected = !onlyNotifying,
-                            onClick = { onlyNotifying = false },
-                            label = { androidx.compose.material3.Text(stringResource(R.string.feeds_filter_all, all.size)) },
-                        )
-                        androidx.compose.material3.FilterChip(
-                            selected = onlyNotifying,
-                            onClick = { onlyNotifying = true },
-                            label = {
-                                androidx.compose.material3.Text(
-                                    stringResource(R.string.feeds_filter_notifying, all.count { it.feed.isNotification })
-                                )
-                            },
-                        )
+                        listOf(
+                            stringResource(R.string.feeds_filter_all, all.size),
+                            stringResource(R.string.feeds_filter_notifying, all.count { it.feed.isNotification }),
+                            stringResource(R.string.feeds_filter_full, all.count { it.feed.isFullContent }),
+                            stringResource(R.string.feeds_filter_browser, all.count { it.feed.isBrowser }),
+                        ).forEachIndexed { index, label ->
+                            androidx.compose.material3.FilterChip(
+                                selected = filter == index,
+                                onClick = { filter = index },
+                                label = { androidx.compose.material3.Text(label) },
+                            )
+                        }
                     }
                     Spacer(Modifier.height(8.dp))
                 }
                 if (rows != null && shown.isEmpty()) {
-                    item { Tips(text = stringResource(R.string.notifications_none)) }
+                    item { Tips(text = stringResource(if (filter == 0 || filter == 1) R.string.notifications_none else R.string.feeds_filter_empty)) }
                 } else if (shown.isNotEmpty()) {
                     item {
                         com.ay.briefyou.brief.ui.SettingGroup {
-                            if (!onlyNotifying) {
+                            if (filter == 0) {
                                 val fs = all.map { it.feed }
                                 FeedToggleRow(
                                     title = stringResource(R.string.feeds_all),

@@ -882,6 +882,9 @@
     <string name="reading_details">Details</string>
     <string name="feeds_filter_all">All %1$d</string>
     <string name="feeds_filter_notifying">Notifying %1$d</string>
+    <string name="feeds_filter_empty">No feed has this setting yet.</string>
+    <string name="feeds_filter_full">Full content %1$d</string>
+    <string name="feeds_filter_browser">In browser %1$d</string>
     <string name="feeds_all">All feeds</string>
     <string name="feeds_all_desc">Switch a setting for every feed</string>
     <string name="feed_line_notifying">Notifying</string>
