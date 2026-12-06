@@ -17,41 +17,58 @@
 <picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/card-triage-dark.svg"><img alt="Triage: swipe through a backlog, card by card" src=".github/assets/readme/card-triage-light.svg" width="32%"></picture>
 <picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/card-listen-dark.svg"><img alt="Listen and watch: read aloud, podcasts and videos, with speed and a sleep timer" src=".github/assets/readme/card-listen-light.svg" width="32%"></picture>
 <picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/card-calm-dark.svg"><img alt="Calmer feeds: one digest, muted words, no duplicates" src=".github/assets/readme/card-calm-light.svg" width="32%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/card-widgets-dark.svg"><img alt="Widgets: unread count, headlines, card and shortcuts" src=".github/assets/readme/card-widgets-light.svg" width="32%"></picture>
 <picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/card-stats-dark.svg"><img alt="Reading stats: your week, streaks and a monthly recap" src=".github/assets/readme/card-stats-light.svg" width="32%"></picture>
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/card-backup-dark.svg"><img alt="Full backup: everything in one file" src=".github/assets/readme/card-backup-light.svg" width="32%"></picture>
 </p>
 
 Brief You is a calm, private RSS reader for Android. Its AI runs **entirely on your phone**, so your articles and questions never leave it. Read your feeds on their own or through FreshRSS, Miniflux, Fever, the Google Reader API and more, in a Material 3 Expressive design that follows your wallpaper colors. It installs as its own app (`com.ay.briefyou`); move your feeds over with OPML.
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/screenshots-dark.png"><img alt="Brief You screenshots: feeds, reading, a podcast, a video, Triage, AI gist, Filters and Reading stats" src=".github/assets/screenshots.png" width="100%"></picture></p>
 
-## Install
 
-1. Download the APK from the [latest release](../../releases/latest), or add the repository to [Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/Humorist2601/BriefYou) to get updates as they come.
-2. Open it and follow the first-run tour (the AI model is optional and comes later).
-3. Needs Android 8.0 or newer on a 64-bit ARM phone. Brief You Nightly (`com.ay.briefyou.nightly`) is the test build; it has its own data and installs next to the stable app.
+<p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/h-install-dark.svg"><img alt="Install" src=".github/assets/readme/h-install-light.svg" width="100%"></picture></p>
 
-Updates also download inside the app: the update dialog fetches the new version in the background and then opens Android's installer.
+<p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/t-install-dark.svg"><img alt="Install: the main points" src=".github/assets/readme/t-install-light.svg" width="100%"></picture></p>
 
-## What it does
+<p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/h-home-dark.svg"><img alt="Home" src=".github/assets/readme/h-home-light.svg" width="100%"></picture></p>
 
-**Home.** One calm card shows how many articles are waiting, how old the oldest is and what is new since you last looked, with a greeting that follows the time of day. Groups and feeds sit below in joined cards, with their own colors and icons.
+<p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/t-home-dark.svg"><img alt="Home: the main points" src=".github/assets/readme/t-home-light.svg" width="100%"></picture></p>
 
-**AI on your phone.** Tap the sparkle in an article for 3 key points and why they matter, get a gist of the newest unread articles in a group, ask questions about what you are reading, or translate an article into your phone's language. It runs Google's Gemma through LiteRT-LM and nothing is sent to a server. See [Setting up the AI](#setting-up-the-ai).
+<p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/h-ai-dark.svg"><img alt="On-device AI" src=".github/assets/readme/h-ai-light.svg" width="100%"></picture></p>
 
-**Triage.** Swipe through a backlog card by card: right to read, left to save, up to open, down to skip. Long-press a card for its summary, undo your last choice, and see how far each group has come.
+<p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/t-ai-dark.svg"><img alt="On-device AI: the main points" src=".github/assets/readme/t-ai-light.svg" width="100%"></picture></p>
 
-**Reading.** The page takes its colors from the article's picture. Starred articles keep their pictures and text for offline reading, *Read later* saves any shared link, and an article can be shared as a newspaper front page.
+<p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/h-triage-dark.svg"><img alt="Triage" src=".github/assets/readme/h-triage-light.svg" width="100%"></picture></p>
 
-**Listen and watch.** Read articles aloud with speed and a progress ring. Podcasts and videos play under the title in one compact player, with a sleep timer, picture-in-picture and a now-playing pill that stays while you browse.
+<p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/t-triage-dark.svg"><img alt="Triage: the main points" src=".github/assets/readme/t-triage-light.svg" width="100%"></picture></p>
 
-**Calmer feeds.** One digest notification per sync (a chat bubble per group, with Mark all read and Triage buttons), muted words, watched words that stand out and are never muted, and duplicate stories hidden.
+<p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/h-reading-dark.svg"><img alt="Reading" src=".github/assets/readme/h-reading-light.svg" width="100%"></picture></p>
 
-**Widgets and shortcuts.** Four home-screen widgets: *Unread count*, *Headlines* (mark a row read with its check button), *Article card* and *Shortcuts*. Long-press the app icon for Triage, AI gist, Unread or Sync now.
+<p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/t-reading-dark.svg"><img alt="Reading: the main points" src=".github/assets/readme/t-reading-light.svg" width="100%"></picture></p>
 
-**Your reading.** Reading stats show your week, streaks and top feeds, with a recap of last month (and of last year each January).
+<p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/h-listen-dark.svg"><img alt="Read aloud" src=".github/assets/readme/h-listen-light.svg" width="100%"></picture></p>
 
-**Your data.** One backup file holds your feeds, groups, starred articles, icons, settings and AI instructions, and can also be saved to a folder automatically. Restoring adds everything back on any phone.
+<p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/t-listen-dark.svg"><img alt="Read aloud: the main points" src=".github/assets/readme/t-listen-light.svg" width="100%"></picture></p>
+
+<p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/h-media-dark.svg"><img alt="Podcasts and videos" src=".github/assets/readme/h-media-light.svg" width="100%"></picture></p>
+
+<p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/t-media-dark.svg"><img alt="Podcasts and videos: the main points" src=".github/assets/readme/t-media-light.svg" width="100%"></picture></p>
+
+<p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/h-calm-dark.svg"><img alt="Calmer feeds" src=".github/assets/readme/h-calm-light.svg" width="100%"></picture></p>
+
+<p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/t-calm-dark.svg"><img alt="Calmer feeds: the main points" src=".github/assets/readme/t-calm-light.svg" width="100%"></picture></p>
+
+<p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/h-widgets-dark.svg"><img alt="Widgets and shortcuts" src=".github/assets/readme/h-widgets-light.svg" width="100%"></picture></p>
+
+<p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/t-widgets-dark.svg"><img alt="Widgets and shortcuts: the main points" src=".github/assets/readme/t-widgets-light.svg" width="100%"></picture></p>
+
+<p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/h-look-dark.svg"><img alt="Look and feel" src=".github/assets/readme/h-look-light.svg" width="100%"></picture></p>
+
+<p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/t-look-dark.svg"><img alt="Look and feel: the main points" src=".github/assets/readme/t-look-light.svg" width="100%"></picture></p>
+
+<p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/h-backup-dark.svg"><img alt="Backup and updates" src=".github/assets/readme/h-backup-light.svg" width="100%"></picture></p>
+
+<p><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme/t-backup-dark.svg"><img alt="Backup and updates: the main points" src=".github/assets/readme/t-backup-light.svg" width="100%"></picture></p>
 
 Every detail, setting and tip is in [**FEATURES.md**](FEATURES.md).
 

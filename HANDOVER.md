@@ -219,7 +219,7 @@ own app now: we no longer take updates from Read You, so its old code is ours to
 (owner's rule, 22 Nov 2026). Read You's own deprecation markers were removed instead of migrating
 every call site; the Locale constructors, redundant code and unchecked casts were fixed.
 
-**README pictures** are SVGs drawn with Google Sans Flex outlines and Material Symbols
+**README pictures** (the README is now a short picture-led page: cards, screenshot strip, one header + table picture per area; the full text is in FEATURES.md) are SVGs drawn with Google Sans Flex outlines and Material Symbols
 (`tools/readme/make_assets.py`: hero, feature tiles, section headers; `tools/readme/make_media.py`:
 the Podcasts and videos header and table, and the Listen and watch tile, in the same style). Run
 them with an output folder, the Material Symbols rounded SVG folder (npm
@@ -496,7 +496,7 @@ Work from this list; tick items off here as they are done.
 
 **Tidy-up**
 4. Run `clean.yaml` (dry run first): the merged `deps-a` branch, old releases and runs.
-5. README screenshots still show the old sheets and dialogs: retake them.
+5. ~~README screenshots still show the old sheets and dialogs: retake them.~~ Done 6 Dec 2026: new strip from the owner's screenshots (`tools/readme/make_screenshots.py`).
 6. ~~HANDOVER header still at 0.16.2.9.~~ Done.
 7. ~~Remove the Reading stats diagnosis notes from the stutter log (`ReadingStatsPage.kt`: "stats: …
    top feeds"; `FeedAccent.kt`: "feed colour: none", "feed colour not read"); keep the Triage

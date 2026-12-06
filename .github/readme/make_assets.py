@@ -187,8 +187,8 @@ CARDS = [
     ("triage", "Triage", "Swipe through a backlog, card by card", "style", "clover4", "t"),
     ("listen", "Read aloud", "Like a music app, with speed and progress", "graphic_eq", "sunny", "s"),
     ("calm", "Calmer feeds", "One digest, muted words, no duplicates", "notifications_off", "flower8", "t"),
-    ("stats", "Reading stats", "Your week, streaks and a monthly recap", "analytics", "burst", "p"),
-    ("backup", "Full backup", "Everything in one file", "backup", "cookie4", "s"),
+    ("widgets", "Widgets", "Unread count, headlines, card and shortcuts", "widgets", "burst", "p"),
+    ("stats", "Reading stats", "Your week, streaks and a monthly recap", "analytics", "cookie4", "s"),
 ]
 for key, title, sub, ic, sh, tone in CARDS:
     for mode, c in THEMES.items():
@@ -215,6 +215,9 @@ HEADERS = [
     ("calm", "Calmer feeds", "notifications_off", "flower8", "s"),
     ("look", "Look and feel", "palette", "burst", "t"),
     ("backup", "Backup and updates", "backup", "cookie4", "p"),
+    ("home", "Home", "home", "cookie9", "p"),
+    ("widgets", "Widgets and shortcuts", "widgets", "burst", "s"),
+    ("install", "Install", "download", "sunny", "t"),
 ]
 for key, title, ic, sh, tone in HEADERS:
     for mode, c in THEMES.items():
@@ -232,6 +235,25 @@ for key, title, ic, sh, tone in HEADERS:
 # One picture per README section: rows connected into one group (rounded at its ends, small gaps
 # between), the feature's name on the left and what it does on the right (wrapping if needed).
 TABLES = {
+    "install": [
+        ('Download', 'Get the APK from the latest release, or add the repository to Obtainium for updates as they come.'),
+        ('Android 8.0 or newer', 'Built for 64-bit ARM phones. It installs as its own app: Brief You.'),
+        ('Nightly', 'The test build installs next to the stable app, with its own data.'),
+        ('Updates in the app', 'The update dialog downloads the new version in the background, then opens Android’s installer.'),
+    ],
+    "home": [
+        ('One calm card', 'How many articles wait, how old the oldest is and what is new since you last looked.'),
+        ('Joined cards', 'Groups and feeds in rounded cards, with their own colours and icons.'),
+        ('Greeting', 'Follows the time of day.'),
+        ('Reading stats and recap', 'Your week, streak, top feeds, and last month (or last year each January).'),
+    ],
+    "widgets": [
+        ('Unread count', 'The Home card’s count in its cookie, and how long the oldest has waited.'),
+        ('Headlines', 'The latest unread, with a check button on each row to mark it read.'),
+        ('Article card', 'The newest unread article with its picture, feed and headline.'),
+        ('Shortcuts', 'Triage, Unread, Starred and Sync in one bar.'),
+        ('App shortcuts', 'Long-press the icon for Triage, AI gist, Unread or Sync now.'),
+    ],
     "ai": [
         ('Summaries', 'Tap the sparkle in an article: 3 key points and why it matters.'),
         ('Group gists', 'A briefing of your newest unread, grouped by story.'),
