@@ -26,7 +26,11 @@ constructor(
     accountService: AccountService,
     rssService: RssService,
     val filters: BriefFilters,
+    private val syncLogger: com.ay.briefyou.domain.data.SyncLogger,
 ) : ViewModel() {
+
+    /** How many sync errors are kept (read when the page opens). */
+    suspend fun syncErrorCount(): Int = runCatching { syncLogger.list().size }.getOrDefault(0)
 
     val feedCounts: StateFlow<FeedCounts> =
         accountService.currentAccountFlow

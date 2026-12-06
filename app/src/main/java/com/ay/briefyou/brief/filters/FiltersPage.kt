@@ -247,10 +247,7 @@ fun FiltersPage(onBack: () -> Unit, viewModel: FiltersViewModel = hiltViewModel(
                 }
                 if (tab == 0) {
                 item {
-                    Subtitle(
-                        modifier = Modifier.padding(horizontal = 24.dp),
-                        text = stringResource(R.string.filters_watched),
-                    )
+                    LabelWithCount(stringResource(R.string.filters_watched), watched.size)
                     Spacer(Modifier.height(8.dp))
                     // Watched words, the opposite of muted ones, in a card like theirs: the words
                     // as tertiary chips with an eye (tap one to stop watching it) and Add.
@@ -260,28 +257,6 @@ fun FiltersPage(onBack: () -> Unit, viewModel: FiltersViewModel = hiltViewModel(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                ShapeIcon(Icons.Outlined.Visibility, MaterialShapes.Cookie7Sided)
-                                Spacer(Modifier.width(14.dp))
-                                Text(
-                                    text = stringResource(R.string.filters_watched),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Surface(
-                                    color = MaterialTheme.colorScheme.tertiaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                                    shape = CircleShape,
-                                ) {
-                                    Text(
-                                        text = watched.size.toString(),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.height(12.dp))
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 watched.forEach { word ->
                                     InputChip(
@@ -462,10 +437,7 @@ fun FiltersPage(onBack: () -> Unit, viewModel: FiltersViewModel = hiltViewModel(
                 } else {
                 if (tile == 1) item(key = "muted-card") {
                     androidx.compose.foundation.layout.Column(Modifier.animateItem()) {
-                    Subtitle(
-                        modifier = Modifier.padding(horizontal = 24.dp),
-                        text = stringResource(R.string.filters_keywords),
-                    )
+                    LabelWithCount(stringResource(R.string.filters_keywords), keywords.size)
                     Spacer(Modifier.height(8.dp))
                     // The muted keywords in one card: a header with how many, the words as
                     // removable chips with an Add chip at the end, and Apply now at the bottom.
@@ -475,28 +447,6 @@ fun FiltersPage(onBack: () -> Unit, viewModel: FiltersViewModel = hiltViewModel(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     ) {
                       Column(modifier = Modifier.padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            ShapeIcon(Icons.Outlined.NotificationsOff, MaterialShapes.Cookie7Sided)
-                            Spacer(Modifier.width(14.dp))
-                            Text(
-                                text = stringResource(R.string.filters_keywords),
-                                style = MaterialTheme.typography.titleMedium,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Surface(
-                                color = MaterialTheme.colorScheme.tertiaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                                shape = CircleShape,
-                            ) {
-                                Text(
-                                    text = keywords.size.toString(),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(12.dp))
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
@@ -1346,5 +1296,27 @@ private fun dayLabel(day: Long): String {
                         java.time.format.FormatStyle.MEDIUM
                     )
                 )
+    }
+}
+
+
+/** Brief You: a capital section label with its count as a round badge at the end. */
+@Composable
+private fun LabelWithCount(text: String, count: Int) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(end = 24.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Subtitle(modifier = Modifier.weight(1f).padding(horizontal = 24.dp), text = text)
+        Text(
+            text = count.toString(),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onTertiaryContainer,
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.tertiaryContainer)
+                .padding(horizontal = 10.dp, vertical = 2.dp),
+        )
     }
 }

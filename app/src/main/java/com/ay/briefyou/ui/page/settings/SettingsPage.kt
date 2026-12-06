@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material.icons.outlined.Search
+import com.ay.briefyou.ui.page.nav3.key.Route
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -76,6 +77,7 @@ import com.ay.briefyou.infrastructure.preference.LocalDarkTheme
 import com.ay.briefyou.infrastructure.preference.LocalThemeIndex
 import com.ay.briefyou.ui.component.base.Subtitle
 
+@Suppress("UNCHECKED_CAST")
 @Composable
 fun SettingsPage(
     updateViewModel: UpdateViewModel = hiltViewModel(),
@@ -127,6 +129,16 @@ fun SettingsPage(
     val initialPage = com.ay.briefyou.infrastructure.preference.LocalInitialPage.current
     val swipeStart = com.ay.briefyou.infrastructure.preference.LocalArticleListSwipeStartAction.current
     val swipeEnd = com.ay.briefyou.infrastructure.preference.LocalArticleListSwipeEndAction.current
+    var syncErrors by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) { syncErrors = liveViewModel.syncErrorCount() }
+    val lastBackup = remember { com.ay.briefyou.brief.backup.AutoBackup.last(context) }
+    val backupLine = lastBackup?.let {
+        stringResource(
+            R.string.settings_line_backup_last,
+            android.text.format.DateUtils.getRelativeTimeSpanString(it.first, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS).toString(),
+        )
+    } ?: stringResource(R.string.backup_and_storage_desc)
+    val troubleLine = if (syncErrors > 0) stringResource(R.string.settings_line_sync_errors, syncErrors) else stringResource(R.string.troubleshooting_desc)
     val usageLine = initialPage.toDesc(context) + " \u00B7 " + swipeStart.desc + " / " + swipeEnd.desc
     val feedsLine = if (notificationsBlocked) stringResource(R.string.feed_settings_blocked)
         else stringResource(R.string.settings_line_feeds, counts.notify, counts.browser)
@@ -136,44 +148,100 @@ fun SettingsPage(
     val accountsLine = stringResource(R.string.settings_line_accounts, accountCount)
 
     // Brief You: search over the settings (a maintained list; each hit opens the page it lives on).
+    val backStack = com.ay.briefyou.brief.ui.LocalBackStack.current
     var searching by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
-    val hits = remember(
-        navigateToColorAndStyle, navigateToInteraction, navigateToFeedSettings, navigateToAiModel,
-        navigateToFilters, navigateToBackupAndStorage, navigateToAccounts, navigateToTroubleshooting, navigateToTipsAndSupport,
-    ) {
+    val hits = remember {
         listOf(
-            SettingHit(R.string.initial_page, R.string.interaction, navigateToInteraction),
-            SettingHit(R.string.initial_filter, R.string.interaction, navigateToInteraction),
-            SettingHit(R.string.swipe_to_start, R.string.interaction, navigateToInteraction),
-            SettingHit(R.string.swipe_to_end, R.string.interaction, navigateToInteraction),
-            SettingHit(R.string.haptic_feedback, R.string.interaction, navigateToInteraction),
-            SettingHit(R.string.sort_unread_articles, R.string.interaction, navigateToInteraction),
-            SettingHit(R.string.mark_as_read_on_scroll, R.string.interaction, navigateToInteraction),
-            SettingHit(R.string.pull_from_bottom, R.string.interaction, navigateToInteraction),
-            SettingHit(R.string.pull_to_switch_article, R.string.interaction, navigateToInteraction),
-            SettingHit(R.string.mark_as_read_when_opened, R.string.interaction, navigateToInteraction),
-            SettingHit(R.string.initial_open_app, R.string.interaction, navigateToInteraction),
-            SettingHit(R.string.shared_content, R.string.interaction, navigateToInteraction),
-            SettingHit(R.string.dark_theme, R.string.color_and_style, navigateToColorAndStyle),
-            SettingHit(R.string.black_dark_theme, R.string.color_and_style, navigateToColorAndStyle),
-            SettingHit(R.string.app_font, R.string.color_and_style, navigateToColorAndStyle),
-            SettingHit(R.string.lists_page, R.string.color_and_style, navigateToColorAndStyle),
-            SettingHit(R.string.reading_page, R.string.color_and_style, navigateToColorAndStyle),
-            SettingHit(R.string.reading_fonts, R.string.color_and_style, navigateToColorAndStyle),
-            SettingHit(R.string.keep_screen_on, R.string.color_and_style, navigateToColorAndStyle),
-            SettingHit(R.string.feed_settings, R.string.settings, navigateToFeedSettings),
-            SettingHit(R.string.notifications_test, R.string.feed_settings, navigateToFeedSettings),
-            SettingHit(R.string.notifications_android, R.string.feed_settings, navigateToFeedSettings),
-            SettingHit(R.string.ai_settings, R.string.settings, navigateToAiModel),
-            SettingHit(R.string.prepare_ai_model, R.string.ai_settings, navigateToAiModel),
-            SettingHit(R.string.ai_button_long_press, R.string.ai_settings, navigateToAiModel),
-            SettingHit(R.string.filters_settings, R.string.settings, navigateToFilters),
-            SettingHit(R.string.accounts, R.string.settings, navigateToAccounts),
-            SettingHit(R.string.backup_and_storage, R.string.settings, navigateToBackupAndStorage),
-            SettingHit(R.string.export_as_opml, R.string.backup_and_storage, navigateToBackupAndStorage),
-            SettingHit(R.string.troubleshooting, R.string.settings, navigateToTroubleshooting),
-            SettingHit(R.string.tips_and_support, R.string.settings, navigateToTipsAndSupport),
+            SettingHit(R.string.filters_settings, R.string.settings, Route.Filters),
+            SettingHit(R.string.ai_settings, R.string.settings, Route.AiModel),
+            SettingHit(R.string.feed_settings, R.string.settings, Route.Notifications),
+            SettingHit(R.string.stats_title, R.string.settings, Route.ReadingStats),
+            SettingHit(R.string.accounts, R.string.settings, Route.Accounts),
+            SettingHit(R.string.backup_and_storage, R.string.settings, Route.BackupAndStorage),
+            SettingHit(R.string.troubleshooting, R.string.settings, Route.Troubleshooting),
+            SettingHit(R.string.tips_and_support, R.string.settings, Route.TipsAndSupport),
+            SettingHit(R.string.color_and_style, R.string.settings, Route.ColorAndStyle),
+            SettingHit(R.string.interaction, R.string.settings, Route.Interaction),
+            SettingHit(R.string.dark_theme, R.string.color_and_style, Route.ColorAndStyle),
+            SettingHit(R.string.black_dark_theme, R.string.color_and_style, Route.ColorAndStyle),
+            SettingHit(R.string.app_font, R.string.color_and_style, Route.ColorAndStyle),
+            SettingHit(R.string.wallpaper_colors, R.string.color_and_style, Route.ColorAndStyle),
+            SettingHit(R.string.basic_colors, R.string.color_and_style, Route.ColorAndStyle),
+            SettingHit(R.string.lists_page, R.string.color_and_style, Route.ColorAndStyle),
+            SettingHit(R.string.reading_page, R.string.color_and_style, Route.ColorAndStyle),
+            SettingHit(R.string.always_expand, R.string.lists_page, Route.ListsStyle),
+            SettingHit(R.string.hide_empty_groups, R.string.lists_page, Route.ListsStyle),
+            SettingHit(R.string.feed_favicons, R.string.lists_page, Route.ListsStyle),
+            SettingHit(R.string.feed_names, R.string.lists_page, Route.ListsStyle),
+            SettingHit(R.string.article_images, R.string.lists_page, Route.ListsStyle),
+            SettingHit(R.string.article_desc, R.string.lists_page, Route.ListsStyle),
+            SettingHit(R.string.article_date, R.string.lists_page, Route.ListsStyle),
+            SettingHit(R.string.reading_time_setting, R.string.lists_page, Route.ListsStyle),
+            SettingHit(R.string.article_date_sticky_header, R.string.lists_page, Route.ListsStyle),
+            SettingHit(R.string.grey_out_articles, R.string.lists_page, Route.ListsStyle),
+            SettingHit(R.string.reading_fonts, R.string.reading_page, Route.ReadingPageStyle),
+            SettingHit(R.string.bold_characters, R.string.reading_page, Route.ReadingPageStyle),
+            SettingHit(R.string.auto_hide_toolbars, R.string.reading_page, Route.ReadingPageStyle),
+            SettingHit(R.string.keep_screen_on, R.string.reading_page, Route.ReadingPageStyle),
+            SettingHit(R.string.tidy_newsletters, R.string.reading_page, Route.ReadingPageStyle),
+            SettingHit(R.string.text_and_headings, R.string.reading_page, Route.ReadingPageStyle),
+            SettingHit(R.string.images_and_videos, R.string.reading_page, Route.ReadingPageStyle),
+            SettingHit(R.string.font_size, R.string.text_and_headings, Route.ReadingPageText),
+            SettingHit(R.string.letter_spacing, R.string.text_and_headings, Route.ReadingPageText),
+            SettingHit(R.string.horizontal_padding, R.string.text_and_headings, Route.ReadingPageText),
+            SettingHit(R.string.alignment, R.string.text_and_headings, Route.ReadingPageText),
+            SettingHit(R.string.upper_case, R.string.text_and_headings, Route.ReadingPageText),
+            SettingHit(R.string.title, R.string.text_and_headings, Route.ReadingPageText),
+            SettingHit(R.string.subhead, R.string.text_and_headings, Route.ReadingPageText),
+            SettingHit(R.string.rounded_corners, R.string.images_and_videos, Route.ReadingPageMedia),
+            SettingHit(R.string.maximize, R.string.images_and_videos, Route.ReadingPageMedia),
+            SettingHit(R.string.videos_same_as_images, R.string.images_and_videos, Route.ReadingPageMedia),
+            SettingHit(R.string.initial_page, R.string.interaction, Route.Interaction),
+            SettingHit(R.string.initial_filter, R.string.interaction, Route.Interaction),
+            SettingHit(R.string.swipe_to_start, R.string.interaction, Route.Interaction),
+            SettingHit(R.string.swipe_to_end, R.string.interaction, Route.Interaction),
+            SettingHit(R.string.haptic_feedback, R.string.interaction, Route.Interaction),
+            SettingHit(R.string.sort_unread_articles, R.string.interaction, Route.Interaction),
+            SettingHit(R.string.mark_as_read_on_scroll, R.string.interaction, Route.Interaction),
+            SettingHit(R.string.pull_from_bottom, R.string.interaction, Route.Interaction),
+            SettingHit(R.string.pull_to_switch_article, R.string.interaction, Route.Interaction),
+            SettingHit(R.string.mark_as_read_when_opened, R.string.interaction, Route.Interaction),
+            SettingHit(R.string.player_mark_read, R.string.interaction, Route.Interaction),
+            SettingHit(R.string.player_read_aloud_voice, R.string.interaction, Route.Interaction),
+            SettingHit(R.string.triage_auto_action, R.string.interaction, Route.Interaction),
+            SettingHit(R.string.triage_auto_delay_setting, R.string.interaction, Route.Interaction),
+            SettingHit(R.string.initial_open_app, R.string.interaction, Route.Interaction),
+            SettingHit(R.string.open_link_specific_browser, R.string.interaction, Route.Interaction),
+            SettingHit(R.string.shared_content, R.string.interaction, Route.Interaction),
+            SettingHit(R.string.notify_follows_browser, R.string.feed_settings, Route.Notifications),
+            SettingHit(R.string.notifications_android, R.string.feed_settings, Route.Notifications),
+            SettingHit(R.string.notifications_test, R.string.feed_settings, Route.Notifications),
+            SettingHit(R.string.prepare_ai_model, R.string.ai_settings, Route.AiModel),
+            SettingHit(R.string.ai_button_long_press, R.string.ai_settings, Route.AiModel),
+            SettingHit(R.string.ai_settings_instructions, R.string.ai_settings, Route.AiModel),
+            SettingHit(R.string.ai_settings_article_prompt, R.string.ai_settings, Route.AiModel),
+            SettingHit(R.string.ai_settings_gist_prompt, R.string.ai_settings, Route.AiModel),
+            SettingHit(R.string.ai_settings_card_prompt, R.string.ai_settings, Route.AiModel),
+            SettingHit(R.string.ai_remove_model, R.string.ai_settings, Route.AiModel),
+            SettingHit(R.string.stats_reset, R.string.stats_title, Route.ReadingStats),
+            SettingHit(R.string.add_account, R.string.accounts, Route.Accounts),
+            SettingHit(R.string.backup_everything, R.string.backup_and_storage, Route.BackupAndStorage),
+            SettingHit(R.string.restore_from_backup, R.string.backup_and_storage, Route.BackupAndStorage),
+            SettingHit(R.string.export_as_opml, R.string.backup_and_storage, Route.BackupAndStorage),
+            SettingHit(R.string.auto_backup_title, R.string.backup_and_storage, Route.BackupAndStorage),
+            SettingHit(R.string.auto_backup_folder, R.string.backup_and_storage, Route.BackupAndStorage),
+            SettingHit(R.string.auto_backup_keep, R.string.backup_and_storage, Route.BackupAndStorage),
+            SettingHit(R.string.auto_backup_now, R.string.backup_and_storage, Route.BackupAndStorage),
+            SettingHit(R.string.keep_archived_articles, R.string.backup_and_storage, Route.BackupAndStorage),
+            SettingHit(R.string.bug_report, R.string.troubleshooting, Route.Troubleshooting),
+            SettingHit(R.string.clear_sync_errors, R.string.troubleshooting, Route.Troubleshooting),
+            SettingHit(R.string.tips_source_code, R.string.tips_and_support, Route.TipsAndSupport),
+            SettingHit(R.string.tips_based_on, R.string.tips_and_support, Route.TipsAndSupport),
+            SettingHit(R.string.tips_tour_again, R.string.tips_and_support, Route.TipsAndSupport),
+            SettingHit(R.string.hint_show_again, R.string.tips_and_support, Route.TipsAndSupport),
+            SettingHit(R.string.update_check_on_start, R.string.tips_and_support, Route.TipsAndSupport),
+            SettingHit(R.string.open_source_licenses, R.string.tips_and_support, Route.LicenseList),
         )
     }
     val titles = hits.map { stringResource(it.title) }
@@ -224,7 +292,7 @@ fun SettingsPage(
                                     SettingItem(
                                         title = stringResource(hit.title),
                                         desc = stringResource(hit.path),
-                                        onClick = hit.go,
+                                        onClick = { (backStack as? MutableList<Any>)?.add(hit.route) },
                                     ) {}
                                 }
                             }
@@ -242,7 +310,7 @@ fun SettingsPage(
                 }
                 if (!searching) {
                 // Brief You: something that needs you is a small joined card at the top, one action per row.
-                if (updateAvailable || modelMissing) {
+                if (updateAvailable || modelMissing || notificationsBlocked) {
                     item {
                         SettingGroup {
                             if (updateAvailable) {
@@ -254,6 +322,17 @@ fun SettingsPage(
                                     tone = SettingTone.Primary,
                                     trailing = { ActionPill(stringResource(R.string.settings_update)) { updateViewModel.showDialog() } },
                                     onClick = { updateViewModel.showDialog() },
+                                )
+                            }
+                            if (notificationsBlocked) {
+                                SelectableSettingGroupItem(
+                                    title = stringResource(R.string.notifications_off_title),
+                                    desc = stringResource(R.string.feed_settings_blocked),
+                                    icon = Icons.Outlined.NotificationsOff,
+                                    tileIndex = 2,
+                                    tone = SettingTone.Secondary,
+                                    trailing = { StateChip(stringResource(R.string.settings_blocked), problem = true) },
+                                    onClick = navigateToFeedSettings,
                                 )
                             }
                             if (modelMissing) {
@@ -334,7 +413,7 @@ fun SettingsPage(
                         )
                         SelectableSettingGroupItem(
                             title = stringResource(R.string.backup_and_storage),
-                            desc = stringResource(R.string.backup_and_storage_desc),
+                            desc = backupLine,
                             icon = Icons.Outlined.CloudUpload,
                             tileIndex = 1, tone = SettingTone.Secondary,
                             onClick = navigateToBackupAndStorage,
@@ -345,7 +424,7 @@ fun SettingsPage(
                     SettingGroup {
                         SelectableSettingGroupItem(
                             title = stringResource(R.string.troubleshooting),
-                            desc = stringResource(R.string.troubleshooting_desc),
+                            desc = troubleLine,
                             icon = Icons.Outlined.BugReport,
                             tileIndex = 2, tone = SettingTone.Primary,
                             onClick = navigateToTroubleshooting,
@@ -380,7 +459,7 @@ fun SettingsPage(
     UpdateDialog()
 }
 
-private class SettingHit(val title: Int, val path: Int, val go: () -> Unit)
+private class SettingHit(val title: Int, val path: Int, val route: Route)
 
 /** A round action button at the end of an attention row ("Update", "Set up"). */
 @Composable

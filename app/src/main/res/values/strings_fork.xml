@@ -920,4 +920,6 @@
     <string name="filters_hint_dupes">Only the first copy of a story stays unread. A copy is a very similar title from another feed within 48 hours. The last 3 days are checked after every sync.</string>
     <string name="filters_hint_muted">Muted keywords match whole words in the title or description. Matching unread articles from the last 3 days are marked as read after every sync. Undone articles are skipped until you reset them.</string>
     <string name="filters_hint_watched">Articles with a watched word in the title are highlighted and never muted.</string>
+    <string name="settings_line_backup_last">Last backup %1$s</string>
+    <string name="settings_line_sync_errors">%1$d sync errors kept</string>
 </resources>
