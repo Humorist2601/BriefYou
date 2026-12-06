@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Notifications
@@ -286,10 +287,13 @@ fun NotificationsPage(onBack: () -> Unit, viewModel: NotificationsViewModel = hi
                 if (rows != null && shown.isEmpty()) {
                     item { Tips(text = stringResource(if (filter == 0 || filter == 1) R.string.notifications_none else R.string.feeds_filter_empty)) }
                 } else if (shown.isNotEmpty()) {
-                    item {
-                        com.ay.briefyou.brief.ui.SettingGroup {
-                            if (filter == 0) {
-                                val fs = all.map { it.feed }
+                    // Lazy rows (72+ feeds with icons were all built at once when the page opened), each its own joined card.
+                    val withAll = filter == 0
+                    val count = shown.size + if (withAll) 1 else 0
+                    if (withAll) {
+                        item(key = "all-feeds") {
+                            val fs = all.map { it.feed }
+                            FeedCard(com.ay.briefyou.brief.ui.groupShape(0, count)) {
                                 FeedToggleRow(
                                     title = stringResource(R.string.feeds_all),
                                     desc = stringResource(R.string.feeds_all_desc),
@@ -301,30 +305,32 @@ fun NotificationsPage(onBack: () -> Unit, viewModel: NotificationsViewModel = hi
                                     onNotify = { viewModel.setAll(it) },
                                 )
                             }
-                            shown.forEach { row ->
-                                FeedToggleRow(
-                                    title = row.feed.name,
-                                    desc = row.group.takeIf { it.isNotBlank() },
-                                    icon = {
-                                        com.ay.briefyou.ui.component.FeedIcon(
-                                            feedName = row.feed.name,
-                                            iconUrl = row.feed.icon,
-                                            size = 40.dp,
-                                        )
-                                    },
-                                    full = row.feed.isFullContent,
-                                    browser = row.feed.isBrowser,
-                                    notify = row.feed.isNotification,
-                                    onFull = { viewModel.setFull(row.feed, it) },
-                                    onBrowser = { viewModel.setBrowser(row.feed, it) },
-                                    onNotify = { viewModel.set(row.feed, it) },
-                                    // The name and icon still open the feed's own sheet (group, icon, delete…).
-                                    onClick = { scope.launch { feedOptionViewModel.fetchFeed(row.feed.id); feedSheet.show() } },
-                                )
-                            }
                         }
-                        Tips(text = stringResource(R.string.notifications_tips))
                     }
+                    itemsIndexed(shown, key = { _, row -> row.feed.id }) { index, row ->
+                        FeedCard(com.ay.briefyou.brief.ui.groupShape(index + if (withAll) 1 else 0, count)) {
+                            FeedToggleRow(
+                                title = row.feed.name,
+                                desc = row.group.takeIf { it.isNotBlank() },
+                                icon = {
+                                    com.ay.briefyou.ui.component.FeedIcon(
+                                        feedName = row.feed.name,
+                                        iconUrl = row.feed.icon,
+                                        size = 40.dp,
+                                    )
+                                },
+                                full = row.feed.isFullContent,
+                                browser = row.feed.isBrowser,
+                                notify = row.feed.isNotification,
+                                onFull = { viewModel.setFull(row.feed, it) },
+                                onBrowser = { viewModel.setBrowser(row.feed, it) },
+                                onNotify = { viewModel.set(row.feed, it) },
+                                // The name and icon still open the feed's own sheet (group, icon, delete…).
+                                onClick = { scope.launch { feedOptionViewModel.fetchFeed(row.feed.id); feedSheet.show() } },
+                            )
+                        }
+                    }
+                    item(key = "tips") { Tips(text = stringResource(R.string.notifications_tips)) }
                 }
                 item {
                     Spacer(Modifier.height(24.dp))
@@ -334,6 +340,16 @@ fun NotificationsPage(onBack: () -> Unit, viewModel: NotificationsViewModel = hi
         },
     )
     com.ay.briefyou.ui.page.home.feeds.drawer.feed.FeedOptionDrawer(drawerState = feedSheet)
+}
+
+/** One joined card of the feed list (its corners follow its place in the list). */
+@Composable
+private fun FeedCard(shape: androidx.compose.ui.graphics.Shape, content: @Composable () -> Unit) {
+    androidx.compose.foundation.layout.Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 3.dp)) {
+        androidx.compose.foundation.layout.Box(
+            Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+        ) { content() }
+    }
 }
 
 /**

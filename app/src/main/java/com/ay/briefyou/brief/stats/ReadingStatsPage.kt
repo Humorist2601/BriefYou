@@ -375,12 +375,13 @@ fun ReadingStatsPage(onBack: () -> Unit) {
                                 ReadingStats.setRecapOnHome(context, !ReadingStats.recapOnHome)
                             }
                         }
-                        Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                            com.ay.briefyou.brief.ui.DangerPill(
-                                text = stringResource(R.string.stats_reset),
-                                onClick = { confirmReset = true },
-                            )
-                        }
+                    }
+                    // Reset stats stands on its own, with no card behind it.
+                    Box(Modifier.padding(horizontal = 16.dp).padding(top = 16.dp)) {
+                        com.ay.briefyou.brief.ui.DangerPill(
+                            text = stringResource(R.string.stats_reset),
+                            onClick = { confirmReset = true },
+                        )
                     }
                     Text(
                         text = stringResource(R.string.stats_footer),

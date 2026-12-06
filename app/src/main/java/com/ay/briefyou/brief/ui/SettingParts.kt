@@ -120,11 +120,8 @@ fun ManageButtons(
     Row(
         modifier =
             modifier
-                .padding(horizontal = 16.dp)
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(Group.Outer))
-                .background(scheme.surfaceContainerHigh)
-                .padding(horizontal = 12.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp) // no card behind the buttons
+                .fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         PillButton(firstText, onFirst, scheme.secondaryContainer, scheme.onSecondaryContainer, Modifier.weight(1f))
