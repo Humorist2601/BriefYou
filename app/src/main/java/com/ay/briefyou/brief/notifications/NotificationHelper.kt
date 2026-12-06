@@ -313,7 +313,11 @@ constructor(
         val perFeed = runCatching { articleDao.queryUnreadCountPerFeed(accountId) }.getOrDefault(emptyList())
         val feedCounts = perFeed.associate { (it.groupId to it.name) to it.c }
         val counts = perFeed.groupBy { it.groupId }.mapValues { (_, l) -> l.sumOf { it.c } }.ifEmpty { entries.groupingBy { it.groupId }.eachCount() }
-        mutex.withLock { post(entries, counts, feedCounts, quiet = true, test = true) }
+        mutex.withLock {
+            // The test notification's Mark all read must work too: it marks the headlines it lists.
+            prefs.edit { putString(KEY_IDS, entries.joinToString(LINE_SEP) { it.id.clean() + FIELD_SEP + it.groupId.clean() }) }
+            post(entries, counts, feedCounts, quiet = true, test = true)
+        }
         return true
     }
 

@@ -194,12 +194,6 @@ private fun relativeTime(date: Long): String =
             )
             .toString()
 
-private fun fontFamily(theme: Theme) =
-    when (theme) {
-        Theme.Serif -> FontFamily.Serif
-        Theme.SansSerif -> FontFamily.SansSerif
-    }
-
 @GlanceComposable
 @Composable
 private fun RoundIcon(
@@ -232,43 +226,29 @@ private fun RoundIcon(
 fun Header(text: String, total: Int, theme: Theme, modifier: GlanceModifier = GlanceModifier) {
     val context = LocalContext.current
     val colors = GlanceTheme.colors
+    val width = LocalSize.current.width.value
+    val ink = colors.onSurface.argb(context)
+    val chipFill = colors.primaryContainer.argb(context)
+    val chipInk = colors.onPrimaryContainer.argb(context)
+    val chip =
+        remember(total, chipFill, chipInk) {
+            if (total > 0)
+                WidgetBitmaps.chip(context, context.getString(R.string.widget_header_count, total), 12f, chipFill, chipInk)
+            else null
+        }
+    val room = width - 16f - 8f - 36f - 8f - (chip?.widthDp ?: 0f) - 8f
+    val title =
+        remember(text, room, ink) {
+            WidgetBitmaps.text(context, text, room.coerceAtLeast(40f), 20f, ink, maxLines = 1)
+        }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 8.dp),
     ) {
-        Text(
-            text = text,
-            style =
-                TextStyle(
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.onSurface,
-                    fontFamily = fontFamily(theme),
-                ),
-            maxLines = 1,
-            modifier = GlanceModifier.defaultWeight(),
-        )
-        if (total > 0) {
-            Box(contentAlignment = Alignment.Center) {
-                Image(
-                    provider = ImageProvider(R.drawable.widget_pill),
-                    contentDescription = null,
-                    colorFilter = ColorFilter.tint(colors.primaryContainer),
-                    contentScale = androidx.glance.layout.ContentScale.FillBounds,
-                    modifier = GlanceModifier.fillMaxSize(),
-                )
-                Text(
-                    text = context.getString(R.string.widget_header_count, total),
-                    style =
-                        TextStyle(
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.onPrimaryContainer,
-                        ),
-                    maxLines = 1,
-                    modifier = GlanceModifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                )
-            }
+        PictureImage(title)
+        Spacer(GlanceModifier.defaultWeight())
+        if (chip != null) {
+            PictureImage(chip)
             Spacer(GlanceModifier.width(8.dp))
         }
         RoundIcon(
@@ -292,12 +272,23 @@ fun ArticleList(
     val context = LocalContext.current
     val colors = GlanceTheme.colors
     val items = data.articles
+    val width = LocalSize.current.width.value
     val openList = actionStartActivity<MainActivity>(makeActionParameters(null, dataSource))
 
     Column(modifier = modifier.fillMaxSize()) {
         Header(data.title, data.unreadTotal, theme)
 
         if (items.isEmpty()) {
+            val titleInk = colors.onSurface.argb(context)
+            val subInk = colors.onSurfaceVariant.argb(context)
+            val head =
+                remember(titleInk, width) {
+                    WidgetBitmaps.text(context, context.getString(R.string.widget_all_caught_up), width - 32f, 17f, titleInk, maxLines = 1)
+                }
+            val sub =
+                remember(subInk, width) {
+                    WidgetBitmaps.text(context, context.getString(R.string.widget_all_caught_up_desc), width - 32f, 12f, subInk, maxLines = 2, weight = 500)
+                }
             Column(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -312,48 +303,28 @@ fun ArticleList(
                     modifier = GlanceModifier,
                 )
                 Spacer(GlanceModifier.size(10.dp))
-                Text(
-                    context.getString(R.string.widget_all_caught_up),
-                    style =
-                        TextStyle(
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.onSurface,
-                            textAlign = TextAlign.Center,
-                        ),
-                )
-                Text(
-                    context.getString(R.string.widget_all_caught_up_desc),
-                    style =
-                        TextStyle(
-                            fontSize = 12.sp,
-                            color = colors.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                        ),
-                )
+                PictureImage(head)
+                PictureImage(sub)
             }
         } else {
             LazyColumn(modifier = GlanceModifier.fillMaxSize().padding(horizontal = 8.dp)) {
-                itemsIndexed(items) { index, article ->
-                    ArticleRow(article, index, items.size, dataSource, theme)
+                itemsIndexed(items) { _, article ->
+                    ArticleRow(article, dataSource, width - 16f)
                 }
                 val more = data.unreadTotal - items.size
                 if (more > 0) {
                     item {
-                        Text(
-                            text = context.getString(R.string.widget_more, more),
-                            style =
-                                TextStyle(
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = colors.primary,
-                                    textAlign = TextAlign.Center,
-                                ),
-                            modifier =
-                                GlanceModifier.fillMaxWidth()
-                                    .padding(vertical = 10.dp)
-                                    .clickable(openList),
-                        )
+                        val ink = colors.primary.argb(context)
+                        val text =
+                            remember(more, ink) {
+                                WidgetBitmaps.text(context, context.getString(R.string.widget_more, more), 160f, 12f, ink, maxLines = 1)
+                            }
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = GlanceModifier.fillMaxWidth().padding(vertical = 10.dp).clickable(openList),
+                        ) {
+                            PictureImage(text)
+                        }
                     }
                 }
                 item { Spacer(modifier = GlanceModifier.height(8.dp)) }
@@ -362,23 +333,18 @@ fun ArticleList(
     }
 }
 
-/** One headline, joined to its neighbors like the app's lists; a watched word makes it tertiary. */
+/** One headline in a rounded row; a watched word makes it tertiary with an eye. */
 @GlanceComposable
 @Composable
-fun ArticleRow(article: Article, index: Int, count: Int, dataSource: DataSource, theme: Theme) {
+fun ArticleRow(article: Article, dataSource: DataSource, listWidthDp: Float) {
     val context = LocalContext.current
     val colors = GlanceTheme.colors
     val watched = WatchedWords.match(article.title)
-    val shape =
-        when {
-            count == 1 -> R.drawable.widget_row_single
-            index == 0 -> R.drawable.widget_row_top
-            index == count - 1 -> R.drawable.widget_row_bottom
-            else -> R.drawable.widget_row_middle
-        }
     val fill = if (watched != null) colors.tertiaryContainer else colors.surfaceVariant
-    val ink = if (watched != null) colors.onTertiaryContainer else colors.onSurface
-    val accent = if (watched != null) colors.onTertiaryContainer else colors.primary
+    val inkColor = if (watched != null) colors.onTertiaryContainer else colors.onSurface
+    val accentColor = if (watched != null) colors.onTertiaryContainer else colors.primary
+    val ink = inkColor.argb(context)
+    val accent = accentColor.argb(context)
     val time = relativeTime(article.date)
     val meta =
         when {
@@ -386,69 +352,56 @@ fun ArticleRow(article: Article, index: Int, count: Int, dataSource: DataSource,
             time.isNotEmpty() -> "${article.feedName} \u00B7 $time"
             else -> article.feedName
         }
+    // Room beside the text: row padding 14 + 8, the gap 8 and the 36 dp check button (and the eye).
+    val room = listWidthDp - 14f - 8f - 8f - 36f
+    val metaPicture =
+        remember(meta, room, accent, watched) {
+            WidgetBitmaps.text(context, meta, room - if (watched != null) 16f else 0f, 11f, accent, maxLines = 1)
+        }
+    val titlePicture =
+        remember(article.title, room, ink) {
+            WidgetBitmaps.text(context, article.title, room, 14f, ink, maxLines = 2, weight = 600)
+        }
 
-    Box(modifier = GlanceModifier.fillMaxWidth().padding(bottom = 3.dp)) {
-        Box(modifier = GlanceModifier.fillMaxWidth()) {
-            Image(
-                provider = ImageProvider(shape),
-                contentDescription = null,
-                colorFilter = ColorFilter.tint(fill),
-                contentScale = androidx.glance.layout.ContentScale.FillBounds,
-                modifier = GlanceModifier.fillMaxSize(),
-            )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier =
-                    GlanceModifier.fillMaxWidth()
-                        .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)
-                        .clickable(
-                            actionStartActivity<MainActivity>(makeActionParameters(article, dataSource))
-                        ),
-            ) {
-                Column(modifier = GlanceModifier.defaultWeight()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (watched != null) {
-                            Image(
-                                provider = ImageProvider(R.drawable.ic_digest_watch),
-                                contentDescription = null,
-                                colorFilter = ColorFilter.tint(accent),
-                                modifier = GlanceModifier.size(12.dp),
-                            )
-                            Spacer(GlanceModifier.width(4.dp))
-                        }
-                        Text(
-                            text = meta,
-                            style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = accent),
-                            maxLines = 1,
+    Box(modifier = GlanceModifier.fillMaxWidth().padding(bottom = 4.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier =
+                GlanceModifier.fillMaxWidth()
+                    .background(fill)
+                    .cornerRadius(18.dp)
+                    .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)
+                    .clickable(actionStartActivity<MainActivity>(makeActionParameters(article, dataSource))),
+        ) {
+            Column(modifier = GlanceModifier.defaultWeight()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (watched != null) {
+                        Image(
+                            provider = ImageProvider(R.drawable.ic_digest_watch),
+                            contentDescription = null,
+                            colorFilter = ColorFilter.tint(accentColor),
+                            modifier = GlanceModifier.size(12.dp),
                         )
+                        Spacer(GlanceModifier.width(4.dp))
                     }
-                    Text(
-                        text = article.title,
-                        style =
-                            TextStyle(
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = ink,
-                                fontFamily = fontFamily(theme),
-                            ),
-                        maxLines = 2,
-                    )
+                    PictureImage(metaPicture)
                 }
-                Spacer(GlanceModifier.width(8.dp))
-                RoundIcon(
-                    icon = R.drawable.ic_widget_check,
-                    description = context.getString(R.string.widget_mark_read),
-                    size = 36.dp,
-                    background = colors.surface,
-                    tint = colors.primary,
-                    modifier =
-                        GlanceModifier.clickable(
-                            actionRunCallback<MarkReadAction>(
-                                actionParametersOf(ActionParameters.Key<String>(ExtraName.ARTICLE_ID) to article.id)
-                            )
-                        ),
-                )
+                PictureImage(titlePicture, article.title)
             }
+            Spacer(GlanceModifier.width(8.dp))
+            RoundIcon(
+                icon = R.drawable.ic_widget_check,
+                description = context.getString(R.string.widget_mark_read),
+                size = 36.dp,
+                background = colors.surface,
+                tint = colors.primary,
+                modifier =
+                    GlanceModifier.clickable(
+                        actionRunCallback<MarkReadAction>(
+                            actionParametersOf(ActionParameters.Key<String>(ExtraName.ARTICLE_ID) to article.id)
+                        )
+                    ),
+            )
         }
     }
 }

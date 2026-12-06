@@ -81,6 +81,9 @@ private fun ShortcutsContent() {
     val size = LocalSize.current
     val colors = GlanceTheme.colors
     val button = minOf(size.height - 16.dp, 52.dp)
+    val label = androidx.compose.runtime.remember(colors) {
+        WidgetBitmaps.text(context, context.getString(R.string.shortcut_triage), 120f, 15f, colors.onPrimary.argb(context), maxLines = 1)
+    }
 
     fun open(action: Shortcut): Action = actionStartActivity(BriefShortcuts.intent(context, action))
 
@@ -108,11 +111,7 @@ private fun ShortcutsContent() {
                     modifier = GlanceModifier.size(20.dp),
                 )
                 Spacer(GlanceModifier.width(8.dp))
-                Text(
-                    context.getString(R.string.shortcut_triage),
-                    style = TextStyle(color = colors.onPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold),
-                    maxLines = 1,
-                )
+                PictureImage(label)
             }
         }
         RoundButton(R.drawable.ic_widget_unread, context.getString(R.string.shortcut_unread), button, open(Shortcut.Unread))

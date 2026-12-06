@@ -160,6 +160,12 @@ fun ArticleCard(
     val textSp = if (size.height >= 150.dp) 18f else 15f
     val lines = ((size.height.value - 28f - 34f) / (textSp * 1.3f)).toInt().coerceIn(2, 7)
 
+    val chipFill = if (onImage) 0x66000000 else colors.primary.argb(context)
+    val chipInk = if (onImage) Color.White.toArgb() else colors.onPrimary.argb(context)
+    val chip =
+        remember(article?.feedName, chipFill, chipInk, textWidth) {
+            article?.let { WidgetBitmaps.chip(context, it.feedName, 11f, chipFill, chipInk, textWidth.value) }
+        }
     val headline =
         remember(article?.title, textWidth, ink, textSp, lines) {
             WidgetBitmaps.text(
@@ -168,7 +174,7 @@ fun ArticleCard(
                 textWidth.value,
                 textSp,
                 ink,
-                serif = article != null,
+                weight = 650,
                 maxLines = lines,
                 lineHeight = 1.1f,
             )
@@ -212,38 +218,10 @@ fun ArticleCard(
 
             Column(GlanceModifier.padding(pad)) {
                 if (article != null) {
-                    // The feed and how long ago, on a pill.
-                    Box(contentAlignment = Alignment.Center) {
-                        Image(
-                            provider = ImageProvider(R.drawable.widget_pill),
-                            contentDescription = null,
-                            colorFilter =
-                                androidx.glance.ColorFilter.tint(
-                                    if (onImage) ColorProvider(Color(0x66000000)) else colors.primary
-                                ),
-                            contentScale = ContentScale.FillBounds,
-                            modifier = GlanceModifier.fillMaxSize(),
-                        )
-                        Text(
-                            article.feedName,
-                            style =
-                                TextStyle(
-                                    color = if (onImage) ColorProvider(Color.White) else colors.onPrimary,
-                                    fontFamily = FontFamily.SansSerif,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                ),
-                            maxLines = 1,
-                            modifier = GlanceModifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        )
-                    }
+                    chip?.let { PictureImage(it) }
                     Spacer(GlanceModifier.size(6.dp))
                 }
-                Image(
-                    provider = ImageProvider(headline),
-                    contentDescription = article?.title,
-                    modifier = GlanceModifier.wrapContentSize(),
-                )
+                PictureImage(headline, article?.title)
             }
         }
     }

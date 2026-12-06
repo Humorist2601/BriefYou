@@ -192,8 +192,8 @@ constructor(
     }
 
     companion object {
-        /** Brief You: how many headlines the Headlines widget keeps ready for a tall size. */
-        const val LIST_LIMIT = 40
+        /** Brief You: how many headlines the Headlines widget keeps ready for a tall size (each is a picture, so not more). */
+        const val LIST_LIMIT = 15
 
         fun get(context: Context): WidgetRepository {
             return EntryPointAccessors.fromApplication(

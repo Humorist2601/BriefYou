@@ -112,11 +112,11 @@ private fun UnreadContent(summary: UnreadSummary) {
         WidgetBitmaps.cookieCount(context, cookieDp.value, countText, cookieColor, onCookie)
     }
     val word = remember(textWidth, ink, short) {
-        WidgetBitmaps.text(context, context.getString(R.string.widget_unread_word), textWidth.value, if (short) 17f else 22f, ink, serif = false, maxLines = 1)
+        WidgetBitmaps.text(context, context.getString(R.string.widget_unread_word), textWidth.value, if (short) 17f else 22f, ink, maxLines = 1)
     }
     val line = waitedText(context, summary)
     val sub = remember(textWidth, ink, line, short) {
-        WidgetBitmaps.text(context, line, textWidth.value, if (short) 11f else 13f, (ink and 0x00FFFFFF) or 0xB3000000.toInt(), serif = false, maxLines = 2)
+        WidgetBitmaps.text(context, line, textWidth.value, if (short) 11f else 13f, (ink and 0x00FFFFFF) or 0xB3000000.toInt(), maxLines = 2, weight = 600)
     }
 
     Box(
@@ -138,8 +138,8 @@ private fun UnreadContent(summary: UnreadSummary) {
             )
         }
         val texts: @Composable () -> Unit = {
-            Image(provider = ImageProvider(word), contentDescription = null)
-            Image(provider = ImageProvider(sub), contentDescription = null)
+            PictureImage(word)
+            PictureImage(sub)
         }
         if (wide) {
             Row(
