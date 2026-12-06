@@ -9,6 +9,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
@@ -79,10 +81,29 @@ fun UpdateDialog(
             }
         },
         text = {
-            SelectionContainer {
-                Text(
-                    text = newVersionLog,
-                )
+            Column {
+                // Brief You: a progress bar while the update downloads (a moving one until the size is known).
+                val progress = downloadingState as? com.ay.briefyou.brief.update.UpdateDownload.State.Downloading
+                if (progress != null) {
+                    val pct = progress.percent
+                    if (pct != null) {
+                        androidx.compose.material3.LinearProgressIndicator(
+                            progress = { pct / 100f },
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+                            strokeCap = androidx.compose.ui.graphics.StrokeCap.Round,
+                        )
+                    } else {
+                        androidx.compose.material3.LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+                            strokeCap = androidx.compose.ui.graphics.StrokeCap.Round,
+                        )
+                    }
+                }
+                SelectionContainer {
+                    Text(
+                        text = newVersionLog,
+                    )
+                }
             }
         },
         confirmButton = {
