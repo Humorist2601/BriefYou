@@ -883,7 +883,7 @@
     <string name="feeds_filter_all">All %1$d</string>
     <string name="feeds_filter_notifying">Notifying %1$d</string>
     <string name="feeds_all">All feeds</string>
-    <string name="feeds_all_desc">Switch notifications on or off for every feed</string>
+    <string name="feeds_all_desc">Switch a setting for every feed</string>
     <string name="feed_line_notifying">Notifying</string>
     <string name="feed_line_off">Off</string>
     <string name="ai_remove_model">Remove model</string>

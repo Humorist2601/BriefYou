@@ -2,7 +2,20 @@ package com.ay.briefyou.brief.notifications
 
 import android.content.Intent
 import android.provider.Settings
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.automirrored.outlined.Article
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
@@ -103,6 +116,39 @@ constructor(
     fun set(feed: Feed, on: Boolean) {
         viewModelScope.launch(ioDispatcher) { rssService.get().updateFeed(feed.copy(isNotification = on)) }
     }
+
+    // Full content and In browser exclude each other (as in the feed's own options sheet).
+    fun setFull(feed: Feed, on: Boolean) {
+        viewModelScope.launch(ioDispatcher) {
+            rssService.get().updateFeed(feed.copy(isFullContent = on, isBrowser = if (on) false else feed.isBrowser))
+        }
+    }
+
+    fun setBrowser(feed: Feed, on: Boolean) {
+        viewModelScope.launch(ioDispatcher) {
+            rssService.get().updateFeed(feed.copy(isBrowser = on, isFullContent = if (on) false else feed.isFullContent))
+        }
+    }
+
+    fun setAllFull(on: Boolean) {
+        val all = rows.value.orEmpty().map { it.feed }
+        viewModelScope.launch(ioDispatcher) {
+            all.filter { it.isFullContent != on }.forEach { setFullNow(it, on) }
+        }
+    }
+
+    fun setAllBrowser(on: Boolean) {
+        val all = rows.value.orEmpty().map { it.feed }
+        viewModelScope.launch(ioDispatcher) {
+            all.filter { it.isBrowser != on }.forEach { setBrowserNow(it, on) }
+        }
+    }
+
+    private suspend fun setFullNow(feed: Feed, on: Boolean) =
+        rssService.get().updateFeed(feed.copy(isFullContent = on, isBrowser = if (on) false else feed.isBrowser))
+
+    private suspend fun setBrowserNow(feed: Feed, on: Boolean) =
+        rssService.get().updateFeed(feed.copy(isBrowser = on, isFullContent = if (on) false else feed.isFullContent))
 }
 
 /**
@@ -232,27 +278,38 @@ fun NotificationsPage(onBack: () -> Unit, viewModel: NotificationsViewModel = hi
                     item {
                         com.ay.briefyou.brief.ui.SettingGroup {
                             if (!onlyNotifying) {
-                                val everyone = all.isNotEmpty() && all.all { it.feed.isNotification }
-                                SettingItem(
+                                val fs = all.map { it.feed }
+                                FeedToggleRow(
                                     title = stringResource(R.string.feeds_all),
                                     desc = stringResource(R.string.feeds_all_desc),
-                                    onClick = { viewModel.setAll(!everyone) },
-                                ) {
-                                    BYSwitch(activated = everyone) { viewModel.setAll(!everyone) }
-                                }
+                                    full = fs.isNotEmpty() && fs.all { it.isFullContent },
+                                    browser = fs.isNotEmpty() && fs.all { it.isBrowser },
+                                    notify = fs.isNotEmpty() && fs.all { it.isNotification },
+                                    onFull = { viewModel.setAllFull(it) },
+                                    onBrowser = { viewModel.setAllBrowser(it) },
+                                    onNotify = { viewModel.setAll(it) },
+                                )
                             }
                             shown.forEach { row ->
-                                SettingItem(
+                                FeedToggleRow(
                                     title = row.feed.name,
-                                    desc = feedLine(row),
+                                    desc = row.group.takeIf { it.isNotBlank() },
+                                    icon = {
+                                        com.ay.briefyou.ui.component.FeedIcon(
+                                            feedName = row.feed.name,
+                                            iconUrl = row.feed.icon,
+                                            size = 40.dp,
+                                        )
+                                    },
+                                    full = row.feed.isFullContent,
+                                    browser = row.feed.isBrowser,
+                                    notify = row.feed.isNotification,
+                                    onFull = { viewModel.setFull(row.feed, it) },
+                                    onBrowser = { viewModel.setBrowser(row.feed, it) },
+                                    onNotify = { viewModel.set(row.feed, it) },
+                                    // The name and icon still open the feed's own sheet (group, icon, delete…).
                                     onClick = { scope.launch { feedOptionViewModel.fetchFeed(row.feed.id); feedSheet.show() } },
-                                ) {
-                                    androidx.compose.material3.Icon(
-                                        imageVector = if (row.feed.isNotification) Icons.Outlined.Notifications else Icons.Outlined.NotificationsOff,
-                                        contentDescription = null,
-                                        tint = if (row.feed.isNotification) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
+                                )
                             }
                         }
                         Tips(text = stringResource(R.string.notifications_tips))
@@ -268,15 +325,99 @@ fun NotificationsPage(onBack: () -> Unit, viewModel: NotificationsViewModel = hi
     com.ay.briefyou.ui.page.home.feeds.drawer.feed.FeedOptionDrawer(drawerState = feedSheet)
 }
 
-/** "Technology · Full content · In browser · Notifying": what the feed is set to, so the list says it without opening each one. */
+/**
+ * A feed row: its icon, name and group, and three round buttons that switch what the feed is set to,
+ * right in the list: Full content, In browser, Notifications. On = filled, off = outlined.
+ */
 @Composable
-private fun feedLine(row: NotifyRow): String =
-    listOfNotNull(
-        row.group.takeIf { it.isNotBlank() },
-        stringResource(R.string.feed_line_full).takeIf { row.feed.isFullContent },
-        stringResource(R.string.feed_line_browser).takeIf { row.feed.isBrowser },
-        stringResource(if (row.feed.isNotification) R.string.feed_line_notifying else R.string.feed_line_off),
-    ).joinToString(" \u00B7 ")
+private fun FeedToggleRow(
+    title: String,
+    desc: String?,
+    icon: (@Composable () -> Unit)? = null,
+    full: Boolean,
+    browser: Boolean,
+    notify: Boolean,
+    onFull: (Boolean) -> Unit,
+    onBrowser: (Boolean) -> Unit,
+    onNotify: (Boolean) -> Unit,
+    onClick: (() -> Unit)? = null,
+) {
+    androidx.compose.foundation.layout.Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = if (icon != null) 12.dp else 20.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+    ) {
+        androidx.compose.foundation.layout.Row(
+            modifier = Modifier
+                .weight(1f)
+                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+        ) {
+            icon?.invoke()
+            androidx.compose.foundation.layout.Column(modifier = Modifier.weight(1f)) {
+                androidx.compose.material3.Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 16.sp),
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+                if (desc != null) {
+                    androidx.compose.material3.Text(
+                        text = desc,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
+            RoundToggle(
+                on = full,
+                icon = Icons.AutoMirrored.Outlined.Article,
+                label = stringResource(R.string.feed_line_full),
+                onChange = onFull,
+            )
+            RoundToggle(
+                on = browser,
+                icon = Icons.Outlined.Language,
+                label = stringResource(R.string.feed_line_browser),
+                onChange = onBrowser,
+            )
+            RoundToggle(
+                on = notify,
+                icon = if (notify) Icons.Outlined.Notifications else Icons.Outlined.NotificationsOff,
+                label = stringResource(R.string.feed_line_notifying),
+                onChange = onNotify,
+            )
+        }
+    }
+}
+
+@Composable
+private fun RoundToggle(on: Boolean, icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onChange: (Boolean) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    androidx.compose.foundation.layout.Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(if (on) colors.primary else Color.Transparent)
+            .then(if (on) Modifier else Modifier.border(1.dp, colors.outlineVariant, CircleShape))
+            .toggleable(value = on, role = Role.Switch, onValueChange = onChange),
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.material3.Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = if (on) colors.onPrimary else colors.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
 
 private fun openAndroidSettings(context: android.content.Context) {
     runCatching {
