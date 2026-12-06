@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
@@ -33,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.automirrored.outlined.Article
 import androidx.compose.material.icons.automirrored.outlined.ViewList
 import com.ay.briefyou.infrastructure.preference.LocalFlowArticleListImage
@@ -140,41 +142,30 @@ fun ColorAndStylePage(
                     Spacer(modifier = Modifier.height(24.dp))
                 }
                 item {
-                    BlockRadioButton(
+                    ColorTabs(
                         selected = radioButtonSelected,
                         onSelected = { radioButtonSelected = it },
-                        itemRadioGroups = listOf(
-                            BlockRadioGroupButtonItem(
-                                text = stringResource(R.string.wallpaper_colors),
-                                onClick = {},
-                            ) {
-                                Palettes(
-                                    context = context,
-                                    palettes = wallpaperTonalPalettes.run {
-                                        if (this.size > 5) {
-                                            this.subList(5, wallpaperTonalPalettes.size)
-                                        } else {
-                                            emptyList()
-                                        }
-                                    },
-                                    themeIndex = themeIndex,
-                                    themeIndexPrefix = 5,
-                                    customPrimaryColor = customPrimaryColor,
-                                )
-                            },
-                            BlockRadioGroupButtonItem(
-                                text = stringResource(R.string.basic_colors),
-                                onClick = {},
-                            ) {
-                                Palettes(
-                                    context = context,
-                                    themeIndex = themeIndex,
-                                    palettes = wallpaperTonalPalettes.subList(0, 5),
-                                    customPrimaryColor = customPrimaryColor,
-                                )
-                            },
-                        ),
-                    )
+                        labels = listOf(stringResource(R.string.wallpaper_colors), stringResource(R.string.basic_colors)),
+                    ) { tab ->
+                        if (tab == 0) {
+                            Palettes(
+                                context = context,
+                                palettes = wallpaperTonalPalettes.run {
+                                    if (this.size > 5) this.subList(5, wallpaperTonalPalettes.size) else emptyList()
+                                },
+                                themeIndex = themeIndex,
+                                themeIndexPrefix = 5,
+                                customPrimaryColor = customPrimaryColor,
+                            )
+                        } else {
+                            Palettes(
+                                context = context,
+                                themeIndex = themeIndex,
+                                palettes = wallpaperTonalPalettes.subList(0, 5),
+                                customPrimaryColor = customPrimaryColor,
+                            )
+                        }
+                    }
                     Spacer(modifier = Modifier.height(24.dp))
                 }
                 item {
@@ -402,28 +393,30 @@ fun Palettes(
             )
         }
     } else {
-        Row(
-            modifier = Modifier
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            palettes.forEachIndexed { index, palette ->
-                val isCustom = index == palettes.lastIndex && themeIndexPrefix == 0
-                val i = themeIndex - themeIndexPrefix
-                SelectableMiniPalette(
-                    selected = if (i >= palettes.size) i == 0 else i == index,
-                    isCustom = isCustom,
-                    onClick = {
-                        if (isCustom) {
-                            customColorValue = customPrimaryColor
-                            addDialogVisible = true
-                        } else {
-                            ThemeIndexPreference.put(context, scope, themeIndexPrefix + index)
-                        }
-                    },
-                    palette = if (isCustom) tonalPalettes else palette
-                )
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            val gap = 8.dp
+            val count = palettes.size
+            // Tiles share the width (never bigger than 88 dp), so the four presets and the custom one fit on a line.
+            val tile = minOf(88.dp, (maxWidth - gap * (count - 1)) / count)
+            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                palettes.forEachIndexed { index, palette ->
+                    val isCustom = index == palettes.lastIndex && themeIndexPrefix == 0
+                    val i = themeIndex - themeIndexPrefix
+                    SelectableMiniPalette(
+                        modifier = Modifier.size(tile),
+                        selected = if (i >= palettes.size) i == 0 else i == index,
+                        isCustom = isCustom,
+                        onClick = {
+                            if (isCustom) {
+                                customColorValue = customPrimaryColor
+                                addDialogVisible = true
+                            } else {
+                                ThemeIndexPreference.put(context, scope, themeIndexPrefix + index)
+                            }
+                        },
+                        palette = if (isCustom) tonalPalettes else palette,
+                    )
+                }
             }
         }
     }
@@ -460,7 +453,7 @@ fun SelectableMiniPalette(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(20.dp),
         color = if (isCustom) {
             MaterialTheme.colorScheme.primaryContainer
                 .copy(0.5f) onDark MaterialTheme.colorScheme.onPrimaryContainer.copy(0.3f)
@@ -469,46 +462,79 @@ fun SelectableMiniPalette(
                 .inverseOnSurface onLight MaterialTheme.colorScheme.surfaceContainer
         },
     ) {
-        Surface(
-            modifier = Modifier
-                .clickable { onClick() }
-                .padding(16.dp)
-                .size(48.dp),
-            shape = CircleShape,
-            color = palette primary 90,
-        ) {
-            Box {
-                Surface(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .offset((-24).dp, 24.dp),
-                    color = palette tertiary 90,
-                ) {}
-                Surface(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .offset(24.dp, 24.dp),
-                    color = palette secondary 60,
-                ) {}
-                AnimatedVisibility(
-                    visible = selected,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary),
-                    enter = fadeIn() + expandIn(expandFrom = Alignment.Center),
-                    exit = shrinkOut(shrinkTowards = Alignment.Center) + fadeOut()
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Check,
-                        contentDescription = "Checked",
+        Box(Modifier.fillMaxSize().clickable { onClick() }.padding(14.dp), contentAlignment = Alignment.Center) {
+            Surface(
+                modifier = Modifier.fillMaxSize().aspectRatio(1f),
+                shape = CircleShape,
+                color = palette primary 90,
+            ) {
+                Box {
+                    val lowerLeft = palette tertiary 90
+                    val lowerRight = palette secondary 60
+                    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                        drawRect(lowerLeft, topLeft = androidx.compose.ui.geometry.Offset(0f, size.height / 2), size = androidx.compose.ui.geometry.Size(size.width / 2, size.height / 2))
+                        drawRect(lowerRight, topLeft = androidx.compose.ui.geometry.Offset(size.width / 2, size.height / 2), size = androidx.compose.ui.geometry.Size(size.width / 2, size.height / 2))
+                    }
+                    // The chosen one shows a check; the custom one, when not chosen, a plus (tap to pick any color).
+                    val showMark = selected || isCustom
+                    AnimatedVisibility(
+                        visible = showMark,
                         modifier = Modifier
-                            .padding(8.dp)
-                            .size(16.dp),
-                        tint = MaterialTheme.colorScheme.surface
-                    )
+                            .align(Alignment.Center)
+                            .fillMaxSize(0.5f)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary),
+                        enter = fadeIn() + expandIn(expandFrom = Alignment.Center),
+                        exit = shrinkOut(shrinkTowards = Alignment.Center) + fadeOut()
+                    ) {
+                        Icon(
+                            imageVector = if (selected && !isCustom) Icons.Outlined.Check else if (selected) Icons.Outlined.Check else Icons.Outlined.Add,
+                            contentDescription = if (isCustom) "Custom color" else "Checked",
+                            modifier = Modifier.padding(4.dp),
+                            tint = MaterialTheme.colorScheme.surface
+                        )
+                    }
                 }
             }
         }
     }
+}
+
+/** Brief You: the two color tabs as round pills (the chosen one filled), then the chosen tab's tiles. */
+@Composable
+private fun ColorTabs(
+    selected: Int,
+    onSelected: (Int) -> Unit,
+    labels: List<String>,
+    content: @Composable (Int) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        labels.forEachIndexed { i, label ->
+            val on = i == selected
+            val bg by androidx.compose.animation.animateColorAsState(
+                if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                label = "tabBg",
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .clip(CircleShape)
+                    .background(bg)
+                    .clickable { onSelected(i) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    content(selected)
 }
