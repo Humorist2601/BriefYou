@@ -48,7 +48,7 @@ fun ListsPagePreview(groupListExpand: Boolean) {
         // when expanded) would vanish into it: a tone up.
         GroupWithFeedsContainer(shape = groupShape(0, 1), top = Group.Gap, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
             GroupItem(isExpanded = { groupListExpand }, group = generateGroupPreview(), count = 3)
-            FeedItem(feed = generateFeedPreview(), isLastItem = { true }, isExpanded = { groupListExpand })
+            FeedItem(feed = generateFeedPreview(), isFirstItem = true, isLastItem = { true }, isExpanded = { groupListExpand })
         }
         Spacer(Modifier.height(8.dp))
         // The first is unread with a picture; the second is read (dimmed by the read indicator
@@ -136,7 +136,10 @@ private fun DayCyclePicture() {
         label = "t",
     )
     androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-        val night = (kotlin.math.sin(t * 2 * Math.PI).toFloat() * 0.5f + 0.5f) // 0 day .. 1 night
+        // The sun rises on the left, crosses the sky and sets on the right; the moon does the same half a turn later.
+        val angle = t * 2 * Math.PI
+        val sunUp = kotlin.math.sin(angle).toFloat() // 1 at noon, -1 at midnight
+        val night = (0.5f - sunUp * 0.8f).coerceIn(0f, 1f) // 0 day .. 1 night
         val dayTop = androidx.compose.ui.graphics.Color(0xFF7FA6D8)
         val dayBottom = androidx.compose.ui.graphics.Color(0xFFE8CFA0)
         val nightTop = androidx.compose.ui.graphics.Color(0xFF1B2440)
@@ -149,15 +152,13 @@ private fun DayCyclePicture() {
                 )
             )
         )
-        // The sun sets and the moon rises along the same arc.
-        val angle = t * 2 * Math.PI
-        val cx = size.width * (0.5f + 0.3f * kotlin.math.cos(angle).toFloat())
-        val cy = size.height * (0.55f - 0.35f * kotlin.math.sin(angle).toFloat())
-        drawCircle(
-            androidx.compose.ui.graphics.lerp(androidx.compose.ui.graphics.Color(0xFFF6DD7A), androidx.compose.ui.graphics.Color(0xFFE9ECF5), night),
-            radius = size.width * 0.11f,
-            center = androidx.compose.ui.geometry.Offset(cx, cy),
-        )
+        fun body(a: Double, color: androidx.compose.ui.graphics.Color) {
+            val cx = size.width * (0.5f - 0.3f * kotlin.math.cos(a).toFloat())
+            val cy = size.height * (0.55f - 0.35f * kotlin.math.sin(a).toFloat())
+            drawCircle(color, radius = size.width * 0.11f, center = androidx.compose.ui.geometry.Offset(cx, cy))
+        }
+        body(angle, androidx.compose.ui.graphics.Color(0xFFF6DD7A))
+        body(angle + Math.PI, androidx.compose.ui.graphics.Color(0xFFE9ECF5))
         val hill = androidx.compose.ui.graphics.lerp(androidx.compose.ui.graphics.Color(0xFF4F7A8C), androidx.compose.ui.graphics.Color(0xFF1F2E3C), night)
         val path = androidx.compose.ui.graphics.Path().apply {
             moveTo(0f, size.height)
