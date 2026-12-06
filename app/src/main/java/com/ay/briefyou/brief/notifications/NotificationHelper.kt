@@ -326,7 +326,7 @@ constructor(
         val watched = entries.mapNotNull { e -> WatchedWords.match(e.title)?.let { e to it } }
 
         // Groups by size, the biggest first (a watched word has its own block on top).
-        val bundles =
+        val shownBundles =
             entries
                 .groupBy { it.groupId }
                 .map { (gid, list) ->
@@ -342,6 +342,15 @@ constructor(
                     )
                 }
                 .sortedWith(compareByDescending<Bundle> { it.count }.thenByDescending { it.newest.date })
+        // Groups whose articles are all older than the headlines kept (a big first sync): counted, listed last, without a headline.
+        val extraBundles =
+            counts.filter { (gid, c) -> c > 0 && shownBundles.none { it.groupId == gid } }
+                .map { (gid, c) ->
+                    val name = runCatching { groupDao.queryById(gid)?.name }.getOrNull().orEmpty().ifBlank { fallbackName }
+                    Bundle(gid, name, c, Entry("", "", "", 0L, gid, name), emptyList())
+                }
+                .sortedByDescending { it.count }
+        val bundles = shownBundles + extraBundles
 
         val watchedWords = watched.map { it.second }.distinctBy { it.lowercase() }
         val watchedLine =
@@ -455,8 +464,9 @@ constructor(
         watchedLine: String?,
         format: NumberFormat,
     ): NotificationCompat.MessagingStyle {
-        val rows = bundles.take(if (total == 1) 1 else if (watchedLine != null) MAX_ROWS_WATCHED else MAX_ROWS)
-        val left = if (total == 1) emptyList() else bundles.drop(rows.size)
+        // Groups without a headline (only counted) never get a message of their own; they go into the "+N groups" one.
+        val rows = bundles.filter { it.feeds.isNotEmpty() }.take(if (total == 1) 1 else if (watchedLine != null) MAX_ROWS_WATCHED else MAX_ROWS)
+        val left = if (total == 1) emptyList() else bundles.filter { it !in rows }
         val icons =
             withContext(Dispatchers.IO) {
                 val byGroup = rows.mapNotNull { b -> avatar(GroupIcons.peek(context, b.groupId), R.drawable.ic_digest_folder, null)?.let { b.groupId to it } }.toMap()
@@ -469,7 +479,8 @@ constructor(
         val paint = textPaint()
         // The messages' text starts where the title does (the avatar sits to its left), so it has the whole text column.
         val room = textRoom()
-        fun cut(text: String) = TextUtils.ellipsize(text, paint, room, TextUtils.TruncateAt.END).toString()
+        // One line each: a line break or a run of spaces in a title or name would add lines the height has no room for.
+        fun cut(text: String) = TextUtils.ellipsize(text.replace(Regex("\\s+"), " ").trim(), paint, room, TextUtils.TruncateAt.END).toString()
 
         val me = Person.Builder().setName(context.applicationInfo.loadLabel(context.packageManager).toString()).build()
         val style = NotificationCompat.MessagingStyle(me).setConversationTitle(title).setGroupConversation(true)
