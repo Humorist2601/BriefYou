@@ -930,4 +930,28 @@
     <string name="filters_hint_watched">Articles with a watched word in the title are highlighted and never muted.</string>
     <string name="settings_line_backup_last">Last backup %1$s</string>
     <string name="settings_line_sync_errors">%1$d sync errors kept</string>
+    <string name="widget_unread_label">Unread count</string>
+    <string name="widget_unread_description">How many articles are waiting and how long the oldest has waited</string>
+    <string name="widget_headlines_label">Headlines</string>
+    <string name="widget_headlines_description">The latest unread headlines. Mark one read right from the widget.</string>
+    <string name="widget_card_label">Article card</string>
+    <string name="widget_card_description">The latest unread article with its picture</string>
+    <string name="widget_shortcuts_label">Shortcuts</string>
+    <string name="widget_shortcuts_description">Triage, Unread, Starred and Sync in one tap</string>
+    <string name="widget_unread_word">unread</string>
+    <string name="widget_header_count">%1$d unread</string>
+    <string name="widget_all_caught_up">All caught up</string>
+    <string name="widget_all_caught_up_desc">Nothing is waiting. New articles show up here.</string>
+    <string name="widget_more">+%1$d more</string>
+    <string name="widget_mark_read">Mark as read</string>
+    <string name="widget_refresh">Refresh</string>
+    <string name="widget_fresh">all of them are fresh</string>
+    <plurals name="widget_waited_days">
+        <item quantity="one">oldest waited %1$d day</item>
+        <item quantity="other">oldest waited %1$d days</item>
+    </plurals>
+    <plurals name="widget_waited_hours">
+        <item quantity="one">oldest waited %1$d hour</item>
+        <item quantity="other">oldest waited %1$d hours</item>
+    </plurals>
 </resources>

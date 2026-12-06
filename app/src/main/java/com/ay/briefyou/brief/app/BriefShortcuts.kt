@@ -40,6 +40,8 @@ object BriefShortcuts {
         Gist("gist"),
         Unread("unread"),
         Sync("sync"),
+        /** Only from the Shortcuts widget: the Starred list. */
+        Starred("starred"),
     }
 
     private const val ACTION_PREFIX = "com.ay.briefyou.brief.shortcut."
@@ -49,7 +51,7 @@ object BriefShortcuts {
 
     @EntryPoint
     @InstallIn(SingletonComponent::class)
-    internal interface Dependencies {
+    interface Dependencies {
         fun filterStateUseCase(): FilterStateUseCase
 
         fun rssService(): RssService
@@ -112,7 +114,16 @@ object BriefShortcuts {
                         Toast.makeText(context, R.string.shortcut_syncing, Toast.LENGTH_SHORT).show()
                     }
                     else -> {
-                        deps.filterStateUseCase().init(feedId = null, groupId = null)
+                        if (action == Action.Starred) {
+                            deps.filterStateUseCase().updateFilterState(
+                                feed = null,
+                                group = null,
+                                filter = com.ay.briefyou.domain.model.general.Filter.Starred,
+                                searchContent = null,
+                            )
+                        } else {
+                            deps.filterStateUseCase().init(feedId = null, groupId = null)
+                        }
                         // Back to Feeds, then the list on top (where the list opens normally).
                         while (backStack.size > 1 && backStack.last() != Route.Feeds) {
                             backStack.removeAt(backStack.lastIndex)

@@ -21,6 +21,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
@@ -106,11 +107,20 @@ constructor(
     private fun getArticles(dataSource: DataSource): Flow<List<Article>> =
         when (dataSource) {
             is DataSource.Account ->
-                articleDao.queryLatestUnreadArticles(accountId = dataSource.accountId)
+                articleDao.queryLatestUnreadArticles(
+                    accountId = dataSource.accountId,
+                    limit = LIST_LIMIT,
+                )
             is DataSource.Feed ->
-                articleDao.queryLatestUnreadArticlesFromFeed(feedId = dataSource.feedId)
+                articleDao.queryLatestUnreadArticlesFromFeed(
+                    feedId = dataSource.feedId,
+                    limit = LIST_LIMIT,
+                )
             is DataSource.Group ->
-                articleDao.queryLatestUnreadArticlesFromGroup(groupId = dataSource.groupId)
+                articleDao.queryLatestUnreadArticlesFromGroup(
+                    groupId = dataSource.groupId,
+                    limit = LIST_LIMIT,
+                )
         }.map { items ->
             items.map { (article, feed) ->
                 Article(
@@ -118,12 +128,20 @@ constructor(
                     imgUrl = FeedContent.listImage(article.img, article.link), // Brief You
                     feedName = feed.name,
                     id = article.id,
+                    date = article.date.time,
                 )
             }
         }
 
+    private fun getUnreadTotal(dataSource: DataSource): Flow<Int> =
+        when (dataSource) {
+            is DataSource.Account -> articleDao.queryUnreadTotal(dataSource.accountId)
+            is DataSource.Feed -> articleDao.queryUnreadTotalOfFeed(dataSource.feedId)
+            is DataSource.Group -> articleDao.queryUnreadTotalOfGroup(dataSource.groupId)
+        }
+
     fun getData(dataSource: DataSource): Flow<WidgetData> {
-        return getArticles(dataSource).map { articles ->
+        return combine(getArticles(dataSource), getUnreadTotal(dataSource)) { articles, total ->
             val title =
                 when (dataSource) {
                     is DataSource.Account -> context.getString(R.string.unread)
@@ -134,7 +152,18 @@ constructor(
                         groupDao.queryById(dataSource.groupId)?.name
                             ?: context.getString(R.string.unread)
                 }
-            WidgetData(title, articles)
+            WidgetData(title, articles, total)
+        }
+    }
+
+    /** Brief You: the Unread widget's numbers: how many unread, and when the oldest was published. */
+    fun unreadSummary(): Flow<UnreadSummary> {
+        val accountId = accountService.getCurrentAccountId()
+        return combine(
+            articleDao.queryUnreadTotal(accountId),
+            articleDao.queryOldestUnreadDate(accountId),
+        ) { count, oldest ->
+            UnreadSummary(count, if (count > 0) oldest else null)
         }
     }
 
@@ -163,6 +192,9 @@ constructor(
     }
 
     companion object {
+        /** Brief You: how many headlines the Headlines widget keeps ready for a tall size. */
+        const val LIST_LIMIT = 40
+
         fun get(context: Context): WidgetRepository {
             return EntryPointAccessors.fromApplication(
                     context.applicationContext,
@@ -175,11 +207,15 @@ constructor(
 
 data class NamedDataSource(val name: String, val dataSource: DataSource)
 
-data class WidgetData(val title: String, val articles: List<Article>)
+data class WidgetData(val title: String, val articles: List<Article>, val unreadTotal: Int = articles.size)
+
+/** Brief You: [count] unread articles; [oldest] is when the oldest was published (milliseconds), null when none. */
+data class UnreadSummary(val count: Int, val oldest: Long?)
 
 data class Article(
     val id: String,
     val title: String,
     val imgUrl: String? = null,
     val feedName: String,
+    val date: Long = 0L,
 )

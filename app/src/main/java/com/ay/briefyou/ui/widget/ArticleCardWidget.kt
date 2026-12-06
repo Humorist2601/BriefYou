@@ -11,6 +11,12 @@ import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
+import androidx.glance.Image
+import androidx.glance.LocalSize
+import androidx.compose.ui.graphics.toArgb
+import androidx.glance.layout.size
+import androidx.glance.layout.fillMaxWidth
+import androidx.glance.layout.wrapContentSize
 import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
 import androidx.glance.action.actionStartActivity
@@ -56,7 +62,7 @@ open class ArticleCardWidgetReceiver : GlanceAppWidgetReceiver() {
 }
 
 class ArticleCardWidget() : GlanceAppWidget() {
-    override val sizeMode: SizeMode = SizeMode.Single
+    override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun providePreview(context: Context, widgetCategory: Int) {
         runCatching {
@@ -139,16 +145,41 @@ fun ArticleCard(
 ) {
 
     val context = LocalContext.current
+    val size = LocalSize.current
+    val colors = GlanceTheme.colors
+    val onImage = bitmap != null
 
-    val titleColor =
-        if (bitmap != null) Color.White else GlanceTheme.colors.onSurface.getColor(context)
-
-    val feedColor =
-        if (bitmap != null) Color.White else GlanceTheme.colors.primary.getColor(context)
-
+    val ink = if (onImage) Color.White.toArgb() else colors.onPrimaryContainer.getColor(context).toArgb()
+    val top = colors.primaryContainer.getColor(context).toArgb()
+    val bottom = colors.surface.getColor(context).toArgb()
+    val shape = (ink and 0x00FFFFFF) or 0x1A000000
     val parameters = makeActionParameters(article, dataSource)
 
-    // create your AppWidget here
+    val pad = 14.dp
+    val textWidth = size.width - pad * 2
+    val textSp = if (size.height >= 150.dp) 18f else 15f
+    val lines = ((size.height.value - 28f - 34f) / (textSp * 1.3f)).toInt().coerceIn(2, 7)
+
+    val headline =
+        remember(article?.title, textWidth, ink, textSp, lines) {
+            WidgetBitmaps.text(
+                context,
+                article?.title ?: context.getString(R.string.widget_all_caught_up),
+                textWidth.value,
+                textSp,
+                ink,
+                serif = article != null,
+                maxLines = lines,
+                lineHeight = 1.1f,
+            )
+        }
+    val background =
+        if (onImage) null
+        else
+            remember(size, top, bottom, shape) {
+                WidgetBitmaps.hero(context, size.width.value, size.height.value, top, bottom, shape)
+            }
+
     WidgetContainer(modifier = modifier) {
         Box(
             contentAlignment = Alignment.BottomStart,
@@ -170,45 +201,49 @@ fun ArticleCard(
                         GlanceModifier.fillMaxSize()
                             .background(imageProvider = ImageProvider(R.drawable.scrim_gradient))
                 )
+            } else if (background != null) {
+                Image(
+                    provider = ImageProvider(background),
+                    contentDescription = null,
+                    contentScale = ContentScale.FillBounds,
+                    modifier = GlanceModifier.fillMaxSize(),
+                )
             }
 
-            Column(GlanceModifier.padding(12.dp)) {
-                if (article == null) {
-                    Text(
-                        context.getString(R.string.no_unread_articles),
-                        style =
-                            TextStyle(
-                                color = ColorProvider(feedColor),
-                                fontFamily = FontFamily.SansSerif,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                            ),
-                        modifier = GlanceModifier.padding(bottom = 8.dp, start = 4.dp),
-                    )
-                } else {
-                    Text(
-                        article.feedName,
-                        style =
-                            TextStyle(
-                                color = ColorProvider(feedColor),
-                                fontFamily = FontFamily.SansSerif,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                            ),
-                        maxLines = 1,
-                    )
-                    Text(
-                        article.title,
-                        style =
-                            TextStyle(
-                                color = ColorProvider(titleColor),
-                                fontFamily = FontFamily.Serif,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                            ),
-                        maxLines = 6,
-                    )
+            Column(GlanceModifier.padding(pad)) {
+                if (article != null) {
+                    // The feed and how long ago, on a pill.
+                    Box(contentAlignment = Alignment.Center) {
+                        Image(
+                            provider = ImageProvider(R.drawable.widget_pill),
+                            contentDescription = null,
+                            colorFilter =
+                                androidx.glance.ColorFilter.tint(
+                                    if (onImage) ColorProvider(Color(0x66000000)) else colors.primary
+                                ),
+                            contentScale = ContentScale.FillBounds,
+                            modifier = GlanceModifier.fillMaxSize(),
+                        )
+                        Text(
+                            article.feedName,
+                            style =
+                                TextStyle(
+                                    color = if (onImage) ColorProvider(Color.White) else colors.onPrimary,
+                                    fontFamily = FontFamily.SansSerif,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                            maxLines = 1,
+                            modifier = GlanceModifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                    Spacer(GlanceModifier.size(6.dp))
                 }
+                Image(
+                    provider = ImageProvider(headline),
+                    contentDescription = article?.title,
+                    modifier = GlanceModifier.wrapContentSize(),
+                )
             }
         }
     }

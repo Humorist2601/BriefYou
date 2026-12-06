@@ -1019,6 +1019,24 @@ interface ArticleDao {
     @Query("SELECT COUNT(*) FROM article WHERE accountId = :accountId AND isUnread = 1 AND date < :before")
     fun countUnreadBefore(accountId: Int, before: Long): kotlinx.coroutines.flow.Flow<Int>
 
+    /** Brief You: every unread article of an account (the widgets' count). */
+    @Query("SELECT COUNT(*) FROM article WHERE accountId = :accountId AND isUnread = 1")
+    fun queryUnreadTotal(accountId: Int): kotlinx.coroutines.flow.Flow<Int>
+
+    /** Brief You: every unread article of one feed (the widgets' count). */
+    @Query("SELECT COUNT(*) FROM article WHERE feedId = :feedId AND isUnread = 1")
+    fun queryUnreadTotalOfFeed(feedId: String): kotlinx.coroutines.flow.Flow<Int>
+
+    /** Brief You: every unread article of one group (the widgets' count). */
+    @Query(
+        """
+        SELECT COUNT(*) FROM article AS a
+        JOIN feed AS f ON a.feedId = f.id
+        WHERE f.groupId = :groupId AND a.isUnread = 1
+        """
+    )
+    fun queryUnreadTotalOfGroup(groupId: String): kotlinx.coroutines.flow.Flow<Int>
+
     /** Brief You: unread articles published after [since] (milliseconds): "new since you last opened". */
     @Query("SELECT COUNT(*) FROM article WHERE accountId = :accountId AND isUnread = 1 AND date > :since")
     fun countUnreadSince(accountId: Int, since: Long): kotlinx.coroutines.flow.Flow<Int>

@@ -26,6 +26,10 @@ import com.ay.briefyou.ui.widget.ArticleCardWidget
 import com.ay.briefyou.ui.widget.ArticleCardWidgetReceiver
 import com.ay.briefyou.ui.widget.ArticleListWidget
 import com.ay.briefyou.ui.widget.ArticleListWidgetReceiver
+import com.ay.briefyou.ui.widget.ShortcutsWidget
+import com.ay.briefyou.ui.widget.ShortcutsWidgetReceiver
+import com.ay.briefyou.ui.widget.UnreadWidget
+import com.ay.briefyou.ui.widget.UnreadWidgetReceiver
 import com.ay.briefyou.ui.widget.WidgetRepository
 
 @HiltWorker
@@ -46,6 +50,8 @@ constructor(
 
         ArticleListWidget().updateAll(applicationContext)
         ArticleCardWidget().updateAll(applicationContext)
+        UnreadWidget().updateAll(applicationContext) // Brief You
+        ShortcutsWidget().updateAll(applicationContext) // Brief You
         return Result.success()
     }
 
@@ -53,9 +59,15 @@ constructor(
     private suspend fun generatePreviews() {
         if (haveSetPreviews) return
         val glanceManager = GlanceAppWidgetManager(context)
-        val list = glanceManager.setWidgetPreviews(ArticleCardWidgetReceiver::class) == SET_WIDGET_PREVIEWS_RESULT_SUCCESS
-        val card = glanceManager.setWidgetPreviews(ArticleListWidgetReceiver::class) == SET_WIDGET_PREVIEWS_RESULT_SUCCESS
-        haveSetPreviews = list and card
+        val ok =
+            listOf(
+                    ArticleCardWidgetReceiver::class,
+                    ArticleListWidgetReceiver::class,
+                    UnreadWidgetReceiver::class, // Brief You
+                    ShortcutsWidgetReceiver::class, // Brief You
+                )
+                .map { glanceManager.setWidgetPreviews(it) == SET_WIDGET_PREVIEWS_RESULT_SUCCESS }
+        haveSetPreviews = ok.all { it }
     }
 
     companion object {

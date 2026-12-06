@@ -203,7 +203,7 @@
 
         <receiver
             android:name=".ui.widget.ArticleListWidgetReceiver"
-            android:label="@string/list_widget_label"
+            android:label="@string/widget_headlines_label"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -215,7 +215,7 @@
         </receiver>
         <receiver
             android:name=".ui.widget.ArticleCardWidgetReceiver"
-            android:label="@string/card_widget_label"
+            android:label="@string/widget_card_label"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -224,6 +224,30 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/article_card_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".ui.widget.UnreadWidgetReceiver"
+            android:label="@string/widget_unread_label"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/unread_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".ui.widget.ShortcutsWidgetReceiver"
+            android:label="@string/widget_shortcuts_label"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/shortcuts_widget_info" />
         </receiver>
     </application>
 
