@@ -102,12 +102,14 @@ import com.ay.briefyou.ui.theme.palette.onLight
 
 /** Reading stats in the Settings list. The original SettingsPage shows it with a single line. */
 @Composable
-fun ReadingStatsSettingsItem() {
+fun ReadingStatsSettingsItem(tileIndex: Int? = null, tone: com.ay.briefyou.brief.ui.SettingTone? = null) {
     val backStack = LocalBackStack.current
     SelectableSettingGroupItem(
         title = stringResource(R.string.stats_title),
         desc = stringResource(R.string.stats_settings_desc),
         icon = Icons.Outlined.Insights,
+        tileIndex = tileIndex,
+        tone = tone,
         onClick = {
             // The app's back stack (see BriefNavigationHost).
             @Suppress("UNCHECKED_CAST")

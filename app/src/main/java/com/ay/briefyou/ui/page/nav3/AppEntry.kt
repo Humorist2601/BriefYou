@@ -220,6 +220,8 @@ fun AppEntry(backStack: NavBackStack<NavKey>) {
                                 navigateToAccounts = { backStack.add(Route.Accounts) },
                                 navigateToColorAndStyle = { backStack.add(Route.ColorAndStyle) },
                                 navigateToInteraction = { backStack.add(Route.Interaction) },
+                                navigateToFeedSettings = { backStack.add(Route.Notifications) }, // Brief You
+                                navigateToBackupAndStorage = { backStack.add(Route.BackupAndStorage) }, // Brief You
                                 navigateToAiModel = { backStack.add(Route.AiModel) }, // Brief You
                                 navigateToFilters = { backStack.add(Route.Filters) }, // Brief You
                                 navigateToTroubleshooting = {
@@ -297,7 +299,8 @@ fun AppEntry(backStack: NavBackStack<NavKey>) {
                     Route.ReadingPageTitle -> NavEntry(key) { ReadingTitlePage(onBack = onBack) }
                     Route.ReadingPageText -> NavEntry(key) { ReadingTextPage(onBack = onBack) }
                     Route.ReadingPageMedia -> NavEntry(key) { ReadingMediaPage(onBack = onBack) }
-                    Route.Interaction -> NavEntry(key) { InteractionPage(onBack = onBack, navigateToNotifications = { backStack.add(Route.Notifications) }) } // Brief You: Notifications sits under Usage
+                    Route.Interaction -> NavEntry(key) { InteractionPage(onBack = onBack) } // Brief You
+                    Route.BackupAndStorage -> NavEntry(key) { com.ay.briefyou.ui.page.settings.accounts.BackupAndStoragePage(onBack = onBack) } // Brief You
                     Route.AiModel -> NavEntry(key) { AiSettingsPage(onBack = onBack) } // Brief You
                     Route.Filters -> NavEntry(key) { FiltersPage(onBack = onBack) } // Brief You
                     Route.Notifications -> NavEntry(key) { com.ay.briefyou.brief.notifications.NotificationsPage(onBack = onBack) } // Brief You

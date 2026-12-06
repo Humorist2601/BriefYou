@@ -246,19 +246,6 @@ fun InteractionPage(
 
                     Subtitle(
                         modifier = Modifier.padding(horizontal = 24.dp),
-                        text = stringResource(R.string.notifications),
-                    )
-                    com.ay.briefyou.brief.ui.SettingGroup {
-                    SettingItem(
-                        title = stringResource(R.string.notifications),
-                        desc = stringResource(R.string.notifications_page_desc),
-                        onClick = navigateToNotifications,
-                    ) {}
-                    }
-                    Spacer(modifier = Modifier.height(24.dp))
-
-                    Subtitle(
-                        modifier = Modifier.padding(horizontal = 24.dp),
                         text = stringResource(R.string.general),
                     )
                     com.ay.briefyou.brief.ui.SettingGroup {

@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 @Composable
 fun Subtitle(
@@ -16,11 +17,15 @@ fun Subtitle(
     color: Color = MaterialTheme.colorScheme.primary,
 ) {
     Text(
-        text = text,
+        text = text.uppercase(), // Brief You: capital primary labels, like Home
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 8.dp),
         color = color,
-        style = MaterialTheme.typography.labelLarge
+        style = MaterialTheme.typography.labelMedium.copy(
+            fontSize = 12.sp,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            letterSpacing = 0.3.sp,
+        )
     )
 }

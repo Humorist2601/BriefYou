@@ -480,7 +480,7 @@
     <string name="empty_all_title">No articles yet</string>
     <string name="empty_all_text">Pull down to sync your feeds.</string>
     <string name="settings_section_brief">Brief You</string>
-    <string name="settings_section_app">Account and app</string>
+    <string name="settings_section_app">App</string>
     <string name="hint_show_again">Show hints again</string>
     <string name="hint_reset_done">The hints will show again</string>
     <string name="hint_got_it">Got it</string>
@@ -646,7 +646,7 @@
     <string name="translate_show_translation">Show translation</string>
     <string name="translate_needs_model">Set up the AI model first (Settings → AI model).</string>
     <string name="app_display_name" translatable="false">Brief You</string>
-    <string name="about_based_on">Based on Read You, open source under the GPL-3.0 licence</string>
+    <string name="about_based_on">Based on Read You, open source under the GPL-3.0 license</string>
     <!-- The Home screen's hero card -->
     <string name="hero_greeting_morning">Good morning</string>
     <string name="hero_greeting_afternoon">Good afternoon</string>
@@ -756,4 +756,39 @@
         <item quantity="one">%1$d feed failing</item>
         <item quantity="other">%1$d feeds failing</item>
     </plurals>
+
+    <!-- Settings redesign (Dec 2026) -->
+    <string name="settings_section_briefing">Briefing</string>
+    <string name="settings_section_your_data">Your data</string>
+    <string name="settings_line_wallpaper">Wallpaper colors</string>
+    <string name="settings_line_basic">Basic colors</string>
+    <string name="settings_line_dark_device">dark follows device</string>
+    <string name="settings_line_dark_on">dark on</string>
+    <string name="settings_line_dark_off">dark off</string>
+    <string name="get_new_updates_short">Update available</string>
+    <string name="settings_update_version">Version %1$s</string>
+    <string name="settings_update">Update</string>
+    <string name="settings_set_up">Set up</string>
+    <string name="settings_ai_not_set_up">AI model not set up</string>
+    <string name="settings_ai_needed">Needed for AI summaries</string>
+    <string name="settings_ai_ready">Ready</string>
+    <string name="settings_ai_downloading">Downloading</string>
+    <string name="settings_ai_missing">Not downloaded</string>
+    <string name="settings_blocked">Blocked</string>
+    <string name="feed_settings">Feed settings</string>
+    <string name="feed_settings_desc">Notifications, full content, open in browser</string>
+    <string name="feed_settings_blocked">Android blocks notifications</string>
+    <string name="backup_and_storage">Backup and storage</string>
+    <string name="backup_and_storage_desc">Back up, restore, offline copies</string>
+    <string name="settings_version_line">Brief You %1$s</string>
+    <string name="settings_update_available_short">update available</string>
+    <string name="backup_applies_to_account">everything below applies to this account</string>
+    <string name="export_as_opml_desc">Your subscriptions as a file other readers can open</string>
+    <string name="backup_section">Backup</string>
+    <string name="auto_backup_section">Automatic backup</string>
+    <string name="storage_section">Storage</string>
+    <string name="account_type_updated">%1$s \u00B7 updated %2$s</string>
+    <string name="manage">Manage</string>
+    <string name="account_active">Active</string>
+    <string name="add_account">Add account</string>
 </resources>

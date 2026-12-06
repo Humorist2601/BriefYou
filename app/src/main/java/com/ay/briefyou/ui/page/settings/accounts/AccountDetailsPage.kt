@@ -89,20 +89,6 @@ fun AccountDetailsPage(
     var nameValue by remember { mutableStateOf(selectedAccount?.name) }
     var nameDialogVisible by remember { mutableStateOf(false) }
     var syncIntervalDialogVisible by remember { mutableStateOf(false) }
-    var keepArchivedDialogVisible by remember { mutableStateOf(false) }
-    var exportOPMLModeDialogVisible by remember { mutableStateOf(false) }
-
-    val launcher =
-        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(MimeType.ANY)) {
-            result ->
-            viewModel.exportAsOPML(selectedAccount!!.id!!) { string ->
-                result?.let { uri ->
-                    context.contentResolver.openOutputStream(uri)?.use { outputStream ->
-                        outputStream.write(string.toByteArray())
-                    }
-                }
-            }
-        }
 
     BYScaffold(
         containerColor =
@@ -136,13 +122,28 @@ fun AccountDetailsPage(
         content = {
             LazyColumn {
                 item {
-                    DisplayText(text = selectedAccount?.type?.toDesc(context) ?: "", desc = "")
+                    DisplayText(
+                        text = selectedAccount?.name ?: "",
+                        desc =
+                            selectedAccount?.let {
+                                val updated =
+                                    it.updateAt?.let { date ->
+                                        android.text.format.DateUtils.getRelativeTimeSpanString(
+                                            date.time,
+                                            System.currentTimeMillis(),
+                                            android.text.format.DateUtils.MINUTE_IN_MILLIS,
+                                        ).toString()
+                                    }
+                                if (updated == null) it.type.toDesc(context)
+                                else context.getString(R.string.account_type_updated, it.type.toDesc(context), updated)
+                            } ?: "",
+                    )
                     Spacer(modifier = Modifier.height(16.dp))
                 }
                 item {
                     Subtitle(
                         modifier = Modifier.padding(horizontal = 24.dp),
-                        text = stringResource(R.string.display),
+                        text = stringResource(R.string.account),
                     )
                     com.ay.briefyou.brief.ui.SettingGroup { // Brief You: the section as one joined card
                     SettingItem(
@@ -165,15 +166,6 @@ fun AccountDetailsPage(
                         text = stringResource(R.string.synchronous),
                     )
                     com.ay.briefyou.brief.ui.SettingGroup { // Brief You: the section as one joined card
-                    selectedAccount?.let {
-                        SettingItem(
-                            title = stringResource(R.string.last_updated),
-                            desc = selectedAccount.updateAt.toString(),
-                            onClick = {},
-                            enabled = false,
-                        ) {}
-                    }
-
                     SettingItem(
                         title = stringResource(R.string.sync_interval),
                         desc = selectedAccount?.syncInterval?.toDesc(context),
@@ -221,43 +213,21 @@ fun AccountDetailsPage(
                             }
                         }
                     }
-                    com.ay.briefyou.brief.offline.OfflineSettingsItem() // Brief You
-                    SettingItem(
-                        title = stringResource(R.string.keep_archived_articles),
-                        desc = selectedAccount?.keepArchived?.toDesc(context),
-                        onClick = { keepArchivedDialogVisible = true },
-                    ) {}
                     } // Brief You
-                    Tips(
-                        text =
-                            stringResource(R.string.synchronous_tips) +
-                                "\n\n" +
-                                stringResource(R.string.keep_archived_tips)
-                    )
+                    Tips(text = stringResource(R.string.synchronous_tips))
                     Spacer(modifier = Modifier.height(24.dp))
                 }
                 item {
                     Subtitle(
                         modifier = Modifier.padding(horizontal = 24.dp),
-                        text = stringResource(R.string.advanced),
+                        text = stringResource(R.string.manage),
                     )
-                    com.ay.briefyou.brief.ui.SettingGroup { // Brief You: the section as one joined card
-                    SettingItem(
-                        title = stringResource(R.string.export_as_opml),
-                        onClick = { exportOPMLModeDialogVisible = true },
-                    ) {}
-                    selectedAccount?.id?.let { com.ay.briefyou.brief.backup.BackupSettingItems(it) } // Brief You
-                    selectedAccount?.id?.let { com.ay.briefyou.brief.backup.AutoBackupSettingItems(it) } // Brief You
-                    SettingItem(
-                        title = stringResource(R.string.clear_all_articles),
-                        onClick = { viewModel.showClearDialog() },
-                    ) {}
-                    SettingItem(
-                        title = stringResource(R.string.delete_account),
-                        onClick = { viewModel.showDeleteDialog() },
-                    ) {}
-                    } // Brief You
-                    Spacer(modifier = Modifier.height(24.dp))
+                    com.ay.briefyou.brief.ui.ManageButtons(
+                        firstText = stringResource(R.string.clear_all_articles),
+                        onFirst = { viewModel.showClearDialog() },
+                        secondText = stringResource(R.string.delete_account),
+                        onSecond = { viewModel.showDeleteDialog() },
+                    )
                 }
                 item {
                     Spacer(modifier = Modifier.height(24.dp))
@@ -303,23 +273,6 @@ fun AccountDetailsPage(
         syncIntervalDialogVisible = false
     }
 
-    RadioDialog(
-        visible = keepArchivedDialogVisible,
-        title = stringResource(R.string.keep_archived_articles),
-        icon = com.ay.briefyou.brief.ui.SettingIcons.KeepArchived,
-        options =
-            KeepArchivedPreference.values.map {
-                RadioDialogOption(
-                    text = it.toDesc(context),
-                    selected = it == selectedAccount?.keepArchived,
-                ) {
-                    selectedAccount?.id?.let { accountId -> it.put(accountId, viewModel) }
-                }
-            },
-    ) {
-        keepArchivedDialogVisible = false
-    }
-
     BYDialog(
         visible = uiState.clearDialogVisible,
         onDismissRequest = { viewModel.hideClearDialog() },
@@ -329,6 +282,7 @@ fun AccountDetailsPage(
                 contentDescription = stringResource(R.string.clear_all_articles),
             )
         },
+        danger = true,
         title = { Text(text = stringResource(R.string.clear_all_articles)) },
         text = { Text(text = stringResource(R.string.clear_all_articles_tips)) },
         confirmButton = {
@@ -363,6 +317,7 @@ fun AccountDetailsPage(
                 contentDescription = stringResource(R.string.delete_account),
             )
         },
+        danger = true,
         title = { Text(text = stringResource(R.string.delete_account)) },
         text = { Text(text = stringResource(R.string.delete_account_tips)) },
         confirmButton = {
@@ -384,85 +339,5 @@ fun AccountDetailsPage(
                 Text(text = stringResource(R.string.cancel))
             }
         },
-    )
-
-    BYDialog(
-        visible = exportOPMLModeDialogVisible,
-        title = {
-            Text(
-                text = stringResource(R.string.export_as_opml),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.titleLarge,
-            )
-        },
-        text = {
-            // A plain Column: the dialog text slot already scrolls, and a lazy list inside it is
-            // measured with no height limit, which crashes.
-            Column {
-                Text(text = stringResource(R.string.additional_info_desc_brief)) // Brief You: icons too
-                Spacer(modifier = Modifier.height(16.dp))
-                    listOf(
-                        RadioDialogOption(
-                            text = context.getString(R.string.include_additional_info),
-                            selected = uiState.exportOPMLMode == ExportOPMLMode.ATTACH_INFO,
-                        ) {
-                            viewModel.changeExportOPMLMode(ExportOPMLMode.ATTACH_INFO)
-                        },
-                        RadioDialogOption(
-                            text = context.getString(R.string.exclude),
-                            selected = uiState.exportOPMLMode == ExportOPMLMode.NO_ATTACH,
-                        ) {
-                            viewModel.changeExportOPMLMode(ExportOPMLMode.NO_ATTACH)
-                        },
-                    ).forEach { option ->
-                    Row(
-                        modifier =
-                            Modifier.fillMaxWidth().clip(CircleShape).clickable {
-                                option.onClick()
-                            },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(selected = option.selected, onClick = { option.onClick() })
-                        Text(
-                            modifier = Modifier.padding(start = 6.dp),
-                            text = option.text,
-                            style =
-                                MaterialTheme.typography.bodyLarge
-                                    .copy(baselineShift = BaselineShift.None)
-                                    .merge(other = option.style),
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            DialogConfirmButton(
-                onClick = {
-                    exportOPMLModeDialogVisible = false
-                    subscriptionOPMLFileLauncher(context, launcher)
-                }
-            ) {
-                Text(stringResource(R.string.export))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = { exportOPMLModeDialogVisible = false }) {
-                Text(stringResource(R.string.cancel))
-            }
-        },
-        onDismissRequest = { exportOPMLModeDialogVisible = false },
-    )
-}
-
-private fun subscriptionOPMLFileLauncher(
-    context: Context,
-    launcher: ManagedActivityResultLauncher<String, Uri?>,
-) {
-    launcher.launch(
-        "Brief-You-" +
-            "${context.getCurrentVersion()}-subscription-" +
-            "${Date().toString(DateFormat.YYYY_MM_DD_DASH_HH_MM_SS_DASH)}.opml"
     )
 }

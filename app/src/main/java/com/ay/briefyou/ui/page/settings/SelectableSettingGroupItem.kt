@@ -55,6 +55,11 @@ fun SelectableSettingGroupItem(
     title: String,
     desc: String? = null,
     icon: ImageVector? = null,
+    /** Brief You: the tile's place on its page (picks its shape) and the section's tone; the title's hash when unset. */
+    tileIndex: Int? = null,
+    tone: com.ay.briefyou.brief.ui.SettingTone? = null,
+    /** Brief You: something at the row's end (a chip, a count). */
+    trailing: (@androidx.compose.runtime.Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val view = LocalView.current
@@ -82,12 +87,15 @@ fun SelectableSettingGroupItem(
         ) {
             icon?.let {
                 // Material 3 Expressive: each group icon sits on its own shape and tonal color. // Brief You
-                val index = (title.hashCode() and Int.MAX_VALUE)
+                val index = tileIndex ?: (title.hashCode() and Int.MAX_VALUE)
                 val shape = settingShapes[index % settingShapes.size].toShape()
                 val (container, content) =
                     with(MaterialTheme.colorScheme) {
                         when {
                             selected -> surfaceVariant to onSurfaceVariant
+                            tone == com.ay.briefyou.brief.ui.SettingTone.Primary -> primaryContainer to onPrimaryContainer
+                            tone == com.ay.briefyou.brief.ui.SettingTone.Secondary -> secondaryContainer to onSecondaryContainer
+                            tone == com.ay.briefyou.brief.ui.SettingTone.Tertiary -> tertiaryContainer to onTertiaryContainer
                             index % 3 == 0 -> primaryContainer to onPrimaryContainer
                             index % 3 == 1 -> secondaryContainer to onSecondaryContainer
                             else -> tertiaryContainer to onTertiaryContainer
@@ -126,6 +134,7 @@ fun SelectableSettingGroupItem(
                     )
                 }
             }
+            trailing?.let { androidx.compose.foundation.layout.Box(Modifier.padding(start = 12.dp, end = 8.dp)) { it() } }
         }
     }
 }
