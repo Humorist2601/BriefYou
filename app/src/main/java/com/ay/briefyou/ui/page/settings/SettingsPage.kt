@@ -326,6 +326,7 @@ fun SettingsPage(
                                     matches.forEach { hit ->
                                         SettingItem(
                                             title = stringResource(hit.title),
+                                            highlight = settled,
                                             desc = stringResource(hit.path),
                                             onClick = { (backStack as? MutableList<Any>)?.add(hit.route) },
                                         ) {}

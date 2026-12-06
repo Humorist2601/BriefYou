@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.sp
 import com.ay.briefyou.ui.theme.palette.LocalTonalPalettes
 import com.ay.briefyou.ui.theme.palette.onDark
@@ -49,6 +50,8 @@ fun SettingItem(
     separatedActions: Boolean = false,
     /** The title's color; the usual one when unspecified. */ // Brief You
     titleColor: Color = Color.Unspecified,
+    /** Brief You: part of the title to mark (a search match), in the primary color. */
+    highlight: String = "",
     /** How many lines the description may take before it ends with "…". */
     descMaxLines: Int = 1,
     onClick: () -> Unit,
@@ -90,8 +93,18 @@ fun SettingItem(
                 }
             }
             Column(modifier = Modifier.weight(1f)) {
+                val primary = MaterialTheme.colorScheme.primary
                 Text(
-                    text = title,
+                    text = if (highlight.isBlank()) androidx.compose.ui.text.AnnotatedString(title) else androidx.compose.ui.text.buildAnnotatedString {
+                        val at = title.indexOf(highlight.trim(), ignoreCase = true)
+                        if (at < 0) append(title) else {
+                            append(title.substring(0, at))
+                            withStyle(androidx.compose.ui.text.SpanStyle(color = primary, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)) {
+                                append(title.substring(at, at + highlight.trim().length))
+                            }
+                            append(title.substring(at + highlight.trim().length))
+                        }
+                    },
                     color = titleColor, // Brief You
                     maxLines = if (desc == null) 2 else 1,
                     overflow = TextOverflow.Ellipsis,
