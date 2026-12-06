@@ -298,7 +298,7 @@ fun NotificationsPage(onBack: () -> Unit, viewModel: NotificationsViewModel = hi
                                         com.ay.briefyou.ui.component.FeedIcon(
                                             feedName = row.feed.name,
                                             iconUrl = row.feed.icon,
-                                            size = 36.dp,
+                                            size = 40.dp,
                                         )
                                     },
                                     full = row.feed.isFullContent,
@@ -345,9 +345,9 @@ private fun FeedToggleRow(
     androidx.compose.foundation.layout.Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = if (icon != null) 12.dp else 20.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+            .padding(start = if (icon != null) 12.dp else 20.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
     ) {
         androidx.compose.foundation.layout.Row(
             modifier = Modifier
@@ -361,7 +361,7 @@ private fun FeedToggleRow(
                 androidx.compose.material3.Text(
                     text = title,
                     style = MaterialTheme.typography.titleLarge.copy(fontSize = 16.sp),
-                    maxLines = 2, // a long name wraps instead of being cut
+                    maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
                 if (desc != null) {
@@ -375,7 +375,7 @@ private fun FeedToggleRow(
                 }
             }
         }
-        androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp)) {
+        androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
             RoundToggle(
                 on = full,
                 icon = Icons.AutoMirrored.Outlined.Article,
@@ -403,7 +403,7 @@ private fun RoundToggle(on: Boolean, icon: androidx.compose.ui.graphics.vector.I
     val colors = MaterialTheme.colorScheme
     androidx.compose.foundation.layout.Box(
         modifier = Modifier
-            .size(34.dp)
+            .size(40.dp)
             .clip(CircleShape)
             .background(if (on) colors.primary else Color.Transparent)
             .then(if (on) Modifier else Modifier.border(1.dp, colors.outlineVariant, CircleShape))
@@ -414,7 +414,7 @@ private fun RoundToggle(on: Boolean, icon: androidx.compose.ui.graphics.vector.I
             imageVector = icon,
             contentDescription = label,
             tint = if (on) colors.onPrimary else colors.onSurfaceVariant,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(20.dp),
         )
     }
 }
