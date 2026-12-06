@@ -95,7 +95,7 @@ fun TriageSettings() {
             onClick = { delayDialog = true },
         ) {}
     }
-    Spacer(modifier = Modifier.height(24.dp))
+    Spacer(modifier = Modifier.height(16.dp))
 
     RadioDialog(
         visible = actionDialog,

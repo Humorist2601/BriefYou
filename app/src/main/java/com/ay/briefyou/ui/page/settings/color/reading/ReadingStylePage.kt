@@ -150,9 +150,14 @@ fun ReadingStylePage(
                 item {
                     Subtitle(
                         modifier = Modifier.padding(horizontal = 24.dp),
-                        text = stringResource(R.string.general)
+                        text = stringResource(R.string.reading_look)
                     )
                     com.ay.briefyou.brief.ui.SettingGroup { // Brief You: the section as one joined card
+                    SettingItem(
+                        title = stringResource(R.string.reading_fonts),
+                        desc = fonts.toDesc(context),
+                        onClick = { fontsDialogVisible = true },
+                    ) {}
                     SettingItem(
                         title = stringResource(R.string.bold_characters),
                         separatedActions = true,
@@ -162,11 +167,13 @@ fun ReadingStylePage(
                             (!boldCharacters).put(context, scope)
                         }
                     }
-                    SettingItem(
-                        title = stringResource(R.string.reading_fonts),
-                        desc = fonts.toDesc(context),
-                        onClick = { fontsDialogVisible = true },
-                    ) {}
+                    } // Brief You
+                    Spacer(modifier = Modifier.height(24.dp))
+                    Subtitle(
+                        modifier = Modifier.padding(horizontal = 24.dp),
+                        text = stringResource(R.string.reading_behavior)
+                    )
+                    com.ay.briefyou.brief.ui.SettingGroup {
                     SettingItem(
                         title = stringResource(R.string.auto_hide_toolbars),
                         onClick = {
@@ -199,7 +206,7 @@ fun ReadingStylePage(
                 item {
                     Subtitle(
                         modifier = Modifier.padding(horizontal = 24.dp),
-                        text = stringResource(R.string.advanced)
+                        text = stringResource(R.string.reading_details)
                     )
                     com.ay.briefyou.brief.ui.SettingGroup { // Brief You: the section as one joined card
                     SettingItem(

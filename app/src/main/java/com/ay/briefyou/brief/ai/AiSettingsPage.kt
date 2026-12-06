@@ -104,6 +104,7 @@ fun AiSettingsPage(onBack: () -> Unit, viewModel: AiSettingsViewModel = hiltView
     val cardPrompt = viewModel.cardPrompt.collectAsStateValue()
     var editing by rememberSaveable { mutableStateOf<PromptKind?>(null) }
     var downloadAsk by rememberSaveable { mutableStateOf(false) }
+    var removeAsk by rememberSaveable { mutableStateOf(false) } // Brief You: confirm before removing the model
     var aiButtonDialogVisible by rememberSaveable { mutableStateOf(false) }
     val prepareModel = com.ay.briefyou.infrastructure.preference.BriefSwitch.PrepareAiModel.isOn()
     val preparerScope = androidx.compose.runtime.rememberCoroutineScope()
@@ -137,6 +138,28 @@ fun AiSettingsPage(onBack: () -> Unit, viewModel: AiSettingsViewModel = hiltView
         )
     }
 
+    com.ay.briefyou.ui.component.base.BYDialog(
+        visible = removeAsk,
+        onDismissRequest = { removeAsk = false },
+        icon = { Icon(Icons.Outlined.RestartAlt, contentDescription = null) },
+        danger = true,
+        title = { Text(text = stringResource(R.string.ai_remove_model)) },
+        text = { Text(text = stringResource(R.string.ai_remove_model_desc)) },
+        confirmButton = {
+            com.ay.briefyou.brief.ui.DialogConfirmButton(
+                onClick = {
+                    removeAsk = false
+                    viewModel.removeModel()
+                }
+            ) {
+                Text(text = stringResource(R.string.ai_remove_model))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { removeAsk = false }) { Text(text = stringResource(R.string.cancel)) }
+        },
+    )
+
     val picker =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             uri?.let(viewModel::importModel)
@@ -165,7 +188,7 @@ fun AiSettingsPage(onBack: () -> Unit, viewModel: AiSettingsViewModel = hiltView
                         // The phone check first, then the download inside the app.
                         onDownload = { downloadAsk = true },
                         onImport = { picker.launch(arrayOf("*/*")) },
-                        onRemove = viewModel::removeModel,
+                        onRemove = { removeAsk = true },
                         onCancelDownload = viewModel::cancelDownload,
                     )
                     Spacer(modifier = Modifier.height(28.dp))

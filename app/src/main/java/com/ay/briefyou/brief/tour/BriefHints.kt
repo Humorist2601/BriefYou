@@ -247,13 +247,13 @@ fun rememberHasModel(): Boolean {
 @Composable
 fun ShowHintsAgain() {
     val context = LocalContext.current
-    TextButton(
+    // Brief You: a row in Tips & support's Help card.
+    com.ay.briefyou.ui.page.settings.SettingItem(
+        title = stringResource(R.string.hint_show_again),
+        desc = stringResource(R.string.hint_show_again_desc),
         onClick = {
             BriefHints.reset(context)
             android.widget.Toast.makeText(context, R.string.hint_reset_done, android.widget.Toast.LENGTH_SHORT).show()
         },
-        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.primary),
-    ) {
-        Text(stringResource(R.string.hint_show_again))
-    }
+    ) {}
 }

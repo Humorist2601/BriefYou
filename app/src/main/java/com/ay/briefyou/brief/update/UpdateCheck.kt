@@ -47,22 +47,11 @@ fun UpdateCheckSetting() {
         on = !on
         UpdateCheck.setOnStart(context, on)
     }
-    Row(
-        modifier = Modifier.fillMaxWidth().clickable { toggle() }.padding(horizontal = 24.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    com.ay.briefyou.ui.page.settings.SettingItem(
+        title = stringResource(R.string.update_check_on_start),
+        desc = stringResource(R.string.update_check_on_start_desc),
+        onClick = toggle,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                stringResource(R.string.update_check_on_start),
-                style = MaterialTheme.typography.titleLarge.copy(fontSize = 16.sp),
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                stringResource(R.string.update_check_on_start_desc),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-            )
-        }
-        Switch(checked = on, onCheckedChange = { toggle() })
+        com.ay.briefyou.ui.component.base.BYSwitch(activated = on) { toggle() }
     }
 }

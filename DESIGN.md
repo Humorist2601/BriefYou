@@ -272,3 +272,15 @@ A menu has no box of its own: it is separate pieces on `surfaceContainerHigh` wi
 - Image viewer menus are fixed dark grey (the picture sits on black); the hint bubble from a long press on their round buttons is grey too (`LocalMenuOnImage`), never the article's colour.
 - A menu drawn as one card (Triage "Skip after") is the same surface as the pieces above: `surfaceContainerHigh`, 1 dp shadow, no outline (Material cards and menus have none), its chips on `surfaceContainerHighest`, the chosen one solid `primary`. Menus made of separate pieces already stand apart; any new card-shaped menu follows this surface.
 - Stat tiles (Reading stats, Filters page): full-size `StatTile`s, 12 dp apart, equal height (`IntrinsicSize.Min` + `fillMaxHeight`); one is always picked (`tertiaryContainer`, the others `surfaceContainerHigh`) and decides what shows below. Filters: Duplicates, Muted, Watched. Watched on Home: an eye badge by the group name; in a feed row only the number, in a 40 x 28 dp `tertiaryContainer` chip like the unread count.
+
+## 11. Settings (6 December 2026)
+
+Built on the Home design, lightly: no hero card on Settings.
+
+- Sections are one joined card (`SettingGroup`: 24 dp outer / 6 dp inner corners, 3 dp gaps, 16 dp side padding) under a capital label (`Subtitle`: 12 sp bold, letter spacing 0.3, primary colour). Labels and the wide `DisplayText` title sit 24 dp from the edge.
+- Rows have a shape tile (`SettingTile`, shape by position, colour by section tone), a title and a live line with real values only. State is shown with `StateChip`; red only when something is really broken (`problem = true`).
+- Attention items (update, AI model not set up) are a small joined card at the top with one pill each; the version is a footer line.
+- Resets and removals that do not open a sheet are an outlined red 48 dp pill (`DangerPill`): Remove model, Reset stats, Clear sync errors. Pairs of destructive buttons use `ManageButtons` (tonal + errorContainer). Confirmation dialogs are the app's own `BYDialog` with `danger = true` when something is deleted.
+- Dialogs are only for choosing one value or a number; bigger edits use the existing bottom sheets.
+- Light mode is built from Material roles; check it on a phone.
+

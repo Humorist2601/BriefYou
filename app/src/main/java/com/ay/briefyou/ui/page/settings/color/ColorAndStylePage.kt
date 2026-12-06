@@ -14,6 +14,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -55,7 +56,9 @@ import com.ay.briefyou.infrastructure.preference.BasicFontsPreference
 import com.ay.briefyou.infrastructure.preference.CustomPrimaryColorPreference
 import com.ay.briefyou.infrastructure.preference.LocalBasicFonts
 import com.ay.briefyou.infrastructure.preference.LocalCustomPrimaryColor
+import com.ay.briefyou.infrastructure.preference.LocalAmoledDarkTheme
 import com.ay.briefyou.infrastructure.preference.LocalDarkTheme
+import com.ay.briefyou.infrastructure.preference.DarkThemePreference
 import com.ay.briefyou.infrastructure.preference.LocalThemeIndex
 import com.ay.briefyou.infrastructure.preference.ThemeIndexPreference
 import com.ay.briefyou.infrastructure.preference.not
@@ -93,7 +96,8 @@ fun ColorAndStylePage(
 ) {
     val context = LocalContext.current
     val darkTheme = LocalDarkTheme.current
-    val darkThemeNot = !darkTheme
+    val amoled = LocalAmoledDarkTheme.current
+    var darkDialogVisible by remember { mutableStateOf(false) }
     val themeIndex = LocalThemeIndex.current
     val customPrimaryColor = LocalCustomPrimaryColor.current
     val fonts = LocalBasicFonts.current
@@ -126,25 +130,7 @@ fun ColorAndStylePage(
                     DisplayText(text = stringResource(R.string.color_and_style), desc = "")
                 }
                 item {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 24.dp)
-                            .aspectRatio(1.38f)
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(
-                                MaterialTheme.colorScheme.surfaceContainerLow
-                            )
-                            .clickable { },
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        DynamicSVGImage(
-                            modifier = Modifier.padding(60.dp),
-                            svgImageString = SVGString.PALETTE,
-                            contentDescription = stringResource(R.string.color_and_style),
-                        )
-                    }
+                    StylePreview() // Brief You: live preview in the chosen colours
                     Spacer(modifier = Modifier.height(24.dp))
                 }
                 item {
@@ -194,17 +180,17 @@ fun ColorAndStylePage(
                     SettingItem(
                         title = stringResource(R.string.dark_theme),
                         desc = darkTheme.toDesc(context),
-                        separatedActions = true,
-                        onClick = navigateToDarkTheme,
+                        onClick = { darkDialogVisible = true },
+                    ) {}
+                    SettingItem(
+                        title = stringResource(R.string.black_dark_theme),
+                        desc = stringResource(R.string.black_dark_theme_desc),
+                        onClick = { (!amoled).put(context, scope) },
                     ) {
-                        BYSwitch(
-                            activated = darkTheme.isDarkTheme()
-                        ) {
-                            darkThemeNot.put(context, scope)
-                        }
+                        BYSwitch(activated = amoled.value) { (!amoled).put(context, scope) }
                     }
                     SettingItem(
-                        title = stringResource(R.string.basic_fonts),
+                        title = stringResource(R.string.app_font),
                         desc = fonts.toDesc(context),
                         onClick = { fontsDialogVisible = true },
                     ) {}
@@ -236,8 +222,21 @@ fun ColorAndStylePage(
     )
 
     RadioDialog(
+        visible = darkDialogVisible,
+        title = stringResource(R.string.dark_theme),
+        options = DarkThemePreference.values.map {
+            RadioDialogOption(
+                text = it.toDesc(context),
+                selected = it == darkTheme,
+            ) { it.put(context, scope) }
+        }
+    ) {
+        darkDialogVisible = false
+    }
+
+    RadioDialog(
         visible = fontsDialogVisible,
-        title = stringResource(R.string.basic_fonts),
+        title = stringResource(R.string.app_font),
         icon = com.ay.briefyou.brief.ui.SettingIcons.BasicFonts,
         options = BasicFontsPreference.values.map {
             RadioDialogOption(
@@ -254,6 +253,54 @@ fun ColorAndStylePage(
         }
     ) {
         fontsDialogVisible = false
+    }
+}
+
+/** Brief You: a small live sample of the app in the colours and dark setting now chosen. */
+@Composable
+private fun StylePreview() {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.style_preview_title),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            text = stringResource(R.string.style_preview_text),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(
+                MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer,
+                MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer,
+                MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer,
+            ).forEachIndexed { i, (bg, fg) ->
+                Text(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(bg)
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                    text = stringResource(
+                        when (i) {
+                            0 -> R.string.style_preview_unread
+                            1 -> R.string.style_preview_starred
+                            else -> R.string.style_preview_new
+                        }
+                    ),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = fg,
+                )
+            }
+        }
     }
 }
 

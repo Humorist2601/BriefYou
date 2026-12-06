@@ -123,7 +123,7 @@ fun ListsStylePage(onBack: () -> Unit) {
                 item {
                     Subtitle(
                         modifier = Modifier.padding(horizontal = 24.dp),
-                        text = stringResource(R.string.article_list)
+                        text = stringResource(R.string.list_article_row)
                     )
                     com.ay.briefyou.brief.ui.SettingGroup {
                         SettingItem(
@@ -163,6 +163,13 @@ fun ListsStylePage(onBack: () -> Unit) {
                                 (!articleListTime).put(context, scope)
                             }
                         }
+                    }
+                    Spacer(modifier = Modifier.height(24.dp))
+                    Subtitle(
+                        modifier = Modifier.padding(horizontal = 24.dp),
+                        text = stringResource(R.string.article_list)
+                    )
+                    com.ay.briefyou.brief.ui.SettingGroup {
                         SettingItem(
                             title = stringResource(R.string.article_date_sticky_header),
                             onClick = { (!articleListStickyDate).put(context, scope) },

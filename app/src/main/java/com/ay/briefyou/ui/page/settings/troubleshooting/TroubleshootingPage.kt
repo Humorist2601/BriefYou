@@ -41,6 +41,17 @@ import androidx.work.WorkInfo
 import java.util.Date
 import kotlinx.coroutines.launch
 import com.ay.briefyou.R
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Sync
+import com.ay.briefyou.brief.ui.DangerPill
+import com.ay.briefyou.brief.ui.SettingGroup
+import com.ay.briefyou.brief.ui.SettingTone
+import com.ay.briefyou.brief.ui.StateChip
+import com.ay.briefyou.ui.component.base.Tips
+import com.ay.briefyou.ui.page.settings.SelectableSettingGroupItem
+import com.ay.briefyou.ui.page.settings.SettingItem
 import com.ay.briefyou.domain.data.Log
 import com.ay.briefyou.domain.service.SyncWorker.Companion.ONETIME_WORK_TAG
 import com.ay.briefyou.domain.service.SyncWorker.Companion.PERIODIC_WORK_TAG
@@ -60,6 +71,7 @@ fun TroubleshootingPage(onBack: () -> Unit, viewModel: TroubleshootingViewModel 
     val context = LocalContext.current
     val hapticFeedback = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
+    val clipboard = LocalClipboard.current
     val syncLogList = remember { mutableStateListOf<Log>() }
 
     LaunchedEffect(viewModel) { viewModel.getSyncLogs().let { syncLogList.addAll(it) } }
@@ -89,117 +101,159 @@ fun TroubleshootingPage(onBack: () -> Unit, viewModel: TroubleshootingViewModel 
             LazyColumn {
                 item {
                     DisplayText(text = stringResource(R.string.troubleshooting), desc = "")
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Banner(
-                        title = stringResource(R.string.bug_report),
-                        icon = Icons.Outlined.Info,
-                        action = {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                                contentDescription = stringResource(R.string.go_to),
-                            )
-                        },
-                    ) {
-                        context.openURL(
-                            context.getString(R.string.issue_tracer_url),
-                            OpenLinkPreference.AutoPreferCustomTabs,
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(16.dp))
                 }
                 item {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Subtitle(modifier = Modifier.padding(horizontal = 24.dp), text = "Worker infos")
-                }
-                items(onetimeWorkerInfos) {
-                    WorkInfo(
-                        tags = it.tags,
-                        state = it.state,
-                        nextScheduledMillis = it.nextScheduleTimeMillis,
-                    )
-                }
-                items(periodicWorkerInfos) {
-                    WorkInfo(
-                        tags = it.tags,
-                        state = it.state,
-                        nextScheduledMillis = it.nextScheduleTimeMillis,
-                    )
-                }
-                if (syncLogList.isNotEmpty()) {
-                    item {
-                        Subtitle(
-                            modifier = Modifier.padding(horizontal = 24.dp).padding(top = 24.dp),
-                            text = "Sync errors",
+                    Subtitle(modifier = Modifier.padding(horizontal = 24.dp), text = stringResource(R.string.troubleshooting_help))
+                    SettingGroup {
+                        SelectableSettingGroupItem(
+                            title = stringResource(R.string.bug_report),
+                            desc = stringResource(R.string.bug_report_desc),
+                            icon = Icons.Outlined.BugReport,
+                            tileIndex = 0,
+                            tone = SettingTone.Primary,
+                            trailing = {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                                    contentDescription = stringResource(R.string.go_to),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            },
+                            onClick = {
+                                context.openURL(
+                                    context.getString(R.string.issue_tracer_url),
+                                    OpenLinkPreference.AutoPreferCustomTabs,
+                                )
+                            },
                         )
                     }
-                    items(syncLogList) { SyncLogItem(log = it) }
-                    item {
-                        Button(
-                            modifier = Modifier.padding(vertical = 12.dp, horizontal = 24.dp),
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Subtitle(modifier = Modifier.padding(horizontal = 24.dp), text = stringResource(R.string.troubleshooting_sync_status))
+                    SettingGroup {
+                        (periodicWorkerInfos + onetimeWorkerInfos).forEachIndexed { index, info ->
+                            val title =
+                                when {
+                                    info.tags.contains(PERIODIC_WORK_TAG) -> R.string.worker_background_sync
+                                    info.tags.contains("READER_TAG") -> R.string.worker_article_reader
+                                    else -> R.string.worker_last_sync
+                                }
+                            val next =
+                                if (info.tags.contains(PERIODIC_WORK_TAG) && info.state != WorkInfo.State.FAILED) {
+                                    context.getString(
+                                        R.string.worker_next_run,
+                                        android.text.format.DateFormat.getTimeFormat(context).format(Date(info.nextScheduleTimeMillis)),
+                                    )
+                                } else null
+                            val failed = info.state == WorkInfo.State.FAILED
+                            SelectableSettingGroupItem(
+                                title = stringResource(title),
+                                desc = next ?: stringResource(if (failed) R.string.worker_last_failed else R.string.worker_last_ok),
+                                icon = if (info.tags.contains(PERIODIC_WORK_TAG)) Icons.Outlined.Sync else Icons.Outlined.Refresh,
+                                tileIndex = index,
+                                tone = SettingTone.Primary,
+                                trailing = { StateChip(stringResource(workStateLabel(info.state)), problem = failed) },
+                                onClick = {
+                                    scope.launch {
+                                        clipboard.setClipEntry(
+                                            ClipEntry(
+                                                ClipData.newPlainText(
+                                                    "worker",
+                                                    info.tags.toString() + "\n" + info.state + "\n" +
+                                                        "Next scheduled time: " + Date(info.nextScheduleTimeMillis),
+                                                )
+                                            )
+                                        )
+                                    }
+                                },
+                            )
+                        }
+                    }
+                    Tips(text = stringResource(R.string.worker_copy_hint))
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Subtitle(
+                        modifier = Modifier.padding(horizontal = 24.dp),
+                        text = stringResource(R.string.troubleshooting_sync_errors) + if (syncLogList.isNotEmpty()) " " + syncLogList.size else "",
+                    )
+                    SettingGroup {
+                        if (syncLogList.isEmpty()) {
+                            SettingItem(
+                                title = stringResource(R.string.no_sync_errors),
+                                desc = stringResource(R.string.no_sync_errors_desc),
+                                onClick = {},
+                                enabled = false,
+                            )
+                        } else {
+                            syncLogList.forEach { log ->
+                                SyncLogItem(log = log)
+                            }
+                        }
+                    }
+                    if (syncLogList.isNotEmpty()) {
+                        Tips(text = stringResource(R.string.sync_error_copy_hint))
+                        Spacer(modifier = Modifier.height(12.dp))
+                        DangerPill(
+                            text = stringResource(R.string.clear_sync_errors),
+                            modifier = Modifier.padding(horizontal = 16.dp),
                             onClick = {
                                 viewModel.clearSyncLogs()
                                 syncLogList.clear()
                                 hapticFeedback.performHapticFeedback(HapticFeedbackType.Confirm)
                             },
-                            shapes = ButtonDefaults.shapes(),
-                        ) {
-                            Text(stringResource(R.string.clear))
-                        }
+                        )
                     }
                 }
-
                 item {
                     Spacer(modifier = Modifier.height(24.dp))
-                    Spacer(
-                        modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)
-                    )
+                    Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
                 }
             }
         },
     )
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-fun WorkInfo(
-    tags: Set<String>,
-    state: WorkInfo.State,
-    nextScheduledMillis: Long,
-    modifier: Modifier = Modifier,
-) {
-    val date = remember(nextScheduledMillis) { Date(nextScheduledMillis) }
-    Column(modifier = modifier.padding(horizontal = 24.dp, vertical = 16.dp)) {
-        Text(tags.toString(), style = MaterialTheme.typography.bodyLarge)
-        Text(state.toString(), style = MaterialTheme.typography.bodySmall)
-        if (tags.contains(PERIODIC_WORK_TAG) && state != WorkInfo.State.FAILED) {
-            Text("Next scheduled time: $date", style = MaterialTheme.typography.bodySmall)
-        }
+private fun workStateLabel(state: WorkInfo.State): Int =
+    when (state) {
+        WorkInfo.State.SUCCEEDED -> R.string.work_state_succeeded
+        WorkInfo.State.ENQUEUED -> R.string.work_state_waiting
+        WorkInfo.State.RUNNING -> R.string.work_state_running
+        WorkInfo.State.FAILED -> R.string.work_state_failed
+        WorkInfo.State.BLOCKED -> R.string.work_state_waiting
+        WorkInfo.State.CANCELLED -> R.string.work_state_cancelled
     }
-}
 
+/** A sync error: its time as the title, the exception's first line below; tapping copies the full report. */
 @Composable
 fun SyncLogItem(log: Log, modifier: Modifier = Modifier) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
-    Column(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .clickable {
-                    scope.launch {
-                        clipboard.setClipEntry(
-                            ClipEntry(ClipData.newPlainText(log.fileName, log.content))
+    val context = LocalContext.current
+    val when_ =
+        remember(log.fileName) {
+            runCatching {
+                    val parsed =
+                        java.time.LocalDateTime.parse(
+                            log.fileName.take(19),
+                            java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss"),
                         )
-                    }
+                    val millis = parsed.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+                    android.text.format.DateUtils.formatDateTime(
+                        context,
+                        millis,
+                        android.text.format.DateUtils.FORMAT_SHOW_DATE or
+                            android.text.format.DateUtils.FORMAT_SHOW_TIME or
+                            android.text.format.DateUtils.FORMAT_ABBREV_MONTH,
+                    )
                 }
-                .padding(horizontal = 24.dp, vertical = 16.dp)
-    ) {
-        Text(log.fileName, style = MaterialTheme.typography.titleMedium)
-        Text(
-            log.content,
-            style = MaterialTheme.typography.bodySmall,
-            maxLines = 5,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
+                .getOrDefault(log.fileName)
+        }
+    SettingItem(
+        modifier = modifier,
+        title = when_,
+        desc = log.content.lineSequence().firstOrNull { it.isNotBlank() } ?: log.content,
+        descMaxLines = 2,
+        onClick = {
+            scope.launch {
+                clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(log.fileName, log.content)))
+            }
+        },
+    )
 }

@@ -26,7 +26,7 @@ import com.ay.briefyou.ui.page.settings.SettingItem
  * (Android's speech settings). Put in Usage after the Reading page section. Brief You.
  */
 @Composable
-fun PlayerSettings() {
+fun PlayerSettings(embedded: Boolean = false) {
     val context = LocalContext.current
     var share by remember { mutableFloatStateOf(BriefPlayer.markReadAt(context)) }
     var dialog by remember { mutableStateOf(false) }
@@ -36,11 +36,7 @@ fun PlayerSettings() {
         else stringResource(R.string.player_mark_read_heard, (it * 100).toInt())
     }
 
-    Subtitle(
-        modifier = Modifier.padding(horizontal = 24.dp),
-        text = stringResource(R.string.player_settings_title),
-    )
-    SettingGroup {
+    val items: @Composable () -> Unit = {
         SettingItem(
             title = stringResource(R.string.player_mark_read),
             desc = label(share),
@@ -52,7 +48,17 @@ fun PlayerSettings() {
             onClick = { context.openTtsSettings() },
         ) {}
     }
-    Spacer(modifier = Modifier.height(24.dp))
+    if (embedded) {
+        // Brief You: the rows join the caller's group (Usage's Reading section).
+        items()
+    } else {
+        Subtitle(
+            modifier = Modifier.padding(horizontal = 24.dp),
+            text = stringResource(R.string.player_settings_title),
+        )
+        SettingGroup { items() }
+        Spacer(modifier = Modifier.height(24.dp))
+    }
 
     RadioDialog(
         visible = dialog,

@@ -102,165 +102,108 @@ fun InteractionPage(
             LazyColumn {
                 item {
                     DisplayText(text = stringResource(R.string.interaction), desc = "")
-                    Spacer(modifier = Modifier.height(16.dp))
                 }
                 item {
-                    Subtitle(
-                        modifier = Modifier.padding(horizontal = 24.dp),
-                        text = stringResource(R.string.on_start),
-                    )
-                    com.ay.briefyou.brief.ui.SettingGroup { // Brief You: the section as one joined card
-                    SettingItem(
-                        title = stringResource(R.string.initial_page),
-                        desc = initialPage.toDesc(context),
-                        onClick = {
-                            initialPageDialogVisible = true
-                        },
-                    ) {}
-                    SettingItem(
-                        title = stringResource(R.string.initial_filter),
-                        desc = initialFilter.toDesc(context),
-                        onClick = {
-                            initialFilterDialogVisible = true
-                        },
-                    ) {}
-                    } // Brief You
-                    Spacer(modifier = Modifier.height(24.dp))
-
-                    Subtitle(
-                        modifier = Modifier.padding(horizontal = 24.dp),
-                        text = stringResource(R.string.article_list),
-                    )
-                    com.ay.briefyou.brief.ui.SettingGroup { // Brief You: the section as one joined card
-                    SettingItem(
-                        title = stringResource(R.string.swipe_to_start),
-                        desc = swipeToStartAction.desc,
-                        onClick = {
-                            swipeStartDialogVisible = true
-                        },
-                    ) {}
-                    SettingItem(
-                        title = stringResource(R.string.swipe_to_end),
-                        desc = swipeToEndAction.desc,
-                        onClick = {
-                            swipeEndDialogVisible = true
-                        },
-                    ) {}
-
-                    SettingItem(
-                        title = stringResource(R.string.sort_unread_articles),
-                        onClick = {
-                            showSortUnreadArticlesDialog = true
-                        },
-                        desc = sortUnreadArticles.description()
-                    ) {
-                    }
-
-                    SettingItem(
-                        title = stringResource(R.string.mark_as_read_on_scroll),
-                        onClick = {
-                            markAsReadOnScroll.toggle(context, scope)
-                        },
-                    ) {
-                        BYSwitch(activated = markAsReadOnScroll.value) {
-                            markAsReadOnScroll.toggle(context, scope)
-                        }
-                    }
-
-                    SettingItem(
-                        title = stringResource(R.string.pull_from_bottom),
-                        desc = pullToSwitchFeed.description(),
-                        onClick = {
-                            showPullToLoadDialog = true
-                        },
-                    )
-                    } // Brief You
-
-                    Spacer(modifier = Modifier.height(24.dp))
-
-                    Subtitle(
-                        modifier = Modifier.padding(horizontal = 24.dp),
-                        text = stringResource(R.string.reading_page),
-                    )
-                    com.ay.briefyou.brief.ui.SettingGroup { // Brief You: the section as one joined card
-                    SettingItem(
-                        title = stringResource(id = R.string.pull_to_switch_article),
-                        onClick = { pullToSwitchArticle.toggle(context, scope) }) {
-                        BYSwitch(activated = pullToSwitchArticle.value) {
-                            pullToSwitchArticle.toggle(context, scope)
-                        }
-                    }
-                    SettingItem(
-                        title = stringResource(R.string.mark_as_read_when_opened),
-                        desc = stringResource(R.string.mark_as_read_when_opened_desc),
-                        onClick = { BriefSwitch.MarkAsReadWhenOpened.put(context, scope, !markWhenOpened) },
-                    ) {
-                        BYSwitch(activated = markWhenOpened) {
-                            BriefSwitch.MarkAsReadWhenOpened.put(context, scope, !markWhenOpened)
-                        }
-                    }
-                    } // Brief You
-                    Spacer(modifier = Modifier.height(24.dp))
-                    com.ay.briefyou.brief.player.PlayerSettings() // Brief You: Audio and video (podcasts, read aloud)
-
-                    Subtitle(
-                        modifier = Modifier.padding(horizontal = 24.dp),
-                        text = stringResource(R.string.external_links),
-                    )
-                    com.ay.briefyou.brief.ui.SettingGroup { // Brief You: the section as one joined card
-                    SettingItem(
-                        title = stringResource(R.string.initial_open_app),
-                        desc = openLink.toDesc(context),
-                        onClick = {
-                            openLinkDialogVisible = true
-                        },
-                    ) {}
-                    SettingItem(
-                        title = stringResource(R.string.open_link_specific_browser),
-                        desc = openLinkSpecificBrowser.toDesc(context),
-                        enabled = isOpenLinkSpecificBrowserItemEnabled,
-                        onClick = {
-
-                            if (isOpenLinkSpecificBrowserItemEnabled) {
-                                openLinkSpecificBrowserDialogVisible = true
-                            }
-                        },
-                    ) {}
-                    } // Brief You
-                    Spacer(modifier = Modifier.height(24.dp))
-
-                    Subtitle(
-                        modifier = Modifier.padding(horizontal = 24.dp),
-                        text = stringResource(R.string.share),
-                    )
-                    com.ay.briefyou.brief.ui.SettingGroup { // Brief You: the section as one joined card
-                    SettingItem(
-                        title = stringResource(R.string.shared_content),
-                        desc = sharedContent.toDesc(context),
-                        onClick = {
-                            sharedContentDialogVisible = true
-                        },
-                    ) {}
-                    } // Brief You
-                    Spacer(modifier = Modifier.height(24.dp))
-
-                    Subtitle(
-                        modifier = Modifier.padding(horizontal = 24.dp),
-                        text = stringResource(R.string.general),
-                    )
+                    // Brief You: six sections (was nine): start, swipes and touch, article list, reading, Triage, links and sharing.
+                    Subtitle(modifier = Modifier.padding(horizontal = 24.dp), text = stringResource(R.string.usage_start))
                     com.ay.briefyou.brief.ui.SettingGroup {
-                    SettingItem(
-                        title = stringResource(R.string.haptic_feedback),
-                        desc = stringResource(R.string.haptic_feedback_desc),
-                        onClick = { BriefSwitch.Haptics.put(context, scope, !hapticsOn) },
-                    ) {
-                        BYSwitch(activated = hapticsOn) {
-                            BriefSwitch.Haptics.put(context, scope, !hapticsOn)
+                        SettingItem(
+                            title = stringResource(R.string.initial_page),
+                            desc = initialPage.toDesc(context),
+                            onClick = { initialPageDialogVisible = true },
+                        ) {}
+                        SettingItem(
+                            title = stringResource(R.string.initial_filter),
+                            desc = initialFilter.toDesc(context),
+                            onClick = { initialFilterDialogVisible = true },
+                        ) {}
+                    }
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    Subtitle(modifier = Modifier.padding(horizontal = 24.dp), text = stringResource(R.string.usage_swipes))
+                    com.ay.briefyou.brief.ui.SettingGroup {
+                        SettingItem(
+                            title = stringResource(R.string.swipe_to_start),
+                            desc = swipeToStartAction.desc,
+                            onClick = { swipeStartDialogVisible = true },
+                        ) {}
+                        SettingItem(
+                            title = stringResource(R.string.swipe_to_end),
+                            desc = swipeToEndAction.desc,
+                            onClick = { swipeEndDialogVisible = true },
+                        ) {}
+                        SettingItem(
+                            title = stringResource(R.string.haptic_feedback),
+                            desc = stringResource(R.string.haptic_feedback_desc),
+                            onClick = { BriefSwitch.Haptics.put(context, scope, !hapticsOn) },
+                        ) {
+                            BYSwitch(activated = hapticsOn) { BriefSwitch.Haptics.put(context, scope, !hapticsOn) }
                         }
                     }
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    Subtitle(modifier = Modifier.padding(horizontal = 24.dp), text = stringResource(R.string.article_list))
+                    com.ay.briefyou.brief.ui.SettingGroup {
+                        SettingItem(
+                            title = stringResource(R.string.sort_unread_articles),
+                            onClick = { showSortUnreadArticlesDialog = true },
+                            desc = sortUnreadArticles.description(),
+                        ) {}
+                        SettingItem(
+                            title = stringResource(R.string.mark_as_read_on_scroll),
+                            onClick = { markAsReadOnScroll.toggle(context, scope) },
+                        ) {
+                            BYSwitch(activated = markAsReadOnScroll.value) { markAsReadOnScroll.toggle(context, scope) }
+                        }
+                        SettingItem(
+                            title = stringResource(R.string.pull_from_bottom),
+                            desc = pullToSwitchFeed.description(),
+                            onClick = { showPullToLoadDialog = true },
+                        )
                     }
-                    Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    Subtitle(modifier = Modifier.padding(horizontal = 24.dp), text = stringResource(R.string.usage_reading))
+                    com.ay.briefyou.brief.ui.SettingGroup {
+                        SettingItem(
+                            title = stringResource(id = R.string.pull_to_switch_article),
+                            onClick = { pullToSwitchArticle.toggle(context, scope) }) {
+                            BYSwitch(activated = pullToSwitchArticle.value) { pullToSwitchArticle.toggle(context, scope) }
+                        }
+                        SettingItem(
+                            title = stringResource(R.string.mark_as_read_when_opened),
+                            desc = stringResource(R.string.mark_as_read_when_opened_desc),
+                            onClick = { BriefSwitch.MarkAsReadWhenOpened.put(context, scope, !markWhenOpened) },
+                        ) {
+                            BYSwitch(activated = markWhenOpened) { BriefSwitch.MarkAsReadWhenOpened.put(context, scope, !markWhenOpened) }
+                        }
+                        com.ay.briefyou.brief.player.PlayerSettings(embedded = true) // Brief You: audio and video (podcasts, read aloud)
+                    }
+                    Spacer(modifier = Modifier.height(16.dp))
+
                     com.ay.briefyou.brief.triage.TriageSettings() // Brief You: Triage's auto-advance
+
+                    Subtitle(modifier = Modifier.padding(horizontal = 24.dp), text = stringResource(R.string.usage_links))
+                    com.ay.briefyou.brief.ui.SettingGroup {
+                        SettingItem(
+                            title = stringResource(R.string.initial_open_app),
+                            desc = openLink.toDesc(context),
+                            onClick = { openLinkDialogVisible = true },
+                        ) {}
+                        // Brief You: the browser row shows only once an app is picked.
+                        if (isOpenLinkSpecificBrowserItemEnabled) {
+                            SettingItem(
+                                title = stringResource(R.string.open_link_specific_browser),
+                                desc = openLinkSpecificBrowser.toDesc(context),
+                                onClick = { openLinkSpecificBrowserDialogVisible = true },
+                            ) {}
+                        }
+                        SettingItem(
+                            title = stringResource(R.string.shared_content),
+                            desc = sharedContent.toDesc(context),
+                            onClick = { sharedContentDialogVisible = true },
+                        ) {}
+                    }
                 }
                 item {
                     Spacer(modifier = Modifier.height(24.dp))

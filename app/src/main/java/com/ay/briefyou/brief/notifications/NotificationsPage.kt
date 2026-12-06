@@ -92,6 +92,13 @@ constructor(
     suspend fun sendTest(): Boolean =
         withContext(ioDispatcher) { notificationHelper.sendTest(accountService.getCurrentAccountId()) }
 
+    fun setAll(on: Boolean) {
+        val all = rows.value.orEmpty().map { it.feed }
+        viewModelScope.launch(ioDispatcher) {
+            all.filter { it.isNotification != on }.forEach { rssService.get().updateFeed(it.copy(isNotification = on)) }
+        }
+    }
+
     fun set(feed: Feed, on: Boolean) {
         viewModelScope.launch(ioDispatcher) { rssService.get().updateFeed(feed.copy(isNotification = on)) }
     }
@@ -114,8 +121,10 @@ fun NotificationsPage(onBack: () -> Unit, viewModel: NotificationsViewModel = hi
             openedWith = rows.filter { it.feed.isNotification }.map { it.feed.id }.toSet()
         }
     }
+    var onlyNotifying by remember { mutableStateOf(false) }
+    val all = rows.orEmpty()
     val shown =
-        rows.orEmpty().filter { it.feed.isNotification || it.feed.id in (openedWith ?: emptySet()) }
+        if (onlyNotifying) all.filter { it.feed.isNotification || it.feed.id in (openedWith ?: emptySet()) } else all
 
     // Whether Android lets the app notify at all, checked again when coming back from its settings.
     var allowed by remember { mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled()) }
@@ -143,7 +152,7 @@ fun NotificationsPage(onBack: () -> Unit, viewModel: NotificationsViewModel = hi
         content = {
             LazyColumn {
                 item {
-                    DisplayText(text = stringResource(R.string.notifications), desc = "")
+                    DisplayText(text = stringResource(R.string.feed_settings), desc = "")
                     Spacer(Modifier.height(8.dp))
                     if (!allowed) {
                         Banner(
@@ -181,16 +190,48 @@ fun NotificationsPage(onBack: () -> Unit, viewModel: NotificationsViewModel = hi
                         modifier = Modifier.padding(horizontal = 24.dp),
                         text = stringResource(R.string.notifications_feeds),
                     )
+                    androidx.compose.foundation.layout.Row(
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                    ) {
+                        androidx.compose.material3.FilterChip(
+                            selected = !onlyNotifying,
+                            onClick = { onlyNotifying = false },
+                            label = { androidx.compose.material3.Text(stringResource(R.string.feeds_filter_all, all.size)) },
+                        )
+                        androidx.compose.material3.FilterChip(
+                            selected = onlyNotifying,
+                            onClick = { onlyNotifying = true },
+                            label = {
+                                androidx.compose.material3.Text(
+                                    stringResource(R.string.feeds_filter_notifying, all.count { it.feed.isNotification })
+                                )
+                            },
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
                 }
                 if (rows != null && shown.isEmpty()) {
                     item { Tips(text = stringResource(R.string.notifications_none)) }
                 } else if (shown.isNotEmpty()) {
                     item {
                         com.ay.briefyou.brief.ui.SettingGroup {
+                            if (!onlyNotifying) {
+                                val everyone = all.isNotEmpty() && all.all { it.feed.isNotification }
+                                SettingItem(
+                                    title = stringResource(R.string.feeds_all),
+                                    desc = stringResource(R.string.feeds_all_desc),
+                                    onClick = { viewModel.setAll(!everyone) },
+                                ) {
+                                    BYSwitch(activated = everyone) { viewModel.setAll(!everyone) }
+                                }
+                            }
                             shown.forEach { row ->
                                 SettingItem(
                                     title = row.feed.name,
-                                    desc = row.group,
+                                    desc = row.group + " \u00B7 " + stringResource(
+                                        if (row.feed.isNotification) R.string.feed_line_notifying else R.string.feed_line_off
+                                    ),
                                     onClick = { viewModel.set(row.feed, !row.feed.isNotification) },
                                 ) {
                                     BYSwitch(activated = row.feed.isNotification) {

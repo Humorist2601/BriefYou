@@ -73,6 +73,23 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.automirrored.outlined.VolumeOff
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.CloudUpload
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.outlined.SkipNext
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -255,6 +272,15 @@ private fun BriefTour(firstRun: Boolean, onDone: (setUpAi: Boolean) -> Unit) {
                         RESTORE -> {
                             Title(stringResource(R.string.tour_restore_title))
                             Body(stringResource(R.string.tour_restore_text))
+                            Spacer(Modifier.height(12.dp))
+                            com.ay.briefyou.ui.component.base.Subtitle(text = stringResource(R.string.tour_restore_other_phone))
+                            TourRows(
+                                listOf(
+                                    TourRowData(Icons.Outlined.Settings, R.string.tour_restore_s1, R.string.tour_restore_s1_d),
+                                    TourRowData(Icons.Outlined.CloudUpload, R.string.tour_restore_s2, R.string.tour_restore_s2_d),
+                                    TourRowData(Icons.AutoMirrored.Outlined.Send, R.string.tour_restore_s3, R.string.tour_restore_s3_d),
+                                )
+                            )
                             if (restoring) {
                                 Spacer(Modifier.height(16.dp))
                                 ResultLine(stringResource(R.string.tour_restoring), problem = false, busy = true)
@@ -269,31 +295,61 @@ private fun BriefTour(firstRun: Boolean, onDone: (setUpAi: Boolean) -> Unit) {
                         TRIAGE -> {
                             Title(stringResource(R.string.tour_triage_title))
                             Body(stringResource(R.string.tour_triage_text))
+                            Spacer(Modifier.height(10.dp))
+                            TourRows(
+                                listOf(
+                                    TourRowData(Icons.AutoMirrored.Outlined.ArrowForward, R.string.tour_swipe_right, R.string.tour_swipe_right_d),
+                                    TourRowData(Icons.AutoMirrored.Outlined.ArrowBack, R.string.tour_swipe_left, R.string.tour_swipe_left_d),
+                                    TourRowData(Icons.Outlined.ArrowUpward, R.string.tour_swipe_up, R.string.tour_swipe_up_d),
+                                    TourRowData(Icons.Outlined.ArrowDownward, R.string.tour_swipe_down, R.string.tour_swipe_down_d),
+                                )
+                            )
+                            Text(
+                                text = stringResource(R.string.tour_triage_hint),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = scheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 8.dp, top = 10.dp),
+                            )
                         }
                         AI -> {
                             Title(stringResource(R.string.tour_ai_title))
                             Body(stringResource(R.string.tour_ai_text))
-                            Spacer(Modifier.height(16.dp))
+                            Spacer(Modifier.height(10.dp))
+                            TourRows(
+                                listOf(
+                                    TourRowData(Icons.Outlined.Lock, R.string.tour_ai_private, R.string.tour_ai_private_d),
+                                    TourRowData(Icons.Outlined.Download, R.string.tour_ai_model, R.string.tour_ai_model_d),
+                                )
+                            )
+                            Spacer(Modifier.height(10.dp))
                             PhoneLine(phone, setUpAi)
                         }
                         CALM -> {
                             Title(stringResource(R.string.tour_calm_title))
                             Body(stringResource(R.string.tour_calm_text))
+                            Spacer(Modifier.height(10.dp))
+                            TourRows(
+                                listOf(
+                                    TourRowData(Icons.Outlined.Notifications, R.string.tour_calm_digest, R.string.tour_calm_digest_d),
+                                    TourRowData(Icons.AutoMirrored.Outlined.VolumeOff, R.string.tour_calm_mute, R.string.tour_calm_mute_d),
+                                    TourRowData(Icons.Outlined.Visibility, R.string.tour_calm_watch, R.string.tour_calm_watch_d),
+                                    TourRowData(Icons.Outlined.ContentCopy, R.string.tour_calm_repeats, R.string.tour_calm_repeats_d),
+                                )
+                            )
                         }
                         else -> {
                             Title(stringResource(R.string.tour_hold_title))
                             Body(stringResource(R.string.tour_hold_text))
                             Spacer(Modifier.height(10.dp))
-                            listOf(
-                                    R.string.tour_hold_sparkle,
-                                    R.string.tour_hold_star,
-                                    R.string.tour_hold_next,
-                                    R.string.tour_hold_listen,
-                                    R.string.tour_hold_triage,
+                            TourRows(
+                                listOf(
+                                    TourRowData(Icons.Outlined.AutoAwesome, R.string.tour_hold_sparkle, R.string.tour_hold_sparkle_d),
+                                    TourRowData(Icons.Rounded.Star, R.string.tour_hold_star, R.string.tour_hold_star_d),
+                                    TourRowData(Icons.Outlined.SkipNext, R.string.tour_hold_next, R.string.tour_hold_next_d),
+                                    TourRowData(Icons.AutoMirrored.Outlined.VolumeUp, R.string.tour_hold_listen, R.string.tour_hold_listen_d),
+                                    TourRowData(Icons.Outlined.PlayCircle, R.string.tour_hold_triage, R.string.tour_hold_triage_d),
                                 )
-                                .forEachIndexed { i, res ->
-                                    HoldRow(stringResource(res), first = i == 0, last = i == 4)
-                                }
+                            )
                             if (firstRun) {
                                 Spacer(Modifier.height(20.dp))
                                 Text(
@@ -585,19 +641,31 @@ private suspend fun importSettings(context: android.content.Context, json: Strin
 }
 
 /** One long press, in a connected list. */
+private class TourRowData(val icon: androidx.compose.ui.graphics.vector.ImageVector, val title: Int, val desc: Int)
+
+/** A page's rows as one joined group: a tile, a title and a short line, like the Settings rows. */
 @Composable
-private fun HoldRow(text: String, first: Boolean, last: Boolean) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurface,
-        modifier =
-            Modifier.fillMaxWidth()
-                .padding(vertical = Group.Gap / 2)
-                .clip(groupShape(if (first) 0 else if (last) 2 else 1, if (first && last) 1 else 3))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-    )
+private fun TourRows(rows: List<TourRowData>) {
+    val scheme = MaterialTheme.colorScheme
+    val tones = com.ay.briefyou.brief.ui.SettingTone.values()
+    rows.forEachIndexed { i, row ->
+        Row(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .padding(vertical = Group.Gap / 2)
+                    .clip(groupShape(i, rows.size))
+                    .background(scheme.surfaceContainerHigh)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            com.ay.briefyou.brief.ui.SettingTile(row.icon, index = i, tone = tones[i % tones.size].let { if (it == com.ay.briefyou.brief.ui.SettingTone.Secondary) com.ay.briefyou.brief.ui.SettingTone.Primary else it })
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(row.title), style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
+                Text(stringResource(row.desc), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+            }
+        }
+    }
 }
 
 /** Page dots: the current one is a wider pill. */

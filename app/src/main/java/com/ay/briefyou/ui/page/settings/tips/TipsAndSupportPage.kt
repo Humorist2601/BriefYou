@@ -63,6 +63,13 @@ import androidx.graphics.shapes.Morph
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import kotlinx.coroutines.launch
 import com.ay.briefyou.R
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.Favorite
+import androidx.compose.material.icons.outlined.TouchApp
+import com.ay.briefyou.ui.component.base.Subtitle
+import com.ay.briefyou.ui.page.settings.SelectableSettingGroupItem
 import com.ay.briefyou.infrastructure.preference.OpenLinkPreference
 import com.ay.briefyou.ui.component.base.FeedbackIconButton
 import com.ay.briefyou.ui.component.base.BYScaffold
@@ -150,15 +157,6 @@ fun TipsAndSupportPage(
                 onClick = onBack
             )
         },
-        actions = {
-            FeedbackIconButton(
-                modifier = Modifier.size(20.dp),
-                imageVector = Icons.Rounded.Balance,
-                contentDescription = stringResource(R.string.open_source_licenses),
-                tint = MaterialTheme.colorScheme.onSurface,
-                onClick = navigateToLicenseList
-            )
-        },
         content = {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -202,7 +200,7 @@ fun TipsAndSupportPage(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(240.dp)
+                                .size(150.dp)
                                 .background(color = logoBGColor, shape = bgShape)
                                 .dropShadow(
                                     shape = shadowShape,
@@ -216,86 +214,89 @@ fun TipsAndSupportPage(
                             contentAlignment = Alignment.Center,
                         ) {
                             Image(
-                                modifier = Modifier.size(90.dp),
+                                modifier = Modifier.size(56.dp),
                                 painter = painterResource(R.drawable.ic_launcher_pure),
                                 contentDescription = stringResource(R.string.app_display_name),
                                 colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurface alwaysLight true),
                             )
                         }
-                        Spacer(modifier = Modifier.height(48.dp))
-                        BadgedBox(
-                            badge = {
-                                Badge(
-                                    modifier = Modifier.animateContentSize(tween(800)),
-                                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                    // Brief You: the text colour made for this background, so it
-                                    // always reads (the accent itself could be too close to it).
-                                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                                ) {
-                                    Text(text = currentVersion)
-                                }
-                            }
-                        ) {
-                            Text(
-                                text = stringResource(R.string.app_display_name), // Brief You
-                                style = MaterialTheme.typography.displaySmall
-                            )
-                        }
+                        Spacer(modifier = Modifier.height(20.dp))
+                        Text(
+                            text = stringResource(R.string.app_display_name), // Brief You
+                            style = MaterialTheme.typography.displaySmall
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        com.ay.briefyou.brief.ui.StateChip(
+                            text = currentVersion +
+                                " \u00B7 " +
+                                stringResource(
+                                    if (com.ay.briefyou.infrastructure.preference.LocalNewVersionNumber.current.whetherNeedUpdate(
+                                            context.getCurrentVersion(),
+                                            com.ay.briefyou.infrastructure.preference.LocalSkipVersionNumber.current,
+                                        )
+                                    ) R.string.update_available_chip else R.string.up_to_date
+                                ),
+                        )
                     }
                 }
                 item {
-                    Spacer(modifier = Modifier.height(48.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        // GitHub
-                        RoundIconButton(
-                            RoundIconButtonType.GitHub(
-                                backgroundColor = MaterialTheme.colorScheme.primaryContainer alwaysLight true,
-                            ) {
-                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                view.playSoundEffect(SoundEffectConstants.CLICK)
-                                context.openURL(
-                                    context.getString(R.string.github_link),
-                                    OpenLinkPreference.AutoPreferCustomTabs
-                                )
-                            })
-                        Spacer(modifier = Modifier.width(16.dp))
-
-                        // Brief You: the tour again
-                        RoundIconButton(
-                            RoundIconButtonType.Tour(
-                                backgroundColor = MaterialTheme.colorScheme.primaryContainer alwaysLight true,
-                            ) {
-                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                view.playSoundEffect(SoundEffectConstants.CLICK)
-                                showTour = true
-                            })
-                    }
-                    Spacer(modifier = Modifier.height(20.dp)) // Brief You
-                    // Brief You: Read You is credited, with its link.
-                    Text(
-                        text = stringResource(R.string.about_based_on),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 32.dp)
-                            .clickable {
-                                context.openURL(
-                                    context.getString(R.string.read_you_link),
-                                    OpenLinkPreference.AutoPreferCustomTabs
-                                )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Subtitle(modifier = Modifier.padding(horizontal = 24.dp), text = stringResource(R.string.tips_about))
+                    com.ay.briefyou.brief.ui.SettingGroup {
+                        SelectableSettingGroupItem(
+                            title = stringResource(R.string.tips_source_code),
+                            desc = "github.com/Humorist2601/BriefYou",
+                            icon = Icons.Outlined.Code,
+                            tileIndex = 0, tone = com.ay.briefyou.brief.ui.SettingTone.Primary,
+                            trailing = { OpenIcon() },
+                            onClick = {
+                                context.openURL(context.getString(R.string.github_link), OpenLinkPreference.AutoPreferCustomTabs)
                             },
-                    )
-                    Spacer(modifier = Modifier.height(12.dp)) // Brief You
-                    com.ay.briefyou.brief.tour.ShowHintsAgain() // Brief You
-                    com.ay.briefyou.brief.perf.PerfLogButton() // Brief You: Nightly only
-                    if (com.ay.briefyou.ui.ext.isGitHub) com.ay.briefyou.brief.update.UpdateCheckSetting() // Brief You: look for updates on start
-                    Spacer(modifier = Modifier.height(36.dp)) // Brief You: 48 with the line above
+                        )
+                        SelectableSettingGroupItem(
+                            title = stringResource(R.string.open_source_licenses),
+                            desc = stringResource(R.string.tips_licenses_desc),
+                            icon = Icons.Rounded.Balance,
+                            tileIndex = 1, tone = com.ay.briefyou.brief.ui.SettingTone.Primary,
+                            trailing = { ChevronIcon() },
+                            onClick = navigateToLicenseList,
+                        )
+                        SelectableSettingGroupItem(
+                            title = stringResource(R.string.tips_based_on),
+                            desc = stringResource(R.string.tips_based_on_desc),
+                            icon = Icons.Outlined.Favorite,
+                            tileIndex = 2, tone = com.ay.briefyou.brief.ui.SettingTone.Tertiary,
+                            trailing = { OpenIcon() },
+                            onClick = {
+                                context.openURL(context.getString(R.string.read_you_link), OpenLinkPreference.AutoPreferCustomTabs)
+                            },
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Subtitle(modifier = Modifier.padding(horizontal = 24.dp), text = stringResource(R.string.tips_help))
+                    com.ay.briefyou.brief.ui.SettingGroup {
+                        SelectableSettingGroupItem(
+                            title = stringResource(R.string.tips_tour_again),
+                            desc = stringResource(R.string.tips_tour_again_desc),
+                            icon = Icons.Outlined.TouchApp,
+                            tileIndex = 3, tone = com.ay.briefyou.brief.ui.SettingTone.Primary,
+                            trailing = { ChevronIcon() },
+                            onClick = { showTour = true },
+                        )
+                        com.ay.briefyou.brief.tour.ShowHintsAgain() // Brief You
+                    }
+                    if (com.ay.briefyou.ui.ext.isGitHub) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Subtitle(modifier = Modifier.padding(horizontal = 24.dp), text = stringResource(R.string.tips_updates))
+                        com.ay.briefyou.brief.ui.SettingGroup { com.ay.briefyou.brief.update.UpdateCheckSetting() } // Brief You: look for updates on start
+                    }
+                    if (com.ay.briefyou.brief.perf.PerfLog.enabled) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Subtitle(modifier = Modifier.padding(horizontal = 24.dp), text = stringResource(R.string.tips_nightly_only))
+                        com.ay.briefyou.brief.ui.SettingGroup { com.ay.briefyou.brief.perf.PerfLogButton() } // Brief You: Nightly only
+                    }
+                    Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
                 }
             }
         }
@@ -376,4 +377,22 @@ private fun RoundIconButton(type: RoundIconButtonType) {
             }
         }
     }
+}
+
+@Composable
+private fun OpenIcon() {
+    Icon(
+        imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun ChevronIcon() {
+    Icon(
+        imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }

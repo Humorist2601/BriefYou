@@ -399,12 +399,11 @@ fun ReadingStatsPage(onBack: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp),
                     )
-                    TextButton(
+                    Spacer(Modifier.height(8.dp))
+                    com.ay.briefyou.brief.ui.DangerPill(
+                        text = stringResource(R.string.stats_reset),
                         onClick = { confirmReset = true },
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    ) {
-                        Text(stringResource(R.string.stats_reset))
-                    }
+                    )
                     Spacer(Modifier.height(24.dp))
                     Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
                 }
@@ -414,6 +413,7 @@ fun ReadingStatsPage(onBack: () -> Unit) {
 
     BYDialog(
         visible = confirmReset,
+        danger = true,
         title = { Text(stringResource(R.string.stats_reset)) },
         text = { Text(stringResource(R.string.stats_reset_confirm)) },
         confirmButton = {

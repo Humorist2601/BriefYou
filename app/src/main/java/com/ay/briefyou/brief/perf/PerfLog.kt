@@ -319,18 +319,13 @@ object PerfLog {
 fun PerfLogButton() {
     if (!PerfLog.enabled) return
     val context = LocalContext.current
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        FilledTonalButton(
-            onClick = {
-                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText("Brief You stutter log", PerfLog.text()))
-                context.showToast("Stutter log copied")
-            }
-        ) {
-            Text("Copy stutter log")
-        }
-    }
+    com.ay.briefyou.ui.page.settings.SettingItem(
+        title = "Copy stutter log",
+        desc = "Frame timings, for a bug report",
+        onClick = {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("Brief You stutter log", PerfLog.text()))
+            context.showToast("Stutter log copied")
+        },
+    ) {}
 }

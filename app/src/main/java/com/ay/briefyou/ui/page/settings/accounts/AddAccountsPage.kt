@@ -52,7 +52,7 @@ fun AddAccountsPage(
                 item {
                     Subtitle(
                         modifier = Modifier.padding(horizontal = 24.dp),
-                        text = stringResource(R.string.local),
+                        text = stringResource(R.string.on_this_device),
                     )
                     com.ay.briefyou.brief.ui.SettingGroup { // Brief You: the section as one joined card
                     SettingItem(
@@ -90,12 +90,14 @@ fun AddAccountsPage(
                     ) {}
                     SettingItem(
                         title = stringResource(R.string.fever),
-                        desc = stringResource(R.string.fever_desc),
+                        desc = stringResource(R.string.fever_not_recommended),
                         iconPainter = painterResource(id = R.drawable.ic_fever),
                         onClick = {
                             additionViewModel.showAddFeverAccountDialog()
                         },
-                    ) {}
+                    ) {
+                        com.ay.briefyou.brief.ui.StateChip(stringResource(R.string.deprecated), problem = true)
+                    }
                     } // Brief You
                     Spacer(modifier = Modifier.height(24.dp))
                 }
