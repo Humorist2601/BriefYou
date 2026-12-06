@@ -280,7 +280,11 @@ Built on the Home design, lightly: no hero card on Settings.
 - Sections are one joined card (`SettingGroup`: 24 dp outer / 6 dp inner corners, 3 dp gaps, 16 dp side padding) under a capital label (`Subtitle`: 12 sp bold, letter spacing 0.3, primary colour). Labels and the wide `DisplayText` title sit 24 dp from the edge.
 - Rows have a shape tile (`SettingTile`, shape by position, colour by section tone), a title and a live line with real values only. State is shown with `StateChip`; red only when something is really broken (`problem = true`).
 - Attention items (update, AI model not set up) are a small joined card at the top with one pill each; the version is a footer line.
-- Resets and removals that do not open a sheet are an outlined red 48 dp pill (`DangerPill`): Remove model, Reset stats, Clear sync errors. Pairs of destructive buttons use `ManageButtons` (tonal + errorContainer). Confirmation dialogs are the app's own `BYDialog` with `danger = true` when something is deleted.
+- Resets and removals that do not open a sheet are an outlined red 48 dp pill (`DangerPill`): Remove model, Reset stats, Clear sync errors. Pairs of destructive buttons use `ManageButtons` (tonal + errorContainer). **Reset stats, Clear all articles and Delete account stand on the page with no container (card) behind them.** Confirmation dialogs are the app's own `BYDialog` with `danger = true` when something is deleted.
 - Dialogs are only for choosing one value or a number; bigger edits use the existing bottom sheets.
 - Light mode is built from Material roles; check it on a phone.
-
+- **Edge fades:** a page with the plain top bar (all Settings pages; `BYScaffold` without its own `topBar`) fades its list in under the top bar (28 dp, `edgeFadeBrush`) and, when it has no bottom bar, into the navigation bar (its height + 14 dp). Home, the article list and the reading page draw their own.
+- **Feed settings:** each feed is its own lazily built joined card (icon, name, group, and three 40 dp round toggles: Full content, In browser, Notifications; filled = on, outlined = off; Full content and In browser exclude each other). The All feeds row has the same three toggles for every feed. Chips: All, Notifying, Full content, In browser. Tapping the name or icon opens the feed's own options sheet.
+- **Lists preview:** the preview's feed row has rounded top corners; its picture is a small animated day cycle (sun and moon cross the sky left to right, clouds drift).
+- **AI model:** instruction rows are Article summary / Group gist / Triage card; an Edited chip shows only on a changed one; section label WHEN IT RUNS.
+- **Open-source licenses:** each library is a lazily built joined card (name, version, author, license chip); a tap shows the license text.
