@@ -16,7 +16,7 @@ in [§9](#9-pending-work-the-baseline).
   (Kotlin, Jetpack Compose, Material 3), redesigned with **Material 3 Expressive** and extended
   with its own features: Triage, on-device AI (Gemma), read aloud, a calmer digest notification,
   muted keywords and duplicate hiding, Read Later, reading stats, backup and more.
-  The README lists every feature in detail; it is kept up to date and is the feature reference.
+  FEATURES.md lists every feature in detail; it is kept up to date and is the feature reference. The README is the short front page (install, a paragraph per feature area, AI setup, credits).
 - Repository: **github.com/Humorist2601/BriefYou** (owner: Humorist2601). Branch `main` is the
   released app.
 - App IDs: **`com.ay.briefyou`** (release), **`com.ay.briefyou.nightly`** (test builds, installs
@@ -37,7 +37,7 @@ These are the owner's standing preferences. A new assistant should follow them.
    ("commit" from the owner = approval for that change).
 2. **Ask questions before building a feature**, and show a **preview/mock-up for anything
    visual** before building it. Keep it if they like it; remove it cleanly if they don't.
-3. **Keep the README updated** with every user-visible change, in the same commit.
+3. **Keep FEATURES.md updated** with every user-visible change, in the same commit (and the README's short list when a feature area is added or removed).
    The README's hero, feature cards, section headers and feature tables (`TABLES` in the script) are pictures (light and dark) in
    `.github/assets/readme/`, drawn by `.github/readme/make_assets.py` (Google Sans Flex outlines,
    Material Symbols in `.github/readme/icons/`). To change their text or add one, edit the lists in
