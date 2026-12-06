@@ -63,8 +63,8 @@ import timber.log.Timber
 /**
  * The new articles as ONE notification in Android's own chat layout (no custom layout, so it looks
  * like every other app's): the count as the title and the biggest groups with their sizes when
- * collapsed; expanded, a "message" per group (its icon as the avatar, its name and count, its
- * newest headline) and, when a watched word matched, one for that on top. Buttons: Mark all read
+ * collapsed; expanded, a "message" per group (its icon as the avatar, its name and count, a line per feed with its
+ * count and newest headline) and, when a watched word matched, one for that on top. Buttons: Mark all read
  * and Triage. The lock screen's version shows only the count.
  *
  * Every sync calls [notify] once per feed. Each call merges its articles into what is waiting
@@ -256,8 +256,8 @@ constructor(
         val groupName: String,
     )
 
-    /** One group in the card: its count and newest article. */
-    private class Bundle(val groupId: String, val name: String, val count: Int, val newest: Entry)
+    /** One group in the card: its count, newest article and its feeds (count and newest article each, the biggest first). */
+    private class Bundle(val groupId: String, val name: String, val count: Int, val newest: Entry, val feeds: List<Pair<Int, Entry>>)
 
     private fun entries(): List<Entry> =
         prefs.getString(KEY_LINES, null).splitLines().mapNotNull { line ->
@@ -327,6 +327,10 @@ constructor(
                         name = list.firstNotNullOfOrNull { it.groupName.takeIf { n -> n.isNotBlank() } } ?: fallbackName,
                         count = (counts[gid] ?: list.size).coerceAtLeast(list.size),
                         newest = list.maxBy { it.date },
+                        feeds =
+                            list.groupBy { it.feed }
+                                .map { (_, l) -> l.size to l.maxBy { it.date } }
+                                .sortedWith(compareByDescending<Pair<Int, Entry>> { it.first }.thenByDescending { it.second.date }),
                     )
                 }
                 .sortedWith(compareByDescending<Bundle> { it.count }.thenByDescending { it.newest.date })
@@ -476,8 +480,17 @@ constructor(
         }
         // The feed's name comes before the headline, so you see where each one is from.
         fun headline(e: Entry) = cut("${e.feed} · ${e.title}")
-        if (watchedLine != null) add(watchedLine, "watched", icons.second, headline(watchedEntries.first()))
-        rows.forEach { b -> add("${b.name} · ${format.format(b.count)}", b.groupId, icons.first[b.groupId], headline(b.newest)) }
+        // Inside each message, one line per feed as before: "Feed (n) · newest headline". A group with more feeds than
+        // MAX_FEED_LINES shows all but one and ends with "+N more: names" (the notification has room for about 15 lines).
+        fun feedLines(b: Bundle): String {
+            val shown = if (b.feeds.size <= MAX_FEED_LINES) b.feeds else b.feeds.take(MAX_FEED_LINES - 1)
+            val lines = shown.map { (n, e) -> cut("${e.feed} (${format.format(n)}) · ${e.title}") }.toMutableList()
+            val rest = b.feeds.drop(shown.size)
+            if (rest.isNotEmpty()) lines += cut(context.getString(R.string.digest_more_feeds, rest.size, rest.joinToString(", ") { it.second.feed }))
+            return lines.joinToString("\n")
+        }
+        if (watchedLine != null) add(watchedLine, "watched", icons.second, watchedEntries.take(2).joinToString("\n") { headline(it) })
+        rows.forEach { b -> add("${b.name} · ${format.format(b.count)}", b.groupId, icons.first[b.groupId], feedLines(b)) }
         if (left.isNotEmpty()) {
             // "+4 groups · 15" over the names of those groups: this is the last message, so it is what the collapsed notification shows.
             add(
@@ -618,6 +631,7 @@ constructor(
         /** Group blocks in the expanded text; fewer with a watched-word block on top (the notification has a limited height). */
         const val MAX_ROWS = 3
         const val MAX_ROWS_WATCHED = 2
+        const val MAX_FEED_LINES = 3
         /** The notification's text size, and what the text column loses from the screen width (measured on a 412 dp phone, where about 296 dp is left). */
         const val TEXT_SP = 14f
         const val TEXT_RESERVED_DP = 124
