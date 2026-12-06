@@ -218,6 +218,7 @@ fun FiltersPage(onBack: () -> Unit, viewModel: FiltersViewModel = hiltViewModel(
                         StatTile(
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                             icon = Icons.Outlined.ContentCopy,
+                            compact = true,
                             selected = tile == 0,
                             onClick = { tile = 0 },
                             value = duplicateCount.toString(),
@@ -226,6 +227,7 @@ fun FiltersPage(onBack: () -> Unit, viewModel: FiltersViewModel = hiltViewModel(
                         StatTile(
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                             icon = Icons.Outlined.NotificationsOff,
+                            compact = true,
                             selected = tile == 1,
                             onClick = { tile = 1 },
                             value = mutedCount.toString(),
@@ -234,6 +236,7 @@ fun FiltersPage(onBack: () -> Unit, viewModel: FiltersViewModel = hiltViewModel(
                         StatTile(
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                             icon = Icons.Outlined.Visibility,
+                            compact = true,
                             selected = tile == 2,
                             onClick = { tile = 2 },
                             value = watchedLog.size.toString(),
@@ -550,6 +553,15 @@ fun FiltersPage(onBack: () -> Unit, viewModel: FiltersViewModel = hiltViewModel(
                             ) {
                                 Text(stringResource(R.string.filters_apply_now))
                             }
+                            if (undoneCount > 0) {
+                                Spacer(Modifier.width(8.dp))
+                                androidx.compose.material3.FilledTonalButton(
+                                    onClick = viewModel::resetUndone,
+                                    modifier = Modifier.weight(1f).height(48.dp),
+                                ) {
+                                    Text(stringResource(R.string.filters_reset_undone_short, undoneCount))
+                                }
+                            }
                             applied?.let {
                                 Spacer(Modifier.width(12.dp))
                                 Surface(
@@ -567,22 +579,7 @@ fun FiltersPage(onBack: () -> Unit, viewModel: FiltersViewModel = hiltViewModel(
                         }
                       }
                     }
-                    Spacer(Modifier.height(if (undoneCount > 0) 12.dp else 24.dp))
-                    // Articles brought back with Undo are skipped from then on; this lets the
-                    // filters catch them again.
-                    if (undoneCount > 0) {
-                        SettingItem(
-                            title = stringResource(R.string.filters_reset_undone),
-                            desc =
-                                pluralStringResource(
-                                    R.plurals.filters_reset_undone_desc,
-                                    undoneCount,
-                                    undoneCount,
-                                ),
-                            onClick = viewModel::resetUndone,
-                        )
-                        Spacer(Modifier.height(12.dp))
-                    }
+                    Spacer(Modifier.height(24.dp))
                 }
                 }
                 if (tile == 0) item(key = "dup-card") {
@@ -809,7 +806,7 @@ fun FiltersPage(onBack: () -> Unit, viewModel: FiltersViewModel = hiltViewModel(
                             ShapeIcon(Icons.Outlined.Info, MaterialShapes.Cookie4Sided, tonal = true)
                             Spacer(Modifier.width(14.dp))
                             Text(
-                                text = stringResource(R.string.filters_intro),
+                                text = stringResource(when (tile) { 0 -> R.string.filters_hint_dupes; 1 -> R.string.filters_hint_muted; else -> R.string.filters_hint_watched }),
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                         }

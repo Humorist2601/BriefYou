@@ -5,6 +5,8 @@ import com.ay.briefyou.infrastructure.android.MainActivity // Brief You
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import com.ay.briefyou.ui.ext.dataStore
+import com.ay.briefyou.infrastructure.preference.BriefSwitch
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -345,8 +347,17 @@ constructor(
             }
 
         // A single new article opens directly; otherwise the Unread list of everything.
+        // Brief You: for a feed set to open In browser, the tap opens the article's page there (Feed settings can turn this off).
+        val browserLink =
+            if (total == 1 && context.dataStore.data.first().let { BriefSwitch.fromPreferences(it)[BriefSwitch.NotifyFollowsBrowser] != false }) {
+                runCatching { articleDao.queryById(entries.first().id) }.getOrNull()
+                    ?.takeIf { it.feed.isBrowser && it.article.link.isNotBlank() }
+                    ?.article?.link
+            } else null
         val openIntent =
-            if (total == 1) {
+            if (browserLink != null) {
+                Intent(Intent.ACTION_VIEW, android.net.Uri.parse(browserLink)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            } else if (total == 1) {
                 Intent(context, MainActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
                     putExtra(ExtraName.ARTICLE_ID, entries.first().id)

@@ -40,6 +40,7 @@ import com.ay.briefyou.domain.model.feed.Feed
 import com.ay.briefyou.domain.service.AccountService
 import com.ay.briefyou.domain.service.RssService
 import com.ay.briefyou.infrastructure.di.IODispatcher
+import com.ay.briefyou.infrastructure.preference.isOn
 import com.ay.briefyou.ui.component.base.Banner
 import com.ay.briefyou.ui.component.base.DisplayText
 import com.ay.briefyou.ui.component.base.FeedbackIconButton
@@ -112,6 +113,10 @@ constructor(
 @Composable
 fun NotificationsPage(onBack: () -> Unit, viewModel: NotificationsViewModel = hiltViewModel()) {
     val context = LocalContext.current
+    // Brief You: tapping a feed opens the feed's own options sheet (Full content, In browser, Notify).
+    val feedSheet = com.ay.briefyou.brief.ui.rememberSheetSwitch()
+    val feedOptionViewModel: com.ay.briefyou.ui.page.home.feeds.drawer.feed.FeedOptionViewModel = hiltViewModel()
+    val followsBrowser = com.ay.briefyou.infrastructure.preference.BriefSwitch.NotifyFollowsBrowser.isOn()
     val scope = rememberCoroutineScope()
     val rows = viewModel.rows.collectAsStateValue()
     // The feeds that notified when the page opened, kept in the list while it is open.
@@ -165,6 +170,16 @@ fun NotificationsPage(onBack: () -> Unit, viewModel: NotificationsViewModel = hi
                         }
                     }
                     com.ay.briefyou.brief.ui.SettingGroup {
+                        SettingItem(
+                            title = stringResource(R.string.notify_follows_browser),
+                            desc = stringResource(R.string.notify_follows_browser_desc),
+                            descMaxLines = 3,
+                            onClick = { com.ay.briefyou.infrastructure.preference.BriefSwitch.NotifyFollowsBrowser.put(context, scope, !followsBrowser) },
+                        ) {
+                            BYSwitch(activated = followsBrowser) {
+                                com.ay.briefyou.infrastructure.preference.BriefSwitch.NotifyFollowsBrowser.put(context, scope, !followsBrowser)
+                            }
+                        }
                         SettingItem(
                             title = stringResource(R.string.notifications_android),
                             desc = stringResource(R.string.notifications_android_desc),
@@ -229,14 +244,14 @@ fun NotificationsPage(onBack: () -> Unit, viewModel: NotificationsViewModel = hi
                             shown.forEach { row ->
                                 SettingItem(
                                     title = row.feed.name,
-                                    desc = row.group + " \u00B7 " + stringResource(
-                                        if (row.feed.isNotification) R.string.feed_line_notifying else R.string.feed_line_off
-                                    ),
-                                    onClick = { viewModel.set(row.feed, !row.feed.isNotification) },
+                                    desc = feedLine(row),
+                                    onClick = { scope.launch { feedOptionViewModel.fetchFeed(row.feed.id); feedSheet.show() } },
                                 ) {
-                                    BYSwitch(activated = row.feed.isNotification) {
-                                        viewModel.set(row.feed, !row.feed.isNotification)
-                                    }
+                                    androidx.compose.material3.Icon(
+                                        imageVector = if (row.feed.isNotification) Icons.Outlined.Notifications else Icons.Outlined.NotificationsOff,
+                                        contentDescription = null,
+                                        tint = if (row.feed.isNotification) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
                                 }
                             }
                         }
@@ -250,7 +265,18 @@ fun NotificationsPage(onBack: () -> Unit, viewModel: NotificationsViewModel = hi
             }
         },
     )
+    com.ay.briefyou.ui.page.home.feeds.drawer.feed.FeedOptionDrawer(drawerState = feedSheet)
 }
+
+/** "Technology · Full content · In browser · Notifying": what the feed is set to, so the list says it without opening each one. */
+@Composable
+private fun feedLine(row: NotifyRow): String =
+    listOfNotNull(
+        row.group.takeIf { it.isNotBlank() },
+        stringResource(R.string.feed_line_full).takeIf { row.feed.isFullContent },
+        stringResource(R.string.feed_line_browser).takeIf { row.feed.isBrowser },
+        stringResource(if (row.feed.isNotification) R.string.feed_line_notifying else R.string.feed_line_off),
+    ).joinToString(" \u00B7 ")
 
 private fun openAndroidSettings(context: android.content.Context) {
     runCatching {

@@ -28,15 +28,6 @@ fun ReadingTitlePage(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    val titleBold = LocalReadingTitleBold.current
-    val subtitleBold = LocalReadingSubheadBold.current
-    val titleAlign = LocalReadingTitleAlign.current
-    val subtitleAlign = LocalReadingSubheadAlign.current
-    val titleUpperCase = LocalReadingTitleUpperCase.current
-    val subheadUpperCase = LocalReadingSubheadUpperCase.current
-
-    var titleAlignDialogVisible by remember { mutableStateOf(false) }
-    var subtitleAlignDialogVisible by remember { mutableStateOf(false) }
 
     BYScaffold(
         containerColor = MaterialTheme.colorScheme.surface onLight MaterialTheme.colorScheme.inverseOnSurface,
@@ -74,8 +65,36 @@ fun ReadingTitlePage(
                     Spacer(modifier = Modifier.height(24.dp))
                 }
 
-                // Title
                 item {
+                    TitleAndSubheadSettings()
+                }
+
+                item {
+                    Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+                }
+            }
+        }
+    )
+}
+
+/** Brief You: the Title and Subhead settings, shared by the Title page and the merged Text and headings page. */
+@Composable
+fun TitleAndSubheadSettings() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val titleBold = LocalReadingTitleBold.current
+    val subtitleBold = LocalReadingSubheadBold.current
+    val titleAlign = LocalReadingTitleAlign.current
+    val subtitleAlign = LocalReadingSubheadAlign.current
+    val titleUpperCase = LocalReadingTitleUpperCase.current
+    val subheadUpperCase = LocalReadingSubheadUpperCase.current
+
+    var titleAlignDialogVisible by remember { mutableStateOf(false) }
+    var subtitleAlignDialogVisible by remember { mutableStateOf(false) }
+
+    Column {
+                Column {
                     Subtitle(
                         modifier = Modifier.padding(horizontal = 24.dp),
                         text = stringResource(R.string.title)
@@ -114,8 +133,7 @@ fun ReadingTitlePage(
                     Spacer(modifier = Modifier.height(24.dp))
                 }
 
-                // Subhead
-                item {
+                Column {
                     Subtitle(
                         modifier = Modifier.padding(horizontal = 24.dp),
                         text = stringResource(R.string.subhead)
@@ -155,13 +173,7 @@ fun ReadingTitlePage(
                     } // Brief You
                 }
 
-                item {
-                    Spacer(modifier = Modifier.height(24.dp))
-                    Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
-                }
-            }
-        }
-    )
+    }
 
     RadioDialog(
         visible = titleAlignDialogVisible,

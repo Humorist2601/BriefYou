@@ -33,6 +33,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.automirrored.outlined.Article
+import androidx.compose.material.icons.automirrored.outlined.ViewList
+import com.ay.briefyou.infrastructure.preference.LocalFlowArticleListImage
+import com.ay.briefyou.infrastructure.preference.LocalReadingFonts
+import com.ay.briefyou.infrastructure.preference.LocalReadingTheme
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -183,6 +188,7 @@ fun ColorAndStylePage(
                         onClick = { darkDialogVisible = true },
                     ) {}
                     SettingItem(
+                        enabled = darkTheme != DarkThemePreference.OFF, // greyed when the app is always light
                         title = stringResource(R.string.black_dark_theme),
                         desc = stringResource(R.string.black_dark_theme_desc),
                         onClick = { (!amoled).put(context, scope) },
@@ -203,14 +209,25 @@ fun ColorAndStylePage(
                         text = stringResource(R.string.style)
                     )
                     com.ay.briefyou.brief.ui.SettingGroup { // Brief You: the section as one joined card
-                    SettingItem(
+                    com.ay.briefyou.ui.page.settings.SelectableSettingGroupItem(
                         title = stringResource(R.string.lists_page),
+                        desc = stringResource(
+                            if (LocalFlowArticleListImage.current.value) R.string.style_line_lists_images else R.string.style_line_lists_plain
+                        ),
+                        icon = Icons.AutoMirrored.Outlined.ViewList,
+                        tileIndex = 0,
+                        tone = com.ay.briefyou.brief.ui.SettingTone.Primary,
                         onClick = navigateToListsStyle,
-                    ) {}
-                    SettingItem(
+                    )
+                    com.ay.briefyou.ui.page.settings.SelectableSettingGroupItem(
                         title = stringResource(R.string.reading_page),
+                        desc = LocalReadingFonts.current.toDesc(context) + " \u00B7 " +
+                            LocalReadingTheme.current.toDesc(context),
+                        icon = Icons.AutoMirrored.Outlined.Article,
+                        tileIndex = 1,
+                        tone = com.ay.briefyou.brief.ui.SettingTone.Primary,
                         onClick = navigateToReadingPageStyle,
-                    ) {}
+                    )
                     } // Brief You
                 }
                 item {
@@ -256,48 +273,90 @@ fun ColorAndStylePage(
     }
 }
 
-/** Brief You: a small live sample of the app in the colours and dark setting now chosen. */
+/**
+ * Brief You: a compressed Home in the colours and dark setting now chosen: the hero as a short strip
+ * (cookie with a count, the sentence) and two one-line group rows. It recolours live.
+ */
 @Composable
 private fun StylePreview() {
+    val container = com.ay.briefyou.brief.ui.bannerContainer()
+    val ink = MaterialTheme.colorScheme.contentColorFor(container)
+    val end =
+        if (LocalDarkTheme.current.isDarkTheme()) {
+            androidx.compose.ui.graphics.lerp(container, MaterialTheme.colorScheme.surface, 0.35f)
+        } else {
+            androidx.compose.ui.graphics.lerp(container, MaterialTheme.colorScheme.primary, 0.22f)
+        }
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp)
-            .clip(RoundedCornerShape(24.dp))
+            .padding(horizontal = 16.dp)
+            .clip(RoundedCornerShape(28.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        Text(
-            text = stringResource(R.string.style_preview_title),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Text(
-            text = stringResource(R.string.style_preview_text),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(
-                MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer,
-                MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer,
-                MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer,
-            ).forEachIndexed { i, (bg, fg) ->
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(96.dp)
+                .clip(com.ay.briefyou.brief.ui.groupShape(0, 3))
+                .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(container, end)))
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(68.dp)
+                    .clip(androidx.compose.material3.MaterialShapes.Cookie9Sided.toShape())
+                    .background(MaterialTheme.colorScheme.primary),
+                contentAlignment = Alignment.Center,
+            ) {
                 Text(
+                    text = "24",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                )
+            }
+            Column {
+                Text(
+                    text = stringResource(R.string.style_preview_unread),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = ink,
+                )
+                Text(
+                    text = stringResource(R.string.style_preview_oldest),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ink.copy(alpha = 0.8f),
+                )
+            }
+        }
+        listOf(R.string.style_preview_group_a to "12", R.string.style_preview_group_b to "8").forEachIndexed { i, (label, n) ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .clip(com.ay.briefyou.brief.ui.groupShape(i + 1, 3))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(label).uppercase(),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = n,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(bg)
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
-                    text = stringResource(
-                        when (i) {
-                            0 -> R.string.style_preview_unread
-                            1 -> R.string.style_preview_starred
-                            else -> R.string.style_preview_new
-                        }
-                    ),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = fg,
+                        .background(MaterialTheme.colorScheme.primaryContainer)
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
                 )
             }
         }

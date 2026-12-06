@@ -2,6 +2,8 @@ package com.ay.briefyou.ui.page.settings.color.lists
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -56,6 +58,8 @@ fun ListsPagePreview(groupListExpand: Boolean) {
             shortDescription = article.article.shortDescription,
             timeString = article.article.dateString,
             imgData = R.drawable.preview_picture,
+            imageContent = { DayCyclePicture() },
+            readingMinutes = 4,
             isStarred = true,
             isUnread = true,
         )
@@ -65,6 +69,8 @@ fun ListsPagePreview(groupListExpand: Boolean) {
             shortDescription = article.article.shortDescription,
             timeString = article.article.dateString,
             imgData = R.drawable.preview_picture,
+            imageContent = { DayCyclePicture() },
+            readingMinutes = 4,
             isStarred = false,
             isUnread = false,
         )
@@ -116,3 +122,52 @@ fun generateArticleWithFeedPreview(): ArticleWithFeed =
             url = "",
         ),
     )
+
+/** Brief You: a small picture that goes from day to night and back (a sun and a moon over hills), drawn in code. */
+@Composable
+private fun DayCyclePicture() {
+    val t by androidx.compose.animation.core.rememberInfiniteTransition(label = "day").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            androidx.compose.animation.core.tween(8000, easing = androidx.compose.animation.core.LinearEasing),
+        ),
+        label = "t",
+    )
+    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+        val night = (kotlin.math.sin(t * 2 * Math.PI).toFloat() * 0.5f + 0.5f) // 0 day .. 1 night
+        val dayTop = androidx.compose.ui.graphics.Color(0xFF7FA6D8)
+        val dayBottom = androidx.compose.ui.graphics.Color(0xFFE8CFA0)
+        val nightTop = androidx.compose.ui.graphics.Color(0xFF1B2440)
+        val nightBottom = androidx.compose.ui.graphics.Color(0xFF3A4A6B)
+        drawRect(
+            androidx.compose.ui.graphics.Brush.verticalGradient(
+                listOf(
+                    androidx.compose.ui.graphics.lerp(dayTop, nightTop, night),
+                    androidx.compose.ui.graphics.lerp(dayBottom, nightBottom, night),
+                )
+            )
+        )
+        // The sun sets and the moon rises along the same arc.
+        val angle = t * 2 * Math.PI
+        val cx = size.width * (0.5f + 0.3f * kotlin.math.cos(angle).toFloat())
+        val cy = size.height * (0.55f - 0.35f * kotlin.math.sin(angle).toFloat())
+        drawCircle(
+            androidx.compose.ui.graphics.lerp(androidx.compose.ui.graphics.Color(0xFFF6DD7A), androidx.compose.ui.graphics.Color(0xFFE9ECF5), night),
+            radius = size.width * 0.11f,
+            center = androidx.compose.ui.geometry.Offset(cx, cy),
+        )
+        val hill = androidx.compose.ui.graphics.lerp(androidx.compose.ui.graphics.Color(0xFF4F7A8C), androidx.compose.ui.graphics.Color(0xFF1F2E3C), night)
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(0f, size.height)
+            lineTo(0f, size.height * 0.72f)
+            lineTo(size.width * 0.35f, size.height * 0.45f)
+            lineTo(size.width * 0.6f, size.height * 0.68f)
+            lineTo(size.width * 0.8f, size.height * 0.52f)
+            lineTo(size.width, size.height * 0.7f)
+            lineTo(size.width, size.height)
+            close()
+        }
+        drawPath(path, hill)
+    }
+}

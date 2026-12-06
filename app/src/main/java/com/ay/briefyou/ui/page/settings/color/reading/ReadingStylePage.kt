@@ -210,14 +210,8 @@ fun ReadingStylePage(
                     )
                     com.ay.briefyou.brief.ui.SettingGroup { // Brief You: the section as one joined card
                     SettingItem(
-                        title = stringResource(R.string.title),
-                        desc = stringResource(R.string.title_desc),
-                        icon = Icons.Rounded.Title,
-                        onClick = navigateToReadingPageTitle,
-                    ) {}
-                    SettingItem(
-                        title = stringResource(R.string.text),
-                        desc = stringResource(R.string.text_desc),
+                        title = stringResource(R.string.text_and_headings),
+                        desc = stringResource(R.string.text_and_headings_desc),
                         icon = Icons.AutoMirrored.Rounded.Segment,
                         onClick = navigateToReadingPageText,
                     ) {}

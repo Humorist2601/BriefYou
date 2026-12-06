@@ -95,7 +95,7 @@ fun ReadingTextPage(
         content = {
             LazyColumn {
                 item {
-                    DisplayText(text = stringResource(R.string.text), desc = "")
+                    DisplayText(text = stringResource(R.string.text_and_headings), desc = "")
                 }
 
                 // Preview
@@ -163,6 +163,11 @@ fun ReadingTextPage(
                         onClick = { alignDialogVisible = true },
                     ) {}
                     } // Brief You
+                }
+
+                item {
+                    Spacer(modifier = Modifier.height(24.dp))
+                    TitleAndSubheadSettings() // Brief You: Title and Subhead live here too
                 }
 
                 item {

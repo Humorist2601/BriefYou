@@ -7,6 +7,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.MaterialTheme
@@ -64,6 +72,41 @@ fun ReadingMediaPage(onBack: () -> Unit) {
             LazyColumn {
                 item { DisplayText(text = stringResource(R.string.images_and_videos), desc = "") }
 
+                // Preview: an image and a video as the reading page shows them
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp)
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
+                            .background(MaterialTheme.colorScheme.inverseOnSurface onLight MaterialTheme.colorScheme.surface.copy(0.7f))
+                            .padding(vertical = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        val vCorners = if (videoCorners == SAME_AS_IMAGES) roundedCorners else videoCorners
+                        val vPad = if (videoPadding == SAME_AS_IMAGES) horizontalPadding else videoPadding
+                        Box(
+                            Modifier
+                                .padding(horizontal = (if (maximize.value) 0 else horizontalPadding / 2).dp)
+                                .fillMaxWidth()
+                                .height(70.dp)
+                                .clip(androidx.compose.foundation.shape.RoundedCornerShape((if (maximize.value) 0 else roundedCorners / 2).dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center,
+                        ) { Text(stringResource(R.string.images), color = MaterialTheme.colorScheme.onPrimaryContainer) }
+                        Box(
+                            Modifier
+                                .padding(horizontal = (if (videoMaximize) 0 else vPad / 2).dp)
+                                .fillMaxWidth()
+                                .height(70.dp)
+                                .clip(androidx.compose.foundation.shape.RoundedCornerShape((if (videoMaximize) 0 else vCorners / 2).dp))
+                                .background(MaterialTheme.colorScheme.tertiaryContainer),
+                            contentAlignment = Alignment.Center,
+                        ) { Text(stringResource(R.string.videos), color = MaterialTheme.colorScheme.onTertiaryContainer) }
+                    }
+                    Spacer(modifier = Modifier.height(24.dp))
+                }
+
                 // Images
                 item {
                     Subtitle(
@@ -104,16 +147,30 @@ fun ReadingMediaPage(onBack: () -> Unit) {
                         text = stringResource(R.string.videos)
                     )
                     com.ay.briefyou.brief.ui.SettingGroup {
+                        val sameAsImagesOn = videoCorners == SAME_AS_IMAGES && videoPadding == SAME_AS_IMAGES
+                        val setSame: (Boolean) -> Unit = { on ->
+                            ReadingVideoRoundedCornersPreference.put(context, scope, if (on) SAME_AS_IMAGES else roundedCorners)
+                            ReadingVideoHorizontalPaddingPreference.put(context, scope, if (on) SAME_AS_IMAGES else horizontalPadding)
+                            ReadingThemePreference.Custom.put(context, scope)
+                        }
                         SettingItem(
-                            title = stringResource(R.string.rounded_corners),
-                            desc = if (videoCorners == SAME_AS_IMAGES) sameAsImages else "${videoCorners}dp",
-                            onClick = { videoCornersDialogVisible = true },
-                        ) {}
-                        SettingItem(
-                            title = stringResource(R.string.horizontal_padding),
-                            desc = if (videoPadding == SAME_AS_IMAGES) sameAsImages else "${videoPadding}dp",
-                            onClick = { videoPaddingDialogVisible = true },
-                        ) {}
+                            title = stringResource(R.string.videos_same_as_images),
+                            onClick = { setSame(!sameAsImagesOn) },
+                        ) {
+                            BYSwitch(activated = sameAsImagesOn) { setSame(!sameAsImagesOn) }
+                        }
+                        if (!sameAsImagesOn) {
+                            SettingItem(
+                                title = stringResource(R.string.rounded_corners),
+                                desc = if (videoCorners == SAME_AS_IMAGES) sameAsImages else "${videoCorners}dp",
+                                onClick = { videoCornersDialogVisible = true },
+                            ) {}
+                            SettingItem(
+                                title = stringResource(R.string.horizontal_padding),
+                                desc = if (videoPadding == SAME_AS_IMAGES) sameAsImages else "${videoPadding}dp",
+                                onClick = { videoPaddingDialogVisible = true },
+                            ) {}
+                        }
                         SettingItem(
                             title = stringResource(R.string.maximize),
                             onClick = {

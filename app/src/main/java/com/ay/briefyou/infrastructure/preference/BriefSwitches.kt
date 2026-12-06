@@ -29,7 +29,13 @@ enum class BriefSwitch(val key: String, val default: Boolean) {
     CollectStats("collectReadingStats", true),
 
     /** The AI model is loaded when the app opens, so the first summary is quick. */
-    PrepareAiModel("prepareAiModelAtStart", true);
+    PrepareAiModel("prepareAiModelAtStart", true),
+
+    /** The article list shows the reading time ("4 min") next to the publication time. */
+    ListReadingTime("listReadingTime", true),
+
+    /** A tap on a notification for one new article opens it the way the feed is set to (In browser), not always in the reader. */
+    NotifyFollowsBrowser("notifyFollowsBrowser", true);
 
     fun put(context: Context, scope: CoroutineScope, value: Boolean) {
         scope.launch { context.dataStore.put(key, value) }

@@ -22,7 +22,9 @@ import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -77,6 +79,7 @@ import com.ay.briefyou.ui.component.base.Subtitle
 fun SettingsPage(
     updateViewModel: UpdateViewModel = hiltViewModel(),
     aiViewModel: AiSettingsViewModel = hiltViewModel(), // Brief You: the AI model's state for the page's line
+    liveViewModel: SettingsLiveViewModel = hiltViewModel(), // Brief You: the numbers for the live lines
     onBack: () -> Unit,
     navigateToAccounts: () -> Unit,
     navigateToColorAndStyle: () -> Unit,
@@ -109,8 +112,82 @@ fun SettingsPage(
                 }
             )
 
+    val counts by liveViewModel.feedCounts.collectAsState()
+    val accountCount by liveViewModel.accountCount.collectAsState()
+    val muted by liveViewModel.filters.mutedKeywords.collectAsState()
+    val hideDupes by liveViewModel.filters.hideDuplicates.collectAsState()
+    val statsData = com.ay.briefyou.brief.stats.ReadingStats.data
+    LaunchedEffect(Unit) { com.ay.briefyou.brief.stats.ReadingStats.load(context) }
+    val weekMinutes = run {
+        val today = java.time.LocalDate.now()
+        val monday = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+        (0..6).sumOf { statsData.days[monday.plusDays(it.toLong()).toString()]?.seconds ?: 0L } / 60
+    }
+    val initialPage = com.ay.briefyou.infrastructure.preference.LocalInitialPage.current
+    val swipeStart = com.ay.briefyou.infrastructure.preference.LocalArticleListSwipeStartAction.current
+    val swipeEnd = com.ay.briefyou.infrastructure.preference.LocalArticleListSwipeEndAction.current
+    val usageLine = initialPage.toDesc(context) + " \u00B7 " + swipeStart.desc + " / " + swipeEnd.desc
+    val feedsLine = if (notificationsBlocked) stringResource(R.string.feed_settings_blocked)
+        else stringResource(R.string.settings_line_feeds, counts.notify, counts.browser)
+    val filtersLine = stringResource(R.string.settings_line_filters, muted.size) + " \u00B7 " +
+        stringResource(if (hideDupes) R.string.settings_line_dupes_hidden else R.string.settings_line_dupes_off)
+    val statsLine = stringResource(R.string.settings_line_stats, weekMinutes)
+    val accountsLine = stringResource(R.string.settings_line_accounts, accountCount)
+
+    // Brief You: search over the settings (a maintained list; each hit opens the page it lives on).
+    var searching by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    val hits = remember(
+        navigateToColorAndStyle, navigateToInteraction, navigateToFeedSettings, navigateToAiModel,
+        navigateToFilters, navigateToBackupAndStorage, navigateToAccounts, navigateToTroubleshooting, navigateToTipsAndSupport,
+    ) {
+        listOf(
+            SettingHit(R.string.initial_page, R.string.interaction, navigateToInteraction),
+            SettingHit(R.string.initial_filter, R.string.interaction, navigateToInteraction),
+            SettingHit(R.string.swipe_to_start, R.string.interaction, navigateToInteraction),
+            SettingHit(R.string.swipe_to_end, R.string.interaction, navigateToInteraction),
+            SettingHit(R.string.haptic_feedback, R.string.interaction, navigateToInteraction),
+            SettingHit(R.string.sort_unread_articles, R.string.interaction, navigateToInteraction),
+            SettingHit(R.string.mark_as_read_on_scroll, R.string.interaction, navigateToInteraction),
+            SettingHit(R.string.pull_from_bottom, R.string.interaction, navigateToInteraction),
+            SettingHit(R.string.pull_to_switch_article, R.string.interaction, navigateToInteraction),
+            SettingHit(R.string.mark_as_read_when_opened, R.string.interaction, navigateToInteraction),
+            SettingHit(R.string.initial_open_app, R.string.interaction, navigateToInteraction),
+            SettingHit(R.string.shared_content, R.string.interaction, navigateToInteraction),
+            SettingHit(R.string.dark_theme, R.string.color_and_style, navigateToColorAndStyle),
+            SettingHit(R.string.black_dark_theme, R.string.color_and_style, navigateToColorAndStyle),
+            SettingHit(R.string.app_font, R.string.color_and_style, navigateToColorAndStyle),
+            SettingHit(R.string.lists_page, R.string.color_and_style, navigateToColorAndStyle),
+            SettingHit(R.string.reading_page, R.string.color_and_style, navigateToColorAndStyle),
+            SettingHit(R.string.reading_fonts, R.string.color_and_style, navigateToColorAndStyle),
+            SettingHit(R.string.keep_screen_on, R.string.color_and_style, navigateToColorAndStyle),
+            SettingHit(R.string.feed_settings, R.string.settings, navigateToFeedSettings),
+            SettingHit(R.string.notifications_test, R.string.feed_settings, navigateToFeedSettings),
+            SettingHit(R.string.notifications_android, R.string.feed_settings, navigateToFeedSettings),
+            SettingHit(R.string.ai_settings, R.string.settings, navigateToAiModel),
+            SettingHit(R.string.prepare_ai_model, R.string.ai_settings, navigateToAiModel),
+            SettingHit(R.string.ai_button_long_press, R.string.ai_settings, navigateToAiModel),
+            SettingHit(R.string.filters_settings, R.string.settings, navigateToFilters),
+            SettingHit(R.string.accounts, R.string.settings, navigateToAccounts),
+            SettingHit(R.string.backup_and_storage, R.string.settings, navigateToBackupAndStorage),
+            SettingHit(R.string.export_as_opml, R.string.backup_and_storage, navigateToBackupAndStorage),
+            SettingHit(R.string.troubleshooting, R.string.settings, navigateToTroubleshooting),
+            SettingHit(R.string.tips_and_support, R.string.settings, navigateToTipsAndSupport),
+        )
+    }
+    val titles = hits.map { stringResource(it.title) }
+    val matches = if (query.isBlank()) emptyList() else hits.filterIndexed { i, _ -> titles[i].contains(query.trim(), ignoreCase = true) }
+
     BYScaffold(
         containerColor = MaterialTheme.colorScheme.surface onLight MaterialTheme.colorScheme.inverseOnSurface,
+        actions = {
+            FeedbackIconButton(
+                imageVector = Icons.Outlined.Search,
+                contentDescription = stringResource(R.string.search),
+                tint = if (searching) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                onClick = { searching = !searching; if (!searching) query = "" },
+            )
+        },
         navigationIcon = {
             FeedbackIconButton(
                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
@@ -122,6 +199,47 @@ fun SettingsPage(
         content = {
             LazyColumn {
                 item { DisplayText(text = stringResource(R.string.settings), desc = "") }
+                if (searching) {
+                    item {
+                        com.ay.briefyou.ui.component.base.BYTextField2(
+                            value = query,
+                            onValueChange = { query = it },
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            placeholder = stringResource(R.string.settings_search_hint),
+                        )
+                        if (query.isNotBlank()) {
+                            Text(
+                                text = stringResource(R.string.settings_search_count, matches.size),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+                            )
+                        }
+                    }
+                    if (matches.isNotEmpty()) {
+                        item {
+                            SettingGroup {
+                                matches.forEach { hit ->
+                                    SettingItem(
+                                        title = stringResource(hit.title),
+                                        desc = stringResource(hit.path),
+                                        onClick = hit.go,
+                                    ) {}
+                                }
+                            }
+                        }
+                    } else if (query.isNotBlank()) {
+                        item {
+                            Text(
+                                text = stringResource(R.string.settings_search_none),
+                                modifier = Modifier.fillMaxWidth().padding(32.dp),
+                                textAlign = TextAlign.Center,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                if (!searching) {
                 // Brief You: something that needs you is a small joined card at the top, one action per row.
                 if (updateAvailable || modelMissing) {
                     item {
@@ -164,14 +282,14 @@ fun SettingsPage(
                         )
                         SelectableSettingGroupItem(
                             title = stringResource(R.string.interaction),
-                            desc = stringResource(R.string.interaction_desc),
+                            desc = usageLine,
                             icon = Icons.Outlined.TouchApp,
                             tileIndex = 1, tone = SettingTone.Primary,
                             onClick = navigateToInteraction,
                         )
                         SelectableSettingGroupItem(
                             title = stringResource(R.string.feed_settings),
-                            desc = stringResource(if (notificationsBlocked) R.string.feed_settings_blocked else R.string.feed_settings_desc),
+                            desc = feedsLine,
                             icon = if (notificationsBlocked) Icons.Outlined.NotificationsOff else Icons.Outlined.Notifications,
                             tileIndex = 2, tone = SettingTone.Primary,
                             trailing = if (notificationsBlocked) ({ StateChip(stringResource(R.string.settings_blocked), problem = true) }) else null,
@@ -196,19 +314,19 @@ fun SettingsPage(
                         )
                         SelectableSettingGroupItem(
                             title = stringResource(R.string.filters_settings),
-                            desc = stringResource(R.string.filters_settings_desc),
+                            desc = filtersLine,
                             icon = Icons.Outlined.FilterAlt,
                             tileIndex = 4, tone = SettingTone.Tertiary,
                             onClick = navigateToFilters,
                         )
-                        com.ay.briefyou.brief.stats.ReadingStatsSettingsItem(tileIndex = 5, tone = SettingTone.Tertiary)
+                        com.ay.briefyou.brief.stats.ReadingStatsSettingsItem(tileIndex = 5, tone = SettingTone.Tertiary, desc = statsLine)
                     }
                     Spacer(modifier = Modifier.height(16.dp))
                     Subtitle(modifier = Modifier.padding(horizontal = 24.dp), text = stringResource(R.string.settings_section_your_data))
                     SettingGroup {
                         SelectableSettingGroupItem(
                             title = stringResource(R.string.accounts),
-                            desc = stringResource(R.string.accounts_desc),
+                            desc = accountsLine,
                             icon = Icons.Outlined.AccountCircle,
                             tileIndex = 0, tone = SettingTone.Secondary,
                             onClick = navigateToAccounts,
@@ -240,6 +358,7 @@ fun SettingsPage(
                         )
                     }
                 }
+                } // end if (!searching)
                 item {
                     // Brief You: the version is a quiet line, not a card.
                     Text(
@@ -259,6 +378,8 @@ fun SettingsPage(
 
     UpdateDialog()
 }
+
+private class SettingHit(val title: Int, val path: Int, val go: () -> Unit)
 
 /** A round action button at the end of an attention row ("Update", "Set up"). */
 @Composable

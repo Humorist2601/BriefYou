@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ay.briefyou.R
+import com.ay.briefyou.infrastructure.preference.isOn
 import com.ay.briefyou.infrastructure.preference.*
 import com.ay.briefyou.ui.component.base.DisplayText
 import com.ay.briefyou.ui.component.base.FeedbackIconButton
@@ -56,6 +57,7 @@ fun ListsStylePage(onBack: () -> Unit) {
     val articleListReadIndicator = LocalFlowArticleListReadIndicator.current
 
     val scope = rememberCoroutineScope()
+    val readingTime = com.ay.briefyou.infrastructure.preference.BriefSwitch.ListReadingTime.isOn()
 
     var articleListReadIndicatorDialogVisible by remember { mutableStateOf(false) }
     var showArticleListDescDialog by remember { mutableStateOf(false) }
@@ -161,6 +163,15 @@ fun ListsStylePage(onBack: () -> Unit) {
                         ) {
                             BYSwitch(activated = articleListTime.value) {
                                 (!articleListTime).put(context, scope)
+                            }
+                        }
+                        SettingItem(
+                            title = stringResource(R.string.reading_time_setting),
+                            desc = stringResource(R.string.reading_time_setting_desc),
+                            onClick = { com.ay.briefyou.infrastructure.preference.BriefSwitch.ListReadingTime.put(context, scope, !readingTime) },
+                        ) {
+                            BYSwitch(activated = readingTime) {
+                                com.ay.briefyou.infrastructure.preference.BriefSwitch.ListReadingTime.put(context, scope, !readingTime)
                             }
                         }
                     }

@@ -102,11 +102,11 @@ import com.ay.briefyou.ui.theme.palette.onLight
 
 /** Reading stats in the Settings list. The original SettingsPage shows it with a single line. */
 @Composable
-fun ReadingStatsSettingsItem(tileIndex: Int? = null, tone: com.ay.briefyou.brief.ui.SettingTone? = null) {
+fun ReadingStatsSettingsItem(tileIndex: Int? = null, tone: com.ay.briefyou.brief.ui.SettingTone? = null, desc: String? = null) {
     val backStack = LocalBackStack.current
     SelectableSettingGroupItem(
         title = stringResource(R.string.stats_title),
-        desc = stringResource(R.string.stats_settings_desc),
+        desc = desc ?: stringResource(R.string.stats_settings_desc),
         icon = Icons.Outlined.Insights,
         tileIndex = tileIndex,
         tone = tone,
@@ -147,11 +147,15 @@ fun ReadingStatsPage(onBack: () -> Unit) {
     val weekMinutes = weekDays.sumOf { it.seconds } / 60
     val weekArticles = weekDays.sumOf { it.articles }
     val daysRead = weekDays.count { it.articles > 0 }
+    val lastWeekMinutes = week.sumOf { (data.days[it.minusDays(7).toString()] ?: StatsDay()).seconds } / 60
     val streak = remember(data) { streakDays(data, today) }
     val month = YearMonth.from(today)
     val thisMonth = remember(data, month) { monthTotals(data, month) }
-    val lastMonth = remember(data, month) { monthTotals(data, month.minusMonths(1)) }
-    val lastMonthName = month.minusMonths(1).month.getDisplayName(TextStyle.SHORT, Locale.getDefault())
+    // Brief You: the same days of last month ("vs Nov 1–6"), not the whole of it.
+    val dayNow = today.dayOfMonth
+    val lastMonth = remember(data, month) { monthTotals(data, month.minusMonths(1), dayNow) }
+    val lastMonthShort = month.minusMonths(1).month.getDisplayName(TextStyle.SHORT, Locale.getDefault())
+    val lastMonthName = if (dayNow <= 1) "$lastMonthShort 1" else "$lastMonthShort 1\u2013$dayNow"
     val topFeeds = remember(data) { data.feeds.entries.sortedByDescending { it.value }.take(5) }
     // The feeds' current icons (stats keep feed names; the icons are looked up when shown).
     val feedIcons by
@@ -201,7 +205,7 @@ fun ReadingStatsPage(onBack: () -> Unit) {
                     Spacer(Modifier.height(8.dp))
                     // Last month's recap, for the first week of a month.
                     RecapAtTop()
-                    HeroCard(minutes = weekMinutes, daysRead = daysRead)
+                    HeroCard(minutes = weekMinutes, lastWeekMinutes = lastWeekMinutes, read = weekDays.map { it.articles > 0 })
                     Spacer(Modifier.height(12.dp))
                     // All three as tall as the tallest (a label may take two lines).
                     Row(
@@ -475,9 +479,11 @@ private fun connectedShape(index: Int, count: Int): RoundedCornerShape =
  * days you read (an Expressive shape in the middle, like a badge).
  */
 @Composable
-private fun HeroCard(minutes: Long, daysRead: Int) {
-    val ring = remember { Animatable(0f) }
-    LaunchedEffect(daysRead) { ring.animateTo(daysRead / 7f) }
+private fun HeroCard(minutes: Long, lastWeekMinutes: Long, read: List<Boolean>) {
+    val daysRead = read.count { it }
+    val grow = remember { Animatable(0f) }
+    LaunchedEffect(daysRead) { grow.animateTo(1f) }
+    val primary = MaterialTheme.colorScheme.primary
     Surface(
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -490,32 +496,70 @@ private fun HeroCard(minutes: Long, daysRead: Int) {
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = minutes.toString(),
-                    style =
-                        MaterialTheme.typography.displayLarge.copy(
-                            fontFamily = GoogleSansWideFontFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 64.sp,
-                            lineHeight = 64.sp,
-                        ),
+                    text = stringResource(R.string.stats_this_week_label),
+                    style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.3.sp),
+                    fontWeight = FontWeight.Bold,
                 )
-                Text(
-                    text = stringResource(R.string.stats_hero_label),
-                    style = MaterialTheme.typography.titleMedium,
-                )
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        text = minutes.toString(),
+                        style =
+                            MaterialTheme.typography.displayLarge.copy(
+                                fontFamily = GoogleSansWideFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 64.sp,
+                                lineHeight = 64.sp,
+                            ),
+                    )
+                    Text(
+                        text = stringResource(R.string.stats_unit_min),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(start = 6.dp, bottom = 8.dp),
+                    )
+                }
+                // A pill comparing with last week (nothing when last week has nothing to compare).
+                if (lastWeekMinutes > 0) {
+                    val diff = minutes - lastWeekMinutes
+                    Text(
+                        text =
+                            when {
+                                diff > 0 -> stringResource(R.string.stats_week_more, diff)
+                                diff < 0 -> stringResource(R.string.stats_week_less, -diff)
+                                else -> stringResource(R.string.stats_week_same)
+                            },
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier =
+                            Modifier.padding(top = 8.dp)
+                                .clip(CircleShape)
+                                .background(primary.copy(alpha = 0.16f))
+                                .padding(horizontal = 12.dp, vertical = 5.dp),
+                    )
+                }
             }
+            // The ring is split into seven weekday segments; the days you read are solid.
             Box(contentAlignment = Alignment.Center, modifier = Modifier.size(104.dp)) {
-                CircularWavyProgressIndicator(
-                    progress = { ring.value },
-                    modifier = Modifier.size(104.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
-                )
+                androidx.compose.foundation.Canvas(modifier = Modifier.size(104.dp)) {
+                    val stroke = 9.dp.toPx()
+                    val gap = 10f
+                    val sweep = 360f / 7 - gap
+                    val inset = stroke / 2
+                    for (i in 0 until 7) {
+                        drawArc(
+                            color = if (read.getOrElse(i) { false }) primary else primary.copy(alpha = 0.18f),
+                            startAngle = -90f + i * 360f / 7 + gap / 2,
+                            sweepAngle = sweep * grow.value,
+                            useCenter = false,
+                            topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
+                            size = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke),
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+                        )
+                    }
+                }
                 Box(
                     modifier =
                         Modifier.size(62.dp)
                             .clip(MaterialShapes.Cookie9Sided.toShape())
-                            .background(MaterialTheme.colorScheme.primary),
+                            .background(primary),
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -763,9 +807,9 @@ private fun SmallTile(
 /** A month's totals. */
 private data class MonthTotals(val minutes: Long, val articles: Int, val inboxZero: Int, val triaged: Int)
 
-private fun monthTotals(data: ReadingStatsData, month: YearMonth): MonthTotals {
+private fun monthTotals(data: ReadingStatsData, month: YearMonth, upToDay: Int = 31): MonthTotals {
     val prefix = "$month-" // days are ISO dates: "2026-10-18"
-    val days = data.days.filterKeys { it.startsWith(prefix) }.values
+    val days = data.days.filter { (k, _) -> k.startsWith(prefix) && (k.takeLast(2).toIntOrNull() ?: 0) <= upToDay }.values
     return MonthTotals(
         minutes = days.sumOf { it.seconds } / 60,
         articles = days.sumOf { it.articles },

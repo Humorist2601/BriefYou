@@ -103,6 +103,8 @@ import com.ay.briefyou.ui.page.settings.color.lists.generateArticleWithFeedPrevi
 import com.ay.briefyou.ui.theme.Shape20
 import com.ay.briefyou.brief.ui.applyTextDirection // Brief You
 
+import com.ay.briefyou.infrastructure.preference.isOn
+
 private const val TAG = "ArticleItem"
 
 @Composable
@@ -145,6 +147,7 @@ fun ArticleItem(
     isStarred: Boolean = false,
     isUnread: Boolean = false,
     readingMinutes: Int? = null, // Brief You
+    imageContent: (@Composable () -> Unit)? = null, // Brief You: the Lists page's preview draws its own (animated) picture
     onClick: () -> Unit = {},
     onLongClick: (() -> Unit)? = null,
 ) {
@@ -156,7 +159,8 @@ fun ArticleItem(
     val articleListDate = LocalFlowArticleListTime.current
     val articleListReadIndicator = LocalFlowArticleListReadIndicator.current
     // Brief You: reading time next to the time ("4 min · 2h").
-    val readingLabel = readingMinutes?.let { stringResource(R.string.reading_time_min, it) }
+    val showReadingTime = com.ay.briefyou.infrastructure.preference.BriefSwitch.ListReadingTime.isOn()
+    val readingLabel = readingMinutes?.takeIf { showReadingTime }?.let { stringResource(R.string.reading_time_min, it) }
     val timeLabel = listOfNotNull(readingLabel, timeString?.takeIf { it.isNotBlank() })
         .joinToString(" · ")
     // Brief You: the row is one element for accessibility (read as one item, like Android's own
@@ -326,7 +330,9 @@ fun ArticleItem(
             }
 
             // Image
-            if (imgData != null && articleListImage.value) {
+            if (imageContent != null && articleListImage.value) {
+                Box(Modifier.padding(start = 10.dp).size(80.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(com.ay.briefyou.brief.ui.Corner.Small))) { imageContent() }
+            } else if (imgData != null && articleListImage.value) {
                 BYAsyncImage(
                     modifier = Modifier.padding(start = 10.dp).size(80.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(com.ay.briefyou.brief.ui.Corner.Small)), // Brief You: 80 dp, 16 dp corners
                     data = imgData,
