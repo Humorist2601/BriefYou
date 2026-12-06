@@ -985,6 +985,28 @@ interface ArticleDao {
     @Query("SELECT COUNT(*) FROM article WHERE accountId = :accountId AND date > :since")
     fun countSince(accountId: Int, since: Long): kotlinx.coroutines.flow.Flow<Int>
 
+    /** Brief You: how many of these articles each feed (by name and group) has, for the notification's feed lines. */
+    @Query(
+        """
+        SELECT f.name AS name, f.groupId AS groupId, COUNT(*) AS c FROM article AS a
+        JOIN feed AS f ON a.feedId = f.id
+        WHERE a.id IN (:ids)
+        GROUP BY f.name, f.groupId
+        """
+    )
+    suspend fun queryCountPerFeedIn(ids: List<String>): List<FeedNameCountRow>
+
+    /** Brief You: every unread article of the account counted per feed (by name and group), for the test notification. */
+    @Query(
+        """
+        SELECT f.name AS name, f.groupId AS groupId, COUNT(*) AS c FROM article AS a
+        JOIN feed AS f ON a.feedId = f.id
+        WHERE a.accountId = :accountId AND a.isUnread = 1
+        GROUP BY f.name, f.groupId
+        """
+    )
+    suspend fun queryUnreadCountPerFeed(accountId: Int): List<FeedNameCountRow>
+
     /** Brief You: which of these articles are still unread (the new-articles notification drops the others). */
     @Query("SELECT id FROM article WHERE id IN (:ids) AND isUnread = 1")
     suspend fun queryUnreadIdsIn(ids: List<String>): List<String>
@@ -1007,3 +1029,5 @@ data class OldestUnreadRow(val date: Long, val feedId: String)
 
 /** One feed's number of articles (see [ArticleDao.countSincePerFeed]). */
 data class FeedCountRow(val feedId: String, val c: Int)
+
+data class FeedNameCountRow(val name: String, val groupId: String, val c: Int)

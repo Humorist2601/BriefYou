@@ -280,7 +280,12 @@ constructor(
         val entries = entries()
         val counts = storedIds().groupingBy { it.second }.eachCount()
         if (entries.isEmpty() || counts.values.sum() == 0) return
-        post(entries, counts, quiet, test = false)
+        val feedCounts =
+            runCatching {
+                storedIds().map { it.first }.chunked(500).flatMap { articleDao.queryCountPerFeedIn(it) }
+                    .groupBy { it.groupId to it.name }.mapValues { (_, l) -> l.sumOf { it.c } }
+            }.getOrDefault(emptyMap())
+        post(entries, counts, feedCounts, quiet, test = false)
     }
 
     /**
@@ -304,12 +309,15 @@ constructor(
                     groupName = names.getOrPut(gid) { runCatching { groupDao.queryById(gid)?.name }.getOrNull().orEmpty() },
                 )
             }
-        val counts = entries.groupingBy { it.groupId }.eachCount()
-        mutex.withLock { post(entries, counts, quiet = true, test = true) }
+        // The shown headlines are the newest ones; the counts cover every unread article.
+        val perFeed = runCatching { articleDao.queryUnreadCountPerFeed(accountId) }.getOrDefault(emptyList())
+        val feedCounts = perFeed.associate { (it.groupId to it.name) to it.c }
+        val counts = perFeed.groupBy { it.groupId }.mapValues { (_, l) -> l.sumOf { it.c } }.ifEmpty { entries.groupingBy { it.groupId }.eachCount() }
+        mutex.withLock { post(entries, counts, feedCounts, quiet = true, test = true) }
         return true
     }
 
-    private suspend fun post(entries: List<Entry>, counts: Map<String, Int>, quiet: Boolean, test: Boolean) {
+    private suspend fun post(entries: List<Entry>, counts: Map<String, Int>, feedCounts: Map<Pair<String, String>, Int>, quiet: Boolean, test: Boolean) {
         val total = counts.values.sum()
         WatchedWords.load(context)
         val fallbackName = context.getString(R.string.notification_channel_new_articles)
@@ -329,7 +337,7 @@ constructor(
                         newest = list.maxBy { it.date },
                         feeds =
                             list.groupBy { it.feed }
-                                .map { (_, l) -> l.size to l.maxBy { it.date } }
+                                .map { (name, l) -> maxOf(l.size, feedCounts[gid to name] ?: 0) to l.maxBy { it.date } }
                                 .sortedWith(compareByDescending<Pair<Int, Entry>> { it.first }.thenByDescending { it.second.date }),
                     )
                 }
