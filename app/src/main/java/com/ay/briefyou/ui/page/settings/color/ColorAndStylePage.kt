@@ -395,9 +395,8 @@ fun Palettes(
     } else {
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             val gap = 8.dp
-            val count = palettes.size
-            // Tiles share the width (never bigger than 88 dp), so the four presets and the custom one fit on a line.
-            val tile = minOf(88.dp, (maxWidth - gap * (count - 1)) / count)
+            // Both tabs use the same tile size: the width shared by five tiles (the four presets and the custom one).
+            val tile = minOf(88.dp, (maxWidth - gap * 4) / 5)
             Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                 palettes.forEachIndexed { index, palette ->
                     val isCustom = index == palettes.lastIndex && themeIndexPrefix == 0
