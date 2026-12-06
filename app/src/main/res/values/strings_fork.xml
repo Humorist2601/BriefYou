@@ -898,7 +898,10 @@
     <string name="settings_line_dupes_hidden">duplicates hidden</string>
     <string name="settings_line_dupes_off">duplicates shown</string>
     <string name="settings_line_stats">%1$d min this week</string>
-    <string name="settings_line_accounts">%1$d accounts</string>
+    <plurals name="settings_line_accounts">
+        <item quantity="one">%1$d account</item>
+        <item quantity="other">%1$d accounts</item>
+    </plurals>
     <string name="settings_search_hint">Search settings</string>
     <string name="settings_search_count">%1$d settings match</string>
     <string name="settings_search_none">Nothing found</string>

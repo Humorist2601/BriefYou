@@ -24,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material.icons.outlined.Search
 import com.ay.briefyou.ui.page.nav3.key.Route
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -145,7 +146,7 @@ fun SettingsPage(
     val filtersLine = stringResource(R.string.settings_line_filters, muted.size) + " \u00B7 " +
         stringResource(if (hideDupes) R.string.settings_line_dupes_hidden else R.string.settings_line_dupes_off)
     val statsLine = stringResource(R.string.settings_line_stats, weekMinutes)
-    val accountsLine = stringResource(R.string.settings_line_accounts, accountCount)
+    val accountsLine = androidx.compose.ui.res.pluralStringResource(R.plurals.settings_line_accounts, accountCount, accountCount)
 
     // Brief You: search over the settings (a maintained list; each hit opens the page it lives on).
     val backStack = com.ay.briefyou.brief.ui.LocalBackStack.current
@@ -245,17 +246,33 @@ fun SettingsPage(
         )
     }
     val titles = hits.map { stringResource(it.title) }
-    val matches = if (query.isBlank()) emptyList() else hits.filterIndexed { i, _ -> titles[i].contains(query.trim(), ignoreCase = true) }
+    // Results follow the typing after a short pause, like the article search.
+    var settled by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(query) {
+        if (query.isBlank()) settled = "" else { kotlinx.coroutines.delay(250); settled = query }
+    }
+    var showNone by remember { mutableStateOf(false) }
+    val matches = if (settled.isBlank()) emptyList() else hits.filterIndexed { i, _ -> titles[i].contains(settled.trim(), ignoreCase = true) }
+    LaunchedEffect(settled, matches.isEmpty()) {
+        showNone = false
+        if (settled.isNotBlank() && matches.isEmpty()) { kotlinx.coroutines.delay(300); showNone = true }
+    }
 
     BYScaffold(
         containerColor = MaterialTheme.colorScheme.surface onLight MaterialTheme.colorScheme.inverseOnSurface,
         actions = {
-            FeedbackIconButton(
-                imageVector = Icons.Outlined.Search,
-                contentDescription = stringResource(R.string.search),
-                tint = if (searching) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                onClick = { searching = !searching; if (!searching) query = "" },
+            val lit by androidx.compose.animation.animateColorAsState(
+                if (searching) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent,
+                label = "searchLit",
             )
+            Box(Modifier.clip(CircleShape).background(lit)) {
+                FeedbackIconButton(
+                    imageVector = Icons.Outlined.Search,
+                    contentDescription = stringResource(R.string.search),
+                    tint = if (searching) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                    onClick = { searching = !searching; if (!searching) query = "" },
+                )
+            }
         },
         navigationIcon = {
             FeedbackIconButton(
@@ -267,51 +284,75 @@ fun SettingsPage(
         },
         content = {
             LazyColumn {
-                item { DisplayText(text = stringResource(R.string.settings), desc = "") }
+                item(key = "title") { DisplayText(text = stringResource(R.string.settings), desc = "") }
                 if (searching) {
-                    item {
-                        com.ay.briefyou.ui.component.base.BYTextField2(
-                            value = query,
-                            onValueChange = { query = it },
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            placeholder = stringResource(R.string.settings_search_hint),
-                        )
-                        if (query.isNotBlank()) {
-                            Text(
-                                text = stringResource(R.string.settings_search_count, matches.size),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+                    item(key = "search-field") {
+                        androidx.compose.animation.AnimatedVisibility(
+                            visibleState = remember { androidx.compose.animation.core.MutableTransitionState(false).apply { targetState = true } },
+                            enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(),
+                        ) {
+                            com.ay.briefyou.ui.component.base.BYTextField2(
+                                value = query,
+                                onValueChange = { query = it },
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                label = stringResource(R.string.settings_search_hint),
                             )
                         }
                     }
+                    if (settled.isNotBlank()) {
+                        item(key = "search-count") {
+                            androidx.compose.animation.AnimatedContent(
+                                targetState = matches.size,
+                                modifier = Modifier.animateItem(),
+                                transitionSpec = {
+                                    (androidx.compose.animation.slideInVertically { it / 2 } + androidx.compose.animation.fadeIn()) togetherWith
+                                        (androidx.compose.animation.slideOutVertically { -it / 2 } + androidx.compose.animation.fadeOut())
+                                },
+                                label = "count",
+                            ) { n ->
+                                Text(
+                                    text = stringResource(R.string.settings_search_count, n),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+                                )
+                            }
+                        }
+                    }
                     if (matches.isNotEmpty()) {
-                        item {
-                            SettingGroup {
-                                matches.forEach { hit ->
-                                    SettingItem(
-                                        title = stringResource(hit.title),
-                                        desc = stringResource(hit.path),
-                                        onClick = { (backStack as? MutableList<Any>)?.add(hit.route) },
-                                    ) {}
+                        item(key = "search-results") {
+                            Column(Modifier.animateItem()) {
+                                SettingGroup {
+                                    matches.forEach { hit ->
+                                        SettingItem(
+                                            title = stringResource(hit.title),
+                                            desc = stringResource(hit.path),
+                                            onClick = { (backStack as? MutableList<Any>)?.add(hit.route) },
+                                        ) {}
+                                    }
                                 }
                             }
                         }
-                    } else if (query.isNotBlank()) {
-                        item {
-                            Text(
-                                text = stringResource(R.string.settings_search_none),
-                                modifier = Modifier.fillMaxWidth().padding(32.dp),
-                                textAlign = TextAlign.Center,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                    } else if (showNone) {
+                        item(key = "search-none") {
+                            androidx.compose.animation.AnimatedVisibility(
+                                visibleState = remember { androidx.compose.animation.core.MutableTransitionState(false).apply { targetState = true } },
+                                enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(400)),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.settings_search_none),
+                                    modifier = Modifier.fillMaxWidth().padding(32.dp),
+                                    textAlign = TextAlign.Center,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }
                 if (!searching) {
                 // Brief You: something that needs you is a small joined card at the top, one action per row.
                 if (updateAvailable || modelMissing || notificationsBlocked) {
-                    item {
+                    item(key = "attention") {
                         SettingGroup {
                             if (updateAvailable) {
                                 SelectableSettingGroupItem(
@@ -350,7 +391,7 @@ fun SettingsPage(
                         Spacer(modifier = Modifier.height(8.dp))
                     }
                 }
-                item {
+                item(key = "sections") {
                     Subtitle(modifier = Modifier.padding(horizontal = 24.dp), text = stringResource(R.string.settings_section_reading))
                     SettingGroup {
                         SelectableSettingGroupItem(
@@ -439,7 +480,7 @@ fun SettingsPage(
                     }
                 }
                 } // end if (!searching)
-                item {
+                item(key = "footer") {
                     // Brief You: the version is a quiet line, not a card.
                     Text(
                         text = stringResource(R.string.settings_version_line, currentVersion.toString()) +
