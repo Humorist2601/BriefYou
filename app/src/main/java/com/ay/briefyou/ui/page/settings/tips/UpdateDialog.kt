@@ -35,11 +35,22 @@ import kotlinx.coroutines.Dispatchers
 import com.ay.briefyou.R
 import com.ay.briefyou.infrastructure.preference.*
 import com.ay.briefyou.infrastructure.net.Download
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.Surface
+import androidx.compose.ui.text.font.FontWeight
+import com.ay.briefyou.brief.ui.DialogConfirmButton
+import com.ay.briefyou.brief.ui.StateChip
+import com.ay.briefyou.brief.ui.groupShape
 import com.ay.briefyou.ui.component.base.BYDialog
 import com.ay.briefyou.ui.ext.collectAsStateValue
 import com.ay.briefyou.ui.ext.installLatestApk
 import com.ay.briefyou.ui.ext.openURL
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun UpdateDialog(
     updateViewModel: UpdateViewModel = hiltViewModel(),
@@ -57,7 +68,6 @@ fun UpdateDialog(
     val downloadingState = androidx.compose.runtime.remember(context) { com.ay.briefyou.brief.update.UpdateDownload.state(context) }.collectAsState(initial = com.ay.briefyou.brief.update.UpdateDownload.State.Idle).value // Brief You
 
     BYDialog(
-        modifier = Modifier.heightIn(max = 400.dp),
         visible = updateUiState.updateDialogVisible,
         onDismissRequest = { updateViewModel.hideDialog() },
         icon = {
@@ -66,50 +76,71 @@ fun UpdateDialog(
                 contentDescription = stringResource(R.string.change_log),
             )
         },
-        title = {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(text = stringResource(R.string.change_log))
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    text = "$newVersionPublishDate $newVersionSize",
-                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-            }
-        },
+        title = { Text(text = stringResource(R.string.change_log)) },
         text = {
-            Column {
-                // Brief You: a progress bar while the update downloads (a moving one until the size is known).
+            // Brief You: the version, its date and its size as chips; the download's progress in its own card; the log in a card.
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(newVersionNumber.toString(), newVersionPublishDate, newVersionSize)
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() }
+                        .forEach { StateChip(text = it) }
+                }
                 val progress = downloadingState as? com.ay.briefyou.brief.update.UpdateDownload.State.Downloading
                 if (progress != null) {
                     val pct = progress.percent
-                    if (pct != null) {
-                        androidx.compose.material3.LinearProgressIndicator(
-                            progress = { pct / 100f },
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
-                            strokeCap = androidx.compose.ui.graphics.StrokeCap.Round,
-                        )
-                    } else {
-                        androidx.compose.material3.LinearProgressIndicator(
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
-                            strokeCap = androidx.compose.ui.graphics.StrokeCap.Round,
-                        )
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = groupShape(0, 1),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = stringResource(R.string.update_downloading),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (pct != null) {
+                                    Text(
+                                        text = "$pct%",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
+                            // A moving line until the size is known.
+                            if (pct != null) {
+                                LinearWavyProgressIndicator(progress = { pct / 100f }, modifier = Modifier.fillMaxWidth())
+                            } else {
+                                LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            }
+                        }
                     }
                 }
-                SelectionContainer {
-                    Text(
-                        text = newVersionLog,
-                    )
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = groupShape(0, 1),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    SelectionContainer {
+                        Text(
+                            text = newVersionLog,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(16.dp),
+                        )
+                    }
                 }
             }
         },
         confirmButton = {
             // Brief You: Download (in the background), its percent, then Install.
             val downloading = downloadingState as? com.ay.briefyou.brief.update.UpdateDownload.State.Downloading // Brief You
-            TextButton(
+            DialogConfirmButton(
                 enabled = downloading == null, // Brief You
                 onClick = {
                     when (downloadingState) { // Brief You
