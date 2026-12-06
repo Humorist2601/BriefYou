@@ -72,7 +72,7 @@ fun BYScaffold(
                     MaterialTheme.colorScheme.surface
             Box(
                 Modifier.measuresTitleBar(collapsingTitle).then(
-                    if (topBar == null) Modifier.drawBehind {
+                    if (topBar == null && (navigationIcon != null || actions != null)) Modifier.drawBehind {
                         val fade = 28.dp.toPx()
                         translate(top = size.height) {
                             drawRect(
