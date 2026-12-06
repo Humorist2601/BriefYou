@@ -1,11 +1,12 @@
 """Makes the README screenshot strip (screenshots.png and screenshots-dark.png in .github/assets).
 Phone screenshots are looked up by file name in the folder A (the owner's uploads); change the
-list `shots` to change the phones and their labels. Run it, then copy the two PNGs to .github/assets.
+list `shots` to change the phones and their labels. Full-phone screenshots (2856 px tall) lose
+their status bar. Run it, then copy the two PNGs to .github/assets.
 """
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 import math,random
 A='/mnt/user-data/attachments/acb66cc5-bad6-56ef-b299-f33085a6be40/'
-shots=[("73359c2a","Home"),("3208e732","Unread"),("44fe4e14","Reading"),("2221d67b","Triage"),
+shots=[("73359c2a","Home"),("3208e732","Unread"),("44fe4e14","Reading"),("817fd9ad","Triage"),
        ("bc9e723c","Podcasts"),("ce77c990","Filters"),("b9605675","Reading stats"),("36d83c22","Settings")]
 FONT='/home/claude/briefyou/app/src/main/res/font/google_sans_flex.ttf'
 def font(sz,w=650):
@@ -26,6 +27,7 @@ def blob(d,cx,cy,r,col,k=9,amp=.08,rot=0):
 
 def frame(fn,w):
     im=Image.open(A+fn+"-image.png").convert("RGB")
+    if im.height==2856: im=im.crop((0,135,im.width,im.height))  # the status bar
     im=im.crop((0,0,im.width,min(im.height,int(im.width*2.18))))
     h=int(im.height*w/im.width); im=im.resize((w,h),Image.LANCZOS)
     r=int(w*0.11); pad=int(w*0.028)
