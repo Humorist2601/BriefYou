@@ -173,6 +173,7 @@ fun InteractionPage(
                         SettingItem(
                             title = stringResource(R.string.mark_as_read_when_opened),
                             desc = stringResource(R.string.mark_as_read_when_opened_desc),
+                            descMaxLines = 2,
                             onClick = { BriefSwitch.MarkAsReadWhenOpened.put(context, scope, !markWhenOpened) },
                         ) {
                             BYSwitch(activated = markWhenOpened) { BriefSwitch.MarkAsReadWhenOpened.put(context, scope, !markWhenOpened) }
