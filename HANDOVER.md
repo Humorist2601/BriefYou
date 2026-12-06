@@ -408,6 +408,13 @@ them with an output folder, the Material Symbols rounded SVG folder (npm
   collection and heap use around each action, the phone's state (refresh rate, battery saver, heat, free memory, animation scale) and the time from
   process start to the first frame. Marked actions now include opening a dialog, a sheet and a menu (to see what the page blur costs).
 
+**Widgets (6 December 2026)**
+- A Glance `Image` with `fillMaxSize` inside a box that wraps its content stretches over the whole widget (the first build's chips, pills and rows did). Give such pictures their own size (`PictureImage`) or use a plain coloured box with `cornerRadius`.
+- Glance has no custom fonts and no tint for `background(...)`: text and chips are drawn into bitmaps (`WidgetBitmaps`), icons are tinted with `Image(colorFilter = ColorFilter.tint(...))`. The owner wants Google Sans everywhere, so no serif in widgets.
+- `actionStartActivity(Intent)` is `androidx.glance.appwidget.action.actionStartActivity`; the one in `androidx.glance.action` only takes a component. `item` in a `LazyColumn` is a member of its scope: do not import it.
+- Generated vector drawables: check the size attributes after a script writes them (a comment text once landed in `viewportWidth` and failed the resource step).
+- The digest's Mark all read marks the ids saved in `KEY_IDS`; the test notification now saves the ones it lists, or the button had nothing to mark.
+
 ---
 
 ## 7. How to investigate problems (techniques that worked)
