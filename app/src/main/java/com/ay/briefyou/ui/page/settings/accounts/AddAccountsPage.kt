@@ -90,7 +90,6 @@ fun AddAccountsPage(
                     ) {}
                     SettingItem(
                         title = stringResource(R.string.fever),
-                        desc = stringResource(R.string.fever_not_recommended),
                         iconPainter = painterResource(id = R.drawable.ic_fever),
                         onClick = {
                             additionViewModel.showAddFeverAccountDialog()
