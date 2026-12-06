@@ -8,6 +8,9 @@ import com.ay.briefyou.brief.ui.CollapsingTitle // Brief You
 import com.ay.briefyou.brief.ui.LocalCollapsingTitle // Brief You
 import com.ay.briefyou.brief.ui.measuresTitleBar // Brief You
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -57,7 +60,24 @@ fun BYScaffold(
                 color = containerColor,
             ) onDark MaterialTheme.colorScheme.surface,
         topBar = {
-            Box(Modifier.measuresTitleBar(collapsingTitle)) { // Brief You
+            // Brief You: a page with the plain top bar (Settings and its pages) fades in under it, as the article list does,
+            // with the same S-curve (28 dp). Pages with their own top bar (Home, the reading page) draw their own.
+            val fadeColor =
+                MaterialTheme.colorScheme.surfaceColorAtElevation(containerTonalElevation, color = containerColor) onDark
+                    MaterialTheme.colorScheme.surface
+            Box(
+                Modifier.measuresTitleBar(collapsingTitle).then(
+                    if (topBar == null) Modifier.drawBehind {
+                        val fade = 28.dp.toPx()
+                        translate(top = size.height) {
+                            drawRect(
+                                brush = com.ay.briefyou.brief.ui.edgeFadeBrush(fadeColor, solidAtBottom = false, height = fade),
+                                size = Size(size.width, fade),
+                            )
+                        }
+                    } else Modifier
+                )
+            ) { // Brief You
             if (topBar != null) topBar()
             else if (navigationIcon != null || actions != null) {
                 TopAppBar(
