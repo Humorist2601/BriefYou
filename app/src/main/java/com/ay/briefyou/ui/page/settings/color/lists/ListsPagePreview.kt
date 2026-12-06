@@ -159,6 +159,18 @@ private fun DayCyclePicture() {
         }
         body(angle, androidx.compose.ui.graphics.Color(0xFFF6DD7A))
         body(angle + Math.PI, androidx.compose.ui.graphics.Color(0xFFE9ECF5))
+        // Clouds drift left to right and come back in from the left; they fade to grey at night.
+        val cloud = androidx.compose.ui.graphics.lerp(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.85f), androidx.compose.ui.graphics.Color(0xFF6B7794).copy(alpha = 0.6f), night)
+        fun cloudAt(phase: Float, y: Float, scale: Float) {
+            val x = size.width * ((t * 2f + phase) % 1f * 1.5f - 0.25f) // two passes per cycle
+            val r = size.width * 0.06f * scale
+            val cy = size.height * y
+            drawCircle(cloud, r, androidx.compose.ui.geometry.Offset(x, cy))
+            drawCircle(cloud, r * 1.25f, androidx.compose.ui.geometry.Offset(x + r * 1.2f, cy - r * 0.35f))
+            drawCircle(cloud, r * 0.9f, androidx.compose.ui.geometry.Offset(x + r * 2.3f, cy))
+        }
+        cloudAt(0f, 0.22f, 1f)
+        cloudAt(0.55f, 0.38f, 0.7f)
         val hill = androidx.compose.ui.graphics.lerp(androidx.compose.ui.graphics.Color(0xFF4F7A8C), androidx.compose.ui.graphics.Color(0xFF1F2E3C), night)
         val path = androidx.compose.ui.graphics.Path().apply {
             moveTo(0f, size.height)
