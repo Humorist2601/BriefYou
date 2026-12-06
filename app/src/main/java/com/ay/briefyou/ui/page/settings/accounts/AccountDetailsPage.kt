@@ -215,7 +215,6 @@ fun AccountDetailsPage(
                     }
                     } // Brief You
                     Tips(text = stringResource(R.string.synchronous_tips))
-                    Spacer(modifier = Modifier.height(24.dp))
                 }
                 item {
                     Subtitle(
