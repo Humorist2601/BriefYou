@@ -135,6 +135,7 @@ fun BackupSettingItems(accountId: Int, viewModel: BackupViewModel = hiltViewMode
     SettingItem(
         title = stringResource(R.string.backup_everything),
         desc = stringResource(R.string.backup_everything_desc),
+        descMaxLines = 3,
         onClick = {
             backupLauncher.launch(
                 "BriefYou-backup-" +
@@ -145,6 +146,7 @@ fun BackupSettingItems(accountId: Int, viewModel: BackupViewModel = hiltViewMode
     SettingItem(
         title = stringResource(R.string.restore_from_backup),
         desc = stringResource(R.string.restore_from_backup_desc),
+        descMaxLines = 3,
         onClick = { restoreLauncher.launch(arrayOf(MimeType.ANY)) },
     ) {}
 
