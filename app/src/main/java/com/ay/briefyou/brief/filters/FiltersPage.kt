@@ -218,7 +218,6 @@ fun FiltersPage(onBack: () -> Unit, viewModel: FiltersViewModel = hiltViewModel(
                         StatTile(
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                             icon = Icons.Outlined.ContentCopy,
-                            compact = true,
                             selected = tile == 0,
                             onClick = { tile = 0 },
                             value = duplicateCount.toString(),
@@ -227,7 +226,6 @@ fun FiltersPage(onBack: () -> Unit, viewModel: FiltersViewModel = hiltViewModel(
                         StatTile(
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                             icon = Icons.Outlined.NotificationsOff,
-                            compact = true,
                             selected = tile == 1,
                             onClick = { tile = 1 },
                             value = mutedCount.toString(),
@@ -236,7 +234,6 @@ fun FiltersPage(onBack: () -> Unit, viewModel: FiltersViewModel = hiltViewModel(
                         StatTile(
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                             icon = Icons.Outlined.Visibility,
-                            compact = true,
                             selected = tile == 2,
                             onClick = { tile = 2 },
                             value = watchedLog.size.toString(),
