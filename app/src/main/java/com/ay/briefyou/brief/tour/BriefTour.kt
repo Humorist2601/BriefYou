@@ -99,6 +99,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -256,6 +257,10 @@ private fun BriefTour(firstRun: Boolean, onDone: (setUpAi: Boolean) -> Unit) {
                 // Scrolls only if the page is taller than the screen; otherwise dragging up or
                 // down does nothing (no stretch).
                 val scroll = rememberScrollState()
+                // Where there is more to scroll to, the text melts away at that edge instead of being
+                // cut off mid-line at a hard one (just above the page dots).
+                val fadeBottom by animateFloatAsState(if (scroll.canScrollForward) 1f else 0f, label = "fade bottom")
+                val fadeTop by animateFloatAsState(if (scroll.canScrollBackward) 1f else 0f, label = "fade top")
                 Column(
                     modifier =
                         Modifier.fillMaxSize()
@@ -264,9 +269,41 @@ private fun BriefTour(firstRun: Boolean, onDone: (setUpAi: Boolean) -> Unit) {
                                 // leaves, so the last page is gone before the next one settles.
                                 val offset = (pager.currentPage - page) + pager.currentPageOffsetFraction
                                 alpha = 1f - (kotlin.math.abs(offset) * 1.6f).coerceIn(0f, 1f)
+                                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+                            }
+                            .drawWithContent {
+                                drawContent()
+                                val fade = 40.dp.toPx()
+                                if (fadeBottom > 0f) {
+                                    drawRect(
+                                        brush =
+                                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                                0f to androidx.compose.ui.graphics.Color.Black,
+                                                1f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 1f - fadeBottom),
+                                                startY = size.height - fade,
+                                                endY = size.height,
+                                            ),
+                                        topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - fade),
+                                        size = androidx.compose.ui.geometry.Size(size.width, fade),
+                                        blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                                    )
+                                }
+                                if (fadeTop > 0f) {
+                                    drawRect(
+                                        brush =
+                                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                                0f to androidx.compose.ui.graphics.Color.Black.copy(alpha = 1f - fadeTop),
+                                                1f to androidx.compose.ui.graphics.Color.Black,
+                                                startY = 0f,
+                                                endY = fade,
+                                            ),
+                                        size = androidx.compose.ui.geometry.Size(size.width, fade),
+                                        blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                                    )
+                                }
                             }
                             .verticalScroll(scroll, enabled = scroll.maxValue > 0)
-                            .padding(horizontal = 28.dp),
+                            .padding(start = 28.dp, end = 28.dp, bottom = 12.dp),
                 ) {
                     when (pages[page]) {
                         RESTORE -> {
@@ -371,6 +408,7 @@ private fun BriefTour(firstRun: Boolean, onDone: (setUpAi: Boolean) -> Unit) {
                     }
                 }
             }
+            Spacer(Modifier.height(8.dp))
             Dots(pager.currentPage, pages.size)
             // Two buttons, Skip (or Later) and Next; on the last page Skip shrinks away and Next
             // grows to fill the row, its words changing as it does.
