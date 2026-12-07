@@ -683,7 +683,33 @@ class TriageSession(
         index = 0
         history.clear()
     }
+
+    /**
+     * Brief You: the next group (or feed) is passed over from the end page, left unread ([left] cards of
+     * it, or fewer when some were marked read). It can be opened again from the groups sheet.
+     */
+    fun skipPlace(place: TriageNext, left: Int) {
+        visited = visited + place.id
+        if (left > 0) {
+            leftIn = leftIn + (place.id to left)
+            skippedBefore += left
+            placesWithSkips++
+        }
+    }
+
+    /** Takes [skipPlace] back (Undo after "Mark all read"). */
+    fun unskipPlace(place: TriageNext, left: Int) {
+        visited = visited - place.id
+        if (left > 0 && leftIn.containsKey(place.id)) {
+            leftIn = leftIn - place.id
+            skippedBefore -= left
+            placesWithSkips--
+        }
+    }
 }
+
+/** Brief You: what "Mark all read" on the end page did, so it can be taken back. */
+private class BulkNote(val place: TriageNext, val cards: List<ArticleWithFeed>, val left: Int)
 
 /**
  * Triage mode: a full-screen stack of cards for clearing a backlog quickly. Swipe right to mark
@@ -1171,6 +1197,47 @@ private fun TriageContent(
         findNext(session.groupId, session.feedId, session.visited)?.let { goTo(it) }
     }
 
+    // Brief You: from the end page, the next group (or feed) is passed over or marked read as a whole.
+    var bulk by remember { mutableStateOf<BulkNote?>(null) }
+    fun skipNext() {
+        val n = nextNew ?: return
+        if (loadingNext) return
+        bulk = null
+        haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
+        session.skipPlace(n, n.unread)
+    }
+    fun markNextRead() {
+        val n = nextNew ?: return
+        if (loadingNext) return
+        loadingNext = true
+        scope.launch {
+            val cards = runCatching { loadNext(n, 0).cards }.getOrDefault(emptyList())
+            if (cards.isNotEmpty()) {
+                lastChangeAt = android.os.SystemClock.uptimeMillis()
+                // Not seen, so not counted as read in the run (nor in the time given back): only the group's ring fills.
+                cards.forEach {
+                    onRead(it)
+                    session.noteRead(it, 1)
+                }
+                val left = (n.unread - cards.size).coerceAtLeast(0)
+                session.skipPlace(n, left)
+                bulk = BulkNote(n, cards, left)
+                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+            }
+            loadingNext = false
+        }
+    }
+    fun undoBulk() {
+        val b = bulk ?: return
+        bulk = null
+        lastChangeAt = android.os.SystemClock.uptimeMillis()
+        b.cards.forEach {
+            onUnread(it)
+            session.noteRead(it, -1)
+        }
+        session.unskipPlace(b.place, b.left)
+    }
+
     // A confirming tap when the last card is dealt with.
     LaunchedEffect(current == null) {
         if (current == null && history.isNotEmpty()) {
@@ -1429,8 +1496,13 @@ private fun TriageContent(
                 left = left,
                 next = next,
                 loadingNext = loadingNext,
-                onNext = { next?.let { goTo(it) } },
+                onNext = { bulk = null; next?.let { goTo(it) } },
                 onClose = onClose,
+                // Brief You: Skip group / Mark all read on the Up next card (not on "Back to", a group you left cards in).
+                onSkipNext = if (backTo == null && nextNew != null && findNext(session.groupId, session.feedId, session.visited + nextNew.id) != null) ({ skipNext() }) else null,
+                onMarkNextRead = if (backTo == null && nextNew != null) ({ markNextRead() }) else null,
+                bulkText = bulk?.let { pluralStringResource(R.plurals.triage_bulk_marked, it.cards.size, it.cards.size, it.place.name) },
+                onBulkUndo = { undoBulk() },
                 nextFeeds = nextFeeds,
                 nextBatch = nextBatch,
                 end = end,
@@ -2275,6 +2347,12 @@ private fun TriageDone(
     loadingNext: Boolean,
     onNext: () -> Unit,
     onClose: () -> Unit,
+    /** Brief You: pass the next group over / mark all of it read (null: not offered). */
+    onSkipNext: (() -> Unit)? = null,
+    onMarkNextRead: (() -> Unit)? = null,
+    /** What "Mark all read" just did, with its Undo. */
+    bulkText: String? = null,
+    onBulkUndo: () -> Unit = {},
     /** The next group's feeds (their pictures show on its card). */
     nextFeeds: List<TriageNext> = emptyList(),
     /** What the next place's card says about it (the batch). */
@@ -2287,8 +2365,6 @@ private fun TriageDone(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Top,
     ) {
-        // The group (hero, tiles, card, button) sits in the middle of the free height, not stuck to the top.
-        Spacer(Modifier.weight(1f))
         // Inbox zero, like the Unread list: when nothing is unread anywhere any more, the check pops
         // in on its cookie and small shapes burst around it (once, with a tick). A group or feed done
         // while more is unread elsewhere: a calm check.
@@ -2407,6 +2483,23 @@ private fun TriageDone(
             }
         }
         Spacer(Modifier.height(8.dp))
+        if (bulkText != null) {
+            Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(start = 16.dp, end = 4.dp),
+                ) {
+                    Text(bulkText, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(vertical = 10.dp))
+                    TextButton(onClick = onBulkUndo) { Text(stringResource(R.string.triage_undo)) }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
         if (next != null) {
             // Auto-advance: counts down (in the play button's ring at the top), then carries on.
             val countdown = remember(next) { Animatable(0f) }
@@ -2428,16 +2521,15 @@ private fun TriageDone(
                 showCountdown(0f)
                 continueNow()
             }
-            NextCard(next = next, feeds = nextFeeds, batch = nextBatch, loading = loadingNext, returning = returning, onClick = onNext)
-            Spacer(Modifier.height(24.dp))
+            NextCard(next = next, feeds = nextFeeds, batch = nextBatch, loading = loadingNext, returning = returning, onClick = onNext, onSkip = onSkipNext, onMarkRead = onMarkNextRead)
+            Spacer(Modifier.weight(1f))
             FilledTonalButton(onClick = onClose) { Text(stringResource(R.string.triage_back_to_list)) }
         } else {
             // Nothing is left to start: say what you can do instead, in the Up next card's place.
             if (run != null && allRead && !nothingToDo) RunCard(run = run, saved = saved, end = end)
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.weight(1f))
             Button(onClick = onClose) { Text(stringResource(R.string.triage_back_to_list)) }
         }
-        Spacer(Modifier.weight(1f))
         Spacer(Modifier.height(16.dp))
     }
 }
@@ -2489,6 +2581,8 @@ private fun NextCard(
     loading: Boolean,
     returning: Boolean = false,
     onClick: () -> Unit,
+    onSkip: (() -> Unit)? = null,
+    onMarkRead: (() -> Unit)? = null,
 ) {
     // The same press as the four buttons: the card squeezes a little, its corners tighten, and it
     // springs back a little past its size when let go.
@@ -2540,7 +2634,8 @@ private fun NextCard(
                     modifier = Modifier.weight(1f),
                 )
                 // The pictures of its feeds (the feed's own, when the next place is a feed), overlapping.
-                val shown = if (next.isFeed) listOf(next) else feeds.take(4)
+                // The Feeds page order: the counts under "feeds" in the batch follow the same order.
+                val shown = if (next.isFeed) listOf(next) else feeds.filter { it.unread > 0 }.take(4)
                 if (shown.isNotEmpty()) {
                     Row(horizontalArrangement = Arrangement.spacedBy((-8).dp), modifier = Modifier.padding(end = 12.dp)) {
                         shown.forEach { f ->
@@ -2594,6 +2689,53 @@ private fun NextCard(
                 Spacer(Modifier.height(8.dp))
                 BatchTiles(batch = batch, feeds = if (next.isFeed) emptyList() else feeds)
             }
+            // Brief You: pass the group over, or mark all of it read without opening it.
+            if (onSkip != null || onMarkRead != null) {
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    if (onSkip != null) {
+                        NextChip(
+                            Icons.Rounded.SkipNext,
+                            stringResource(if (next.isFeed) R.string.triage_skip_feed else R.string.triage_skip_group),
+                            enabled = !loading,
+                            onClick = onSkip,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (onMarkRead != null) {
+                        NextChip(
+                            Icons.Rounded.DoneAll,
+                            stringResource(R.string.triage_mark_all_read),
+                            enabled = !loading,
+                            onClick = onMarkRead,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A full-round chip on the Up next card (Skip group, Mark all read). */
+@Composable
+private fun NextChip(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = CircleShape,
+        modifier = modifier,
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -2675,7 +2817,7 @@ private fun BatchTiles(batch: TriageBatch, feeds: List<TriageNext>) {
             ) { BatchBar(listOf(batch.shareOfAll to strong, (1f - batch.shareOfAll) to track), track) }
         }
     } else if (feeds.size > 1) {
-        val counts = feeds.map { it.unread }.filter { it > 0 }.sortedDescending()
+        val counts = feeds.map { it.unread }.filter { it > 0 } // Feeds page order, like the pictures on the card
         if (counts.size > 1) {
             tiles.add {
                 BatchTile(
