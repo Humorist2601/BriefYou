@@ -13,6 +13,7 @@ import com.ay.briefyou.brief.tour.BriefHints
 import com.ay.briefyou.brief.tour.BriefHint
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.RssFeed
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -2532,7 +2533,7 @@ private fun BatchTiles(batch: TriageBatch, feeds: List<TriageNext>) {
     tiles.add {
         BatchTile(
             big = batchAge(now - oldest),
-            label = stringResource(R.string.triage_batch_oldest, batchAge(now - newest)),
+            label = stringResource(R.string.triage_batch_oldest),
         ) {
             BatchDots(batch.dates, oldest, newest, strong, colors.outlineVariant)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -2662,7 +2663,8 @@ private fun BatchRing(fraction: Float, color: Color, track: Color) {
             drawArc(track, 0f, 360f, false, topLeft, arcSize, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
             drawArc(color, -90f, 360f * fraction.coerceIn(0f, 1f), false, topLeft, arcSize, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round))
         }
-        Text("${Math.round(fraction * 100)}%", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold)
+        // The tile already says "10 of 10"; a picture in the ring says what it counts (a percentage did not fit inside it).
+        Icon(Icons.Rounded.Image, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
     }
 }
 

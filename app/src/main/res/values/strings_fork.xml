@@ -528,7 +528,7 @@
     <string name="triage_batch_minutes">~%d min</string>
     <string name="triage_batch_read">to read it all</string>
     <string name="triage_batch_mix">%1$d quick · %2$d medium · %3$d long</string>
-    <string name="triage_batch_oldest">oldest, newest %s</string>
+    <string name="triage_batch_oldest">oldest waiting</string>
     <string name="triage_batch_of">%1$d of %2$d</string>
     <string name="triage_batch_pictures">with pictures</string>
     <string name="triage_batch_share">of everything left</string>
