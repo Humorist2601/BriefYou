@@ -508,17 +508,38 @@ constructor(
         }
         // The feed's name comes before the headline, so you see where each one is from.
         fun headline(e: Entry) = cut("${e.feed} · ${e.title}")
-        // Inside each message, one line per feed as before: "Feed (n) · newest headline". A group with more feeds than
-        // MAX_FEED_LINES shows all but one and ends with "+N more: names" (the notification has room for about 15 lines).
-        fun feedLines(b: Bundle): String {
-            val shown = if (b.feeds.size <= MAX_FEED_LINES) b.feeds else b.feeds.take(MAX_FEED_LINES - 1)
+        // Inside each message, one line per feed: "Feed (n) · newest headline". The notification has room for about
+        // MAX_TEXT_LINES lines in all (a message's name counts as one): when it is too tall Android drops the OLDEST message,
+        // which is the biggest group, so the lines are shared out before posting: each group gets one, then the biggest
+        // groups get more (up to MAX_FEED_LINES, ending with "+N more: names" when a group has more feeds than that).
+        val spare =
+            MAX_TEXT_LINES -
+                (if (watchedLine != null) 1 + minOf(2, watchedEntries.size) else 0) -
+                (if (left.isNotEmpty()) 2 else 0) -
+                rows.size * 2
+        val lineCount = IntArray(rows.size) { 1 }
+        var extra = spare
+        var grew = true
+        while (extra > 0 && grew) {
+            grew = false
+            for (i in rows.indices) {
+                if (extra > 0 && lineCount[i] < minOf(rows[i].feeds.size, MAX_FEED_LINES)) {
+                    lineCount[i]++
+                    extra--
+                    grew = true
+                }
+            }
+        }
+        fun feedLines(b: Bundle, maxLines: Int): String {
+            // One line only: the biggest feed with its headline (a "+N more" line alone would hide it).
+            val shown = if (b.feeds.size <= maxLines) b.feeds else b.feeds.take((maxLines - 1).coerceAtLeast(1))
             val lines = shown.map { (n, e) -> cut(if (e.title.isBlank()) "${e.feed} (${format.format(n)})" else "${e.feed} (${format.format(n)}) · ${e.title}") }.toMutableList()
             val rest = b.feeds.drop(shown.size)
-            if (rest.isNotEmpty()) lines += cut(context.getString(R.string.digest_more_feeds, rest.size, rest.joinToString(", ") { it.second.feed }))
+            if (rest.isNotEmpty() && maxLines > 1) lines += cut(context.getString(R.string.digest_more_feeds, rest.size, rest.joinToString(", ") { it.second.feed }))
             return lines.joinToString("\n")
         }
         if (watchedLine != null) add(watchedLine, "watched", icons.second, watchedEntries.take(2).joinToString("\n") { headline(it) })
-        rows.forEach { b -> add("${b.name} · ${format.format(b.count)}", b.groupId, icons.first[b.groupId], feedLines(b)) }
+        rows.forEachIndexed { i, b -> add("${b.name} · ${format.format(b.count)}", b.groupId, icons.first[b.groupId], feedLines(b, lineCount[i])) }
         if (left.isNotEmpty()) {
             // "+4 groups · 15" over the names of those groups: this is the last message, so it is what the collapsed notification shows.
             add(
@@ -660,6 +681,8 @@ constructor(
         const val MAX_ROWS = 3
         const val MAX_ROWS_WATCHED = 2
         const val MAX_FEED_LINES = 3
+        /** Lines of text the expanded notification shows in all, names included (9 fits; with 12 Android dropped the biggest group). */
+        const val MAX_TEXT_LINES = 9
         /** The notification's text size, and what the text column loses from the screen width (measured on a 412 dp phone, where about 296 dp is left). */
         const val TEXT_SP = 14f
         const val TEXT_RESERVED_DP = 124
