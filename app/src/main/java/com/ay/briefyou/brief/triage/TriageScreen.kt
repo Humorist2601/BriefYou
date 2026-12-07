@@ -13,7 +13,8 @@ import com.ay.briefyou.brief.tour.BriefHints
 import com.ay.briefyou.brief.tour.BriefHint
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.RssFeed
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -129,6 +130,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -257,6 +259,14 @@ data class TriageNext(
  * are null/0 when the reading times are not known (a feed that only sends teasers); [dates] are the
  * unread articles' times in milliseconds; [shareOfAll] is for a feed only (its part of everything unread).
  */
+/** What the end screen can do once everything is read: read what you saved, sync, and when it last did. */
+data class TriageEnd(
+    val onReadSaved: () -> Unit = {},
+    val onSync: () -> Unit = {},
+    val syncedAt: Long? = null,
+    val syncing: Boolean = false,
+)
+
 data class TriageBatch(
     val total: Int,
     val minutes: Int?,
@@ -645,6 +655,8 @@ fun TriageScreen(
     feedsOf: (groupId: String, visited: Set<String>) -> List<TriageNext> = { _, _ -> emptyList() }, // Brief You
     /** What the Up next card says about its place (see [TriageBatch]). */
     batchOf: suspend (TriageNext) -> TriageBatch? = { null }, // Brief You
+    /** What the end screen offers once everything is read (see [TriageEnd]). */
+    end: TriageEnd = TriageEnd(), // Brief You
 ) {
     val scope = rememberCoroutineScope()
     val enter = remember { Animatable(0f) }
@@ -790,6 +802,7 @@ fun TriageScreen(
             listPlaces,
             feedsOf, // Brief You
             batchOf, // Brief You
+            end,
         )
     }
     }
@@ -845,6 +858,7 @@ private fun TriageContent(
     listPlaces: (feeds: Boolean, visited: Set<String>) -> List<TriageNext>,
     feedsOf: (groupId: String, visited: Set<String>) -> List<TriageNext>, // Brief You
     batchOf: suspend (TriageNext) -> TriageBatch?, // Brief You
+    end: TriageEnd, // Brief You
 ) {
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -1361,6 +1375,7 @@ private fun TriageContent(
                 onClose = onClose,
                 nextFeeds = nextFeeds,
                 nextBatch = nextBatch,
+                end = end,
             )
         } else {
             TriageStack(
@@ -2193,6 +2208,7 @@ private fun TriageDone(
     nextFeeds: List<TriageNext> = emptyList(),
     /** What the next place's card says about it (the batch). */
     nextBatch: TriageBatch? = null,
+    end: TriageEnd = TriageEnd(),
 ) {
     Column(
         modifier = modifier.padding(top = 4.dp),
@@ -2203,6 +2219,7 @@ private fun TriageDone(
         // in on its cookie and small shapes burst around it (once, with a tick). A group or feed done
         // while more is unread elsewhere: a calm check.
         val celebrate = allRead
+        val context = LocalContext.current
         // The check's cookie pops in on every end screen (turning a little), as Home's cookie does.
         val pop = remember { Animatable(0f) }
         val burst = remember { Animatable(if (celebrate) 0f else 1f) }
@@ -2246,7 +2263,10 @@ private fun TriageDone(
         val leftText =
             when {
                 nothingToDo -> null
-                allRead -> stringResource(R.string.triage_everything_read)
+                allRead -> {
+                    val days = remember { triageStreak(context) }
+                    if (days >= 2) pluralStringResource(R.plurals.triage_inbox_streak, days, days) else stringResource(R.string.triage_everything_read)
+                }
                 // (the group's name is already the card's label)
                 progress != null -> ringText
                 else -> listOfNotNull(clearText, remainText).joinToString(" · ").ifEmpty { null }
@@ -2338,6 +2358,8 @@ private fun TriageDone(
             Spacer(Modifier.weight(1f))
             FilledTonalButton(onClick = onClose) { Text(stringResource(R.string.triage_back_to_list)) }
         } else {
+            // Nothing is left to start: say what you can do instead, in the Up next card's place.
+            if (allRead && !nothingToDo) WhatNextCard(saved = saved, end = end)
             Spacer(Modifier.weight(1f))
             Button(onClick = onClose) { Text(stringResource(R.string.triage_back_to_list)) }
         }
@@ -2562,10 +2584,12 @@ private fun BatchTiles(batch: TriageBatch, feeds: List<TriageNext>) {
     }
     if (batch.pictures > 0) {
         tiles.add {
-            BatchTile(
-                big = stringResource(R.string.triage_batch_of, batch.pictures, batch.total),
-                label = stringResource(R.string.triage_batch_pictures),
-            ) { BatchRing(batch.pictures.toFloat() / batch.total, strong, track) }
+            BatchRingTile(
+                count = batch.pictures,
+                total = batch.total,
+                color = strong,
+                track = track,
+            )
         }
     }
     if (batch.shareOfAll != null) {
@@ -2670,20 +2694,138 @@ private fun BatchDots(dates: List<Long>, oldest: Long, newest: Long, dot: Color,
     }
 }
 
-/** A ring filled to [fraction], with the percentage in it. */
+/**
+ * The pictures tile: the count and what it counts on the left, a thick ring on the right that fills
+ * the tile and holds the percentage. The count stays short ("98") and the long part ("of 142 have
+ * pictures") goes in the label, so a big batch fits as well as a small one.
+ */
 @Composable
-private fun BatchRing(fraction: Float, color: Color, track: Color) {
-    Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-            val stroke = 5.dp.toPx()
-            val inset = stroke / 2
-            val arcSize = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke)
-            val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
-            drawArc(track, 0f, 360f, false, topLeft, arcSize, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
-            drawArc(color, -90f, 360f * fraction.coerceIn(0f, 1f), false, topLeft, arcSize, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+private fun BatchRingTile(count: Int, total: Int, color: Color, track: Color) {
+    val fraction = if (total > 0) count.toFloat() / total else 0f
+    val percent = Math.round(fraction * 100)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = count.toString(),
+                style = MaterialTheme.typography.titleMedium,
+                fontFamily = GoogleSansWideFontFamily,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+            )
+            Text(
+                text = if (count == total) stringResource(R.string.triage_batch_pictures_all) else stringResource(R.string.triage_batch_pictures_of, total),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
-        // The tile already says "10 of 10"; a picture in the ring says what it counts (a percentage did not fit inside it).
-        Icon(Icons.Rounded.Image, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Box(Modifier.size(60.dp), contentAlignment = Alignment.Center) {
+            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                val stroke = 8.dp.toPx()
+                val inset = stroke / 2
+                val arcSize = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke)
+                val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
+                drawArc(track, 0f, 360f, false, topLeft, arcSize, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
+                drawArc(color, -90f, 360f * fraction.coerceIn(0f, 1f), false, topLeft, arcSize, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+            }
+            Text(
+                text = "$percent%",
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = if (percent >= 100) 11.sp else 13.sp),
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/** Days in a row you read, triaged or reached inbox zero, up to today (or yesterday, if nothing yet today). */
+private fun triageStreak(context: android.content.Context): Int {
+    val data = com.ay.briefyou.brief.stats.ReadingStats.load(context)
+    fun active(d: java.time.LocalDate): Boolean {
+        val day = data.days[d.toString()] ?: return false
+        return day.articles > 0 || day.triaged > 0 || day.inboxZero > 0
+    }
+    var d = java.time.LocalDate.now()
+    if (!active(d)) d = d.minusDays(1)
+    var n = 0
+    while (active(d)) { n++; d = d.minusDays(1) }
+    return n
+}
+
+/** The end screen's "What next": read what you saved (when you saved any) and check for new articles. */
+@Composable
+private fun WhatNextCard(saved: Int, end: TriageEnd) {
+    val colors = MaterialTheme.colorScheme
+    Surface(color = colors.surfaceContainer, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                text = stringResource(R.string.triage_what_next).uppercase(),
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.3.sp),
+                color = colors.primary,
+                modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
+            )
+            val rows = buildList<@Composable (Shape) -> Unit> {
+                if (saved > 0) add { shape ->
+                    WhatNextRow(Icons.Rounded.Star, stringResource(R.string.triage_read_saved), pluralStringResource(R.plurals.triage_saved_count, saved, saved), shape, true, end.onReadSaved)
+                }
+                add { shape ->
+                    val now = remember(end.syncedAt, end.syncing) { System.currentTimeMillis() }
+                    val minutes = end.syncedAt?.let { ((now - it) / 60_000L).coerceAtLeast(0L) }
+                    val ago =
+                        when {
+                            minutes == null -> null
+                            minutes < 1 -> stringResource(R.string.hero_just_now)
+                            minutes < 60 -> stringResource(R.string.hero_minutes_ago, minutes.toInt())
+                            minutes < 24 * 60 -> stringResource(R.string.hero_hours_ago, (minutes / 60).toInt())
+                            else -> stringResource(R.string.hero_days_ago, (minutes / (24 * 60)).toInt())
+                        }
+                    WhatNextRow(
+                        Icons.Rounded.Sync,
+                        stringResource(R.string.triage_check_new),
+                        when {
+                            end.syncing -> stringResource(R.string.triage_syncing)
+                            ago != null -> stringResource(R.string.triage_last_synced, ago)
+                            else -> stringResource(R.string.triage_check_new_hint)
+                        },
+                        shape,
+                        !end.syncing,
+                        end.onSync,
+                    )
+                }
+            }
+            rows.forEachIndexed { i, row ->
+                val big = 20.dp
+                val small = 6.dp
+                row(
+                    RoundedCornerShape(
+                        topStart = if (i == 0) big else small,
+                        topEnd = if (i == 0) big else small,
+                        bottomStart = if (i == rows.lastIndex) big else small,
+                        bottomEnd = if (i == rows.lastIndex) big else small,
+                    ),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WhatNextRow(icon: ImageVector, title: String, subtitle: String, shape: Shape, enabled: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(onClick = onClick, enabled = enabled, color = colors.surfaceContainerHigh, shape = shape, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(40.dp).clip(CircleShape).background(colors.secondaryContainer), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = colors.onSecondaryContainer, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.primary)
+        }
     }
 }
 

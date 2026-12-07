@@ -123,7 +123,8 @@ The short version is in the [README](README.md). This page is the full reference
 - Top right, Auto-advance and Undo share one joined pill, like the other screens; while auto-advance runs it becomes a circle with its countdown ring.
 - The shared picture is drawn just for sharing: the feed and date, the picture, title and a few lines (or the summary's points), the site and the Brief You icon, on a soft backdrop in your colours.
 - The four buttons at the bottom and the Up next card squeeze when pressed and spring back.
-- The Up next card shows "the batch" of the place it leads to: reading time (with how many are quick, medium or long reads), the oldest and newest article, how many have a picture, and its feeds (for a group) or its share of everything unread (for a feed), each with a small graph.
+- When everything is read, the end screen has a "What next" card where Up next would be: **Read your saved** (only if you saved cards; opens Starred) and **Check for new articles** (syncs, says when it last did). The hero says "Inbox zero · 5 days in a row" from the second day of a streak.
+- The Up next card shows "the batch" of the place it leads to: reading time (with how many are quick, medium or long reads), the oldest and newest article, how many have a picture (a big ring with the percentage; the count stays short and the label says "of 142 have pictures"), and its feeds (for a group) or its share of everything unread (for a feed), each with a small graph.
 - Auto-advance pauses while you hold a card, while a card shows its summary and while the groups sheet is open: the button turns grey and its ring stops where it was, then carries on. Long press the button (in the pill or as the circle) to choose the delay (3–30 s, 5 by default).
 - Haptics mark the swipe threshold, each choice, Undo and finishing the stack.
 - Undo on the first card of a group goes back into the group before it and takes back its last card.

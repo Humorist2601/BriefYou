@@ -5,6 +5,7 @@ import androidx.paging.PagingSource
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import com.ay.briefyou.brief.triage.TriageBatch
 import com.ay.briefyou.brief.triage.TriageLeft
@@ -35,9 +36,14 @@ constructor(
     private val groupWithFeedsListUseCase: GroupWithFeedsListUseCase,
     private val settingsProvider: SettingsProvider,
     private val androidStringsHelper: AndroidStringsHelper,
+    accountService: com.ay.briefyou.domain.service.AccountService, // Brief You: when it last synced
     private val briefArticles: com.ay.briefyou.brief.data.BriefArticleDao, // Brief You: the batch card
     @param:IODispatcher private val ioDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
+
+    /** When the account last synced (epoch millis), for the end screen. */
+    val syncedAt: kotlinx.coroutines.flow.Flow<Long?> =
+        accountService.currentAccountFlow.map { it?.updateAt?.time }
 
     /** The current triage run, kept here so it survives reading an article opened from triage. */
     var triageSession: TriageSession? = null

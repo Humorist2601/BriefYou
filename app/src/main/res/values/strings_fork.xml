@@ -533,8 +533,6 @@
     <string name="triage_batch_hours">~%1$d h %2$d min</string>
     <string name="triage_batch_hours_only">~%d h</string>
     <string name="triage_batch_oldest">oldest waiting</string>
-    <string name="triage_batch_of">%1$d of %2$d</string>
-    <string name="triage_batch_pictures">with pictures</string>
     <string name="triage_batch_share">of everything left</string>
     <string name="triage_batch_age_min">%d min</string>
     <string name="triage_batch_age_h">%d h</string>
@@ -974,5 +972,21 @@
     <plurals name="widget_waited_hours">
         <item quantity="one">oldest waited %1$d hour</item>
         <item quantity="other">oldest waited %1$d hours</item>
+    </plurals>
+    <string name="triage_batch_pictures_of">of %1$d have pictures</string>
+    <string name="triage_batch_pictures_all">all have pictures</string>
+    <string name="triage_what_next">What next</string>
+    <string name="triage_read_saved">Read your saved</string>
+    <string name="triage_check_new">Check for new articles</string>
+    <string name="triage_check_new_hint">Sync now</string>
+    <string name="triage_syncing">Syncing…</string>
+    <string name="triage_last_synced">Last synced %1$s</string>
+    <plurals name="triage_saved_count">
+        <item quantity="one">%1$d article saved</item>
+        <item quantity="other">%1$d articles saved</item>
+    </plurals>
+    <plurals name="triage_inbox_streak">
+        <item quantity="one">Inbox zero · %1$d day in a row</item>
+        <item quantity="other">Inbox zero · %1$d days in a row</item>
     </plurals>
 </resources>
