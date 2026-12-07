@@ -250,7 +250,7 @@
     <string name="triage_save">Save</string>
     <string name="triage_skip">Skip</string>
     <string name="triage_open">Open</string>
-    <string name="triage_all_done">All caught up</string>
+    <string name="triage_all_done">Inbox zero</string>
     <string name="triage_nothing">Nothing unread here</string>
     <plurals name="triage_cards_cleared">
         <item quantity="one">%1$d card cleared</item>
@@ -975,18 +975,23 @@
     </plurals>
     <string name="triage_batch_pictures_of">of %1$d have pictures</string>
     <string name="triage_batch_pictures_all">all have pictures</string>
-    <string name="triage_what_next">What next</string>
     <string name="triage_read_saved">Read your saved</string>
     <string name="triage_check_new">Check for new articles</string>
-    <string name="triage_check_new_hint">Sync now</string>
-    <string name="triage_syncing">Syncing…</string>
-    <string name="triage_last_synced">Last synced %1$s</string>
     <plurals name="triage_saved_count">
         <item quantity="one">%1$d article saved</item>
         <item quantity="other">%1$d articles saved</item>
     </plurals>
     <plurals name="triage_inbox_streak">
-        <item quantity="one">Inbox zero · %1$d day in a row</item>
-        <item quantity="other">Inbox zero · %1$d days in a row</item>
+        <item quantity="one">%1$d day in a row</item>
+        <item quantity="other">%1$d days in a row</item>
     </plurals>
+    <string name="triage_this_run">This run</string>
+    <string name="triage_given_back">given back</string>
+    <string name="triage_cleared">cleared</string>
+    <string name="triage_opened">opened</string>
+    <string name="triage_you_spent">you spent</string>
+    <string name="triage_you_spent_of">you spent · of %1$s</string>
+    <string name="triage_run_min">%d min</string>
+    <string name="triage_run_hours">%1$d h %2$d min</string>
+    <string name="triage_reading_stats">Reading stats</string>
 </resources>

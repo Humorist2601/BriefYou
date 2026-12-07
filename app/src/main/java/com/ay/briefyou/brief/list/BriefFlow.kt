@@ -172,7 +172,7 @@ fun BriefFlowOverlays(
     // Triage is a full-screen overlay (not a dialog), so the predictive back gesture can animate it.
     if (state.showTriage) {
         val syncing by viewModel.isSyncingFlow.collectAsState()
-        val syncedAt by briefViewModel.syncedAt.collectAsState(null)
+        val backStack = com.ay.briefyou.brief.ui.LocalBackStack.current
         // The unread articles at the moment triage was opened. The session itself is kept in the
         // view model, so it survives reading an article and coming back.
         val session = remember {
@@ -267,7 +267,13 @@ fun BriefFlowOverlays(
                         )
                     },
                     onSync = { viewModel.sync() },
-                    syncedAt = syncedAt,
+                    onStats = {
+                        state.showTriage = false
+                        briefViewModel.triageSession = null
+                        briefViewModel.triageResume = false
+                        @Suppress("UNCHECKED_CAST")
+                        (backStack as? MutableList<Any>)?.add(com.ay.briefyou.ui.page.nav3.key.Route.ReadingStats)
+                    },
                     syncing = syncing,
                 ),
         )

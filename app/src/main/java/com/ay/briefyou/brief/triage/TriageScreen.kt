@@ -14,7 +14,9 @@ import com.ay.briefyou.brief.tour.BriefHint
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.RssFeed
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -46,6 +48,8 @@ import androidx.compose.ui.util.lerp
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -259,11 +263,11 @@ data class TriageNext(
  * are null/0 when the reading times are not known (a feed that only sends teasers); [dates] are the
  * unread articles' times in milliseconds; [shareOfAll] is for a feed only (its part of everything unread).
  */
-/** What the end screen can do once everything is read: read what you saved, sync, and when it last did. */
+/** What the end page can do once everything is read: read what you saved, sync, open Reading stats. */
 data class TriageEnd(
     val onReadSaved: () -> Unit = {},
     val onSync: () -> Unit = {},
-    val syncedAt: Long? = null,
+    val onStats: () -> Unit = {},
     val syncing: Boolean = false,
 )
 
@@ -470,7 +474,43 @@ class TriageSession(
         val startUnread: Int,
         val startPlaces: Int,
         val finishedEarlier: Set<String> = emptySet(), // Brief You
+        val openedBefore: Int = 0,
+        val readOnlyBefore: Int = 0,
+        val givenBackBefore: Int = 0,
+        val knownReadsBefore: Int = 0,
     )
+
+    // Brief You: what the end page says about the run. Cards swiped as read (not opened or saved) give
+    // their reading time back; the "before" values are the places already left.
+    var openedBefore = 0
+        private set
+    var readOnlyBefore = 0
+        private set
+    var givenBackBefore = 0
+        private set
+    var knownReadsBefore = 0
+        private set
+
+    /** Time spent deciding: the gap between swipes, each at most 30 s, so reading an article or leaving the app doesn't count. */
+    var activeMs = 0L
+    internal var lastDecisionAt = 0L
+
+    private fun minutesOf(step: TriageStep): Int? =
+        com.ay.briefyou.brief.reading.ListReadingTime.of(step.article.article.id)
+
+    val readOnly: Int get() = readOnlyBefore + history.count { it.action == TriageAction.Read }
+    val opened: Int get() = openedBefore + history.count { it.action == TriageAction.Open }
+    val givenBackMinutes: Int
+        get() = givenBackBefore + history.filter { it.action == TriageAction.Read }.sumOf { minutesOf(it) ?: 0 }
+    val knownReads: Int
+        get() = knownReadsBefore + history.count { it.action == TriageAction.Read && minutesOf(it) != null }
+
+    private fun carryCounts() {
+        openedBefore = opened
+        givenBackBefore = givenBackMinutes
+        knownReadsBefore = knownReads
+        readOnlyBefore = readOnly
+    }
 
     /** Places finished in an earlier run of the other kind (groups before a feed run, and back): still shown as done. Brief You. */
     var finishedEarlier: Set<String> by mutableStateOf(emptySet())
@@ -513,6 +553,10 @@ class TriageSession(
         finishedEarlier = saved.finishedEarlier
         startUnread = saved.startUnread
         startPlaces = saved.startPlaces
+        openedBefore = saved.openedBefore
+        readOnlyBefore = saved.readOnlyBefore
+        givenBackBefore = saved.givenBackBefore
+        knownReadsBefore = saved.knownReadsBefore
         previousCount = previous.size
         return true
     }
@@ -540,6 +584,7 @@ class TriageSession(
                 skippedBefore, readBefore, savedBefore, placesWithSkips, leftIn,
                 swipedSkipsBefore, notReachedIn, doneBeforeIn,
                 knownPlaces, startUnread, startPlaces, finishedEarlier,
+                openedBefore, readOnlyBefore, givenBackBefore, knownReadsBefore,
             )
         )
         previousCount = previous.size
@@ -554,6 +599,10 @@ class TriageSession(
         skippedBefore = 0
         readBefore = 0
         savedBefore = 0
+        openedBefore = 0
+        readOnlyBefore = 0
+        givenBackBefore = 0
+        knownReadsBefore = 0
         placesWithSkips = 0
         swipedSkipsBefore = 0
         // How far each place got is kept across the two kinds of run (their ids never meet): the place
@@ -590,6 +639,7 @@ class TriageSession(
                 skippedBefore, readBefore, savedBefore, placesWithSkips, leftIn,
                 swipedSkipsBefore, notReachedIn, doneBeforeIn,
                 knownPlaces, startUnread, startPlaces, finishedEarlier,
+                openedBefore, readOnlyBefore, givenBackBefore, knownReadsBefore,
             )
         )
         previousCount = previous.size
@@ -623,6 +673,7 @@ class TriageSession(
         notReachedIn = notReachedIn - next.id
         readBefore += history.count { it.action == TriageAction.Read || it.action == TriageAction.Open }
         savedBefore += history.count { it.action == TriageAction.Save }
+        carryCounts() // Brief You
         visited = visited + next.id
         if (next.id !in placeSizes) placeSizes = placeSizes + (next.id to cards.size)
         groupId = if (next.isFeed) null else next.id
@@ -935,6 +986,12 @@ private fun TriageContent(
     fun decide(action: TriageAction) {
         val article = current ?: return
         lastChangeAt = android.os.SystemClock.uptimeMillis()
+        // Brief You: time spent deciding, for the end page.
+        run {
+            val at = android.os.SystemClock.elapsedRealtime()
+            session.activeMs += if (session.lastDecisionAt == 0L) 4_000L else minOf(at - session.lastDecisionAt, 30_000L)
+            session.lastDecisionAt = at
+        }
         if (action != TriageAction.Skip) ReadingStats.triaged(context, 1) // Reading stats
         when (action) {
             TriageAction.Read -> { session.noteRead(article, 1); onRead(article) }
@@ -1104,6 +1161,7 @@ private fun TriageContent(
         if (rest.isEmpty()) return
         ReadingStats.triaged(context, rest.size)
         lastChangeAt = android.os.SystemClock.uptimeMillis()
+        session.activeMs += 2_000L // Brief You
         rest.forEach {
             session.noteRead(it, 1)
             onRead(it)
@@ -1376,6 +1434,19 @@ private fun TriageContent(
                 nextFeeds = nextFeeds,
                 nextBatch = nextBatch,
                 end = end,
+                run =
+                    if (allRead) {
+                        val reads = session.readOnly
+                        val known = session.knownReads
+                        TriageRun(
+                            cleared = reads,
+                            opened = session.opened,
+                            // Only said when most reading times are known; then what is known is scaled up to every card.
+                            givenBackMinutes =
+                                if (reads >= 10 && known * 2 >= reads) session.givenBackMinutes * reads / known else null,
+                            spentMinutes = maxOf(1, Math.round(session.activeMs / 60_000f)),
+                        )
+                    } else null,
             )
         } else {
             TriageStack(
@@ -2209,6 +2280,7 @@ private fun TriageDone(
     /** What the next place's card says about it (the batch). */
     nextBatch: TriageBatch? = null,
     end: TriageEnd = TriageEnd(),
+    run: TriageRun? = null, // Brief You
 ) {
     Column(
         modifier = modifier.padding(top = 4.dp),
@@ -2359,7 +2431,7 @@ private fun TriageDone(
             FilledTonalButton(onClick = onClose) { Text(stringResource(R.string.triage_back_to_list)) }
         } else {
             // Nothing is left to start: say what you can do instead, in the Up next card's place.
-            if (allRead && !nothingToDo) WhatNextCard(saved = saved, end = end)
+            if (run != null && allRead && !nothingToDo) RunCard(run = run, saved = saved, end = end)
             Spacer(Modifier.weight(1f))
             Button(onClick = onClose) { Text(stringResource(R.string.triage_back_to_list)) }
         }
@@ -2614,6 +2686,13 @@ private fun BatchTiles(batch: TriageBatch, feeds: List<TriageNext>) {
         }
     }
 
+    JoinedTiles(tiles)
+}
+
+/** Tiles in a joined grid, two to a row (an odd last one is wide): big corners outside, small between, 3 dp gaps. */
+@Composable
+private fun JoinedTiles(tiles: List<@Composable () -> Unit>) {
+    val colors = MaterialTheme.colorScheme
     val rows = tiles.chunked(2)
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         rows.forEachIndexed { r, row ->
@@ -2754,77 +2833,146 @@ private fun triageStreak(context: android.content.Context): Int {
     return n
 }
 
-/** The end screen's "What next": read what you saved (when you saved any) and check for new articles. */
+/** What the end page says about the run (see [RunCard]). [givenBackMinutes] is null when too few reading times are known to say. */
+data class TriageRun(val cleared: Int, val opened: Int, val givenBackMinutes: Int?, val spentMinutes: Int)
+
 @Composable
-private fun WhatNextCard(saved: Int, end: TriageEnd) {
+private fun minutesLabel(m: Int): String =
+    when {
+        m < 60 -> stringResource(R.string.triage_batch_minutes, m)
+        m % 60 == 0 -> stringResource(R.string.triage_batch_hours_only, m / 60)
+        else -> stringResource(R.string.triage_batch_hours, m / 60, m % 60)
+    }
+
+@Composable
+private fun plainMinutes(m: Int): String =
+    if (m < 60) stringResource(R.string.triage_run_min, m) else stringResource(R.string.triage_run_hours, m / 60, m % 60)
+
+/**
+ * The end page's card, built like the Up next card: a label, the big figure with the cookie button at
+ * its end (it checks for new articles), joined tiles, and two chips (your saved, Reading stats).
+ */
+@Composable
+private fun RunCard(run: TriageRun, saved: Int, end: TriageEnd) {
     val colors = MaterialTheme.colorScheme
+    val strong = colors.primary
+    val track = colors.surfaceContainerHighest
+    val given = run.givenBackMinutes
     Surface(color = colors.surfaceContainer, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(
-                text = stringResource(R.string.triage_what_next).uppercase(),
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.3.sp),
-                color = colors.primary,
-                modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
-            )
-            val rows = buildList<@Composable (Shape) -> Unit> {
-                if (saved > 0) add { shape ->
-                    WhatNextRow(Icons.Rounded.Star, stringResource(R.string.triage_read_saved), pluralStringResource(R.plurals.triage_saved_count, saved, saved), shape, true, end.onReadSaved)
-                }
-                add { shape ->
-                    val now = remember(end.syncedAt, end.syncing) { System.currentTimeMillis() }
-                    val minutes = end.syncedAt?.let { ((now - it) / 60_000L).coerceAtLeast(0L) }
-                    val ago =
-                        when {
-                            minutes == null -> null
-                            minutes < 1 -> stringResource(R.string.hero_just_now)
-                            minutes < 60 -> stringResource(R.string.hero_minutes_ago, minutes.toInt())
-                            minutes < 24 * 60 -> stringResource(R.string.hero_hours_ago, (minutes / 60).toInt())
-                            else -> stringResource(R.string.hero_days_ago, (minutes / (24 * 60)).toInt())
-                        }
-                    WhatNextRow(
-                        Icons.Rounded.Sync,
-                        stringResource(R.string.triage_check_new),
-                        when {
-                            end.syncing -> stringResource(R.string.triage_syncing)
-                            ago != null -> stringResource(R.string.triage_last_synced, ago)
-                            else -> stringResource(R.string.triage_check_new_hint)
-                        },
-                        shape,
-                        !end.syncing,
-                        end.onSync,
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Timer, contentDescription = null, tint = colors.primary, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.triage_this_run).uppercase(),
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.3.sp),
+                    color = colors.primary,
+                    maxLines = 1,
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        text = if (given != null) minutesLabel(given) else run.cleared.toString(),
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontFamily = GoogleSansWideFontFamily,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(if (given != null) R.string.triage_given_back else R.string.triage_cleared),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        modifier = Modifier.padding(bottom = 6.dp),
                     )
                 }
+                RunSyncButton(end)
             }
-            rows.forEachIndexed { i, row ->
-                val big = 20.dp
-                val small = 6.dp
-                row(
-                    RoundedCornerShape(
-                        topStart = if (i == 0) big else small,
-                        topEnd = if (i == 0) big else small,
-                        bottomStart = if (i == rows.lastIndex) big else small,
-                        bottomEnd = if (i == rows.lastIndex) big else small,
-                    ),
-                )
+            Spacer(Modifier.height(8.dp))
+            val tiles = mutableListOf<@Composable () -> Unit>()
+            if (given != null) {
+                tiles.add {
+                    BatchTile(big = run.cleared.toString(), label = stringResource(R.string.triage_cleared)) {
+                        BatchBar(listOf(run.cleared to strong, run.opened to colors.primary.copy(alpha = 0.3f)), track)
+                    }
+                }
+            }
+            if (run.opened > 0) {
+                tiles.add {
+                    BatchTile(big = run.opened.toString(), label = stringResource(R.string.triage_opened)) {
+                        BatchBar(listOf(run.opened to strong, run.cleared to track), track)
+                    }
+                }
+            }
+            tiles.add {
+                BatchTile(
+                    big = plainMinutes(run.spentMinutes),
+                    label = if (given != null) stringResource(R.string.triage_you_spent_of, minutesLabel(given)) else stringResource(R.string.triage_you_spent),
+                ) {
+                    if (given != null && given > 0) {
+                        val share = (run.spentMinutes.toFloat() / given).coerceIn(0.03f, 1f)
+                        BatchBar(listOf(share to strong, (1f - share) to track), track)
+                    }
+                }
+            }
+            JoinedTiles(tiles)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                if (saved > 0) RunChip(Icons.Rounded.Star, stringResource(R.string.triage_read_saved), Modifier.weight(1f), end.onReadSaved)
+                RunChip(Icons.Rounded.Insights, stringResource(R.string.triage_reading_stats), Modifier.weight(1f), end.onStats)
             }
         }
     }
 }
 
+/** The cookie at the end of the figure: it checks for new articles, swirls while pressed and turns while it syncs. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun WhatNextRow(icon: ImageVector, title: String, subtitle: String, shape: Shape, enabled: Boolean, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Surface(onClick = onClick, enabled = enabled, color = colors.surfaceContainerHigh, shape = shape, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(40.dp).clip(CircleShape).background(colors.secondaryContainer), contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = null, tint = colors.onSecondaryContainer, modifier = Modifier.size(20.dp))
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.primary)
+private fun RunSyncButton(end: TriageEnd) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val swirl by animateFloatAsState(if (pressed) 80f else 0f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow), label = "run swirl")
+    val spin =
+        if (end.syncing) {
+            androidx.compose.animation.core.rememberInfiniteTransition(label = "run sync").animateFloat(
+                initialValue = 0f,
+                targetValue = 360f,
+                animationSpec = androidx.compose.animation.core.infiniteRepeatable(tween(1000, easing = androidx.compose.animation.core.LinearEasing)),
+                label = "run sync turn",
+            )
+        } else null
+    val description = stringResource(R.string.triage_check_new)
+    Box(
+        modifier =
+            Modifier.size(44.dp)
+                .semantics { contentDescription = description }
+                .clickable(interactionSource = interaction, indication = null, enabled = !end.syncing, onClick = end.onSync),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.matchParentSize()
+                .graphicsLayer { rotationZ = swirl }
+                .clip(MaterialShapes.Cookie9Sided.toShape())
+                .background(MaterialTheme.colorScheme.primaryContainer)
+        )
+        Icon(
+            Icons.Rounded.Sync,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.size(22.dp).graphicsLayer { rotationZ = spin?.value ?: 0f },
+        )
+    }
+}
+
+@Composable
+private fun RunChip(icon: ImageVector, text: String, modifier: Modifier, onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = modifier.height(40.dp)) {
+        Row(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(text, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
