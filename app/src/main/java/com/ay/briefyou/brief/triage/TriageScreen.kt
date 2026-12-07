@@ -2516,13 +2516,25 @@ private fun BatchTiles(batch: TriageBatch, feeds: List<TriageNext>) {
     if (batch.minutes != null) {
         tiles.add {
             BatchTile(
-                big = stringResource(R.string.triage_batch_minutes, batch.minutes),
+                big =
+                    when {
+                        batch.minutes < 60 -> stringResource(R.string.triage_batch_minutes, batch.minutes)
+                        batch.minutes % 60 == 0 -> stringResource(R.string.triage_batch_hours_only, batch.minutes / 60)
+                        else -> stringResource(R.string.triage_batch_hours, batch.minutes / 60, batch.minutes % 60)
+                    },
                 label = stringResource(R.string.triage_batch_read),
             ) {
                 BatchBar(listOf(batch.quick to strong, batch.medium to mid, batch.long to soft), track)
+                // Only the kinds there are ("0 long" is left out), small enough to stay on one line.
+                val mix =
+                    listOfNotNull(
+                        batch.quick.takeIf { it > 0 }?.let { stringResource(R.string.triage_batch_quick, it) },
+                        batch.medium.takeIf { it > 0 }?.let { stringResource(R.string.triage_batch_medium, it) },
+                        batch.long.takeIf { it > 0 }?.let { stringResource(R.string.triage_batch_long, it) },
+                    )
                 Text(
-                    stringResource(R.string.triage_batch_mix, batch.quick, batch.medium, batch.long),
-                    style = MaterialTheme.typography.labelSmall,
+                    mix.joinToString(" · "),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                     color = colors.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
