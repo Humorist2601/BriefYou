@@ -24,6 +24,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,7 +81,7 @@ fun UpdateDialog(
         title = { Text(text = stringResource(R.string.change_log)) },
         text = {
             // Brief You: the version, its date and its size as chips; the download's progress in its own card; the log in a card.
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -90,12 +92,20 @@ fun UpdateDialog(
                         .forEach { StateChip(text = it) }
                 }
                 val progress = downloadingState as? com.ay.briefyou.brief.update.UpdateDownload.State.Downloading
-                if (progress != null) {
-                    val pct = progress.percent
+                // The last progress seen, so the card keeps its content while it fades out (when the download ends).
+                var lastProgress by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<com.ay.briefyou.brief.update.UpdateDownload.State.Downloading?>(null) }
+                if (progress != null) lastProgress = progress
+                // Grows in and shrinks away, its gap with it (the gap is the card's own top padding).
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = progress != null,
+                    enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(),
+                    exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically(),
+                ) {
+                    val pct = lastProgress?.percent
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         shape = groupShape(0, 1),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                     ) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -105,6 +115,7 @@ fun UpdateDialog(
                                     fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.weight(1f),
                                 )
+                                // The percent is shown here only (not on the button as well).
                                 if (pct != null) {
                                     Text(
                                         text = "$pct%",
@@ -125,7 +136,7 @@ fun UpdateDialog(
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     shape = groupShape(0, 1),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                 ) {
                     SelectionContainer {
                         Text(
@@ -152,7 +163,7 @@ fun UpdateDialog(
             ) {
                 Text(
                     text = when { // Brief You
-                        downloading != null -> downloading.percent?.let { "$it%" } ?: stringResource(R.string.download_update) // Brief You
+                        downloading != null -> stringResource(R.string.download_update) // Brief You: the progress is in the card, not here
                         downloadingState is com.ay.briefyou.brief.update.UpdateDownload.State.Ready -> stringResource(R.string.install_update) // Brief You
                         else -> stringResource(R.string.download_update) // Brief You
                     }
@@ -160,7 +171,12 @@ fun UpdateDialog(
             }
         },
         dismissButton = {
-            if (downloadingState !is com.ay.briefyou.brief.update.UpdateDownload.State.Downloading) { // Brief You
+            // Brief You: fades and narrows away while downloading (it does not pop out), and back after.
+            androidx.compose.animation.AnimatedVisibility(
+                visible = downloadingState !is com.ay.briefyou.brief.update.UpdateDownload.State.Downloading,
+                enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandHorizontally(),
+                exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkHorizontally(),
+            ) {
                 TextButton(
                     onClick = {
                         SkipVersionNumberPreference.put(context, scope, newVersionNumber.toString())
