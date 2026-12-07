@@ -2646,7 +2646,8 @@ private fun BatchDots(dates: List<Long>, oldest: Long, newest: Long, dot: Color,
         drawLine(line, androidx.compose.ui.geometry.Offset(r, y), androidx.compose.ui.geometry.Offset(size.width - r, y), strokeWidth = 2.dp.toPx())
         dates.forEach { d ->
             val f = if (newest == oldest) 0f else (newest - d) / span
-            drawCircle(dot.copy(alpha = 0.9f), r, androidx.compose.ui.geometry.Offset(r + f * (size.width - 2 * r), y))
+            drawCircle(dot.copy(alpha = 0.55f), r, // see-through: articles close together darken, so a cluster reads as a crowd, not one dot
+                 androidx.compose.ui.geometry.Offset(r + f * (size.width - 2 * r), y))
         }
     }
 }
