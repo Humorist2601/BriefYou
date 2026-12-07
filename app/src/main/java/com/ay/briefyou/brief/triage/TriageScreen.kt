@@ -1034,9 +1034,11 @@ private fun TriageContent(
     // from, or skipped some), in the Feeds order, with how many are left there.
     val backTo =
         if (done && nextNew == null && hasPlaces)
+            // What is left there is what was left behind or what is unread there now, whichever is less: a place whose
+            // cards were read in the list (or from the notification) meanwhile has nothing to go back to.
             runPlaces
-                .firstOrNull { it.id != hereId && (session.leftIn[it.id] ?: 0) > 0 }
-                ?.let { it.copy(unread = session.leftIn.getValue(it.id)) }
+                .firstOrNull { it.id != hereId && minOf(session.leftIn[it.id] ?: 0, it.unread) > 0 }
+                ?.let { it.copy(unread = minOf(session.leftIn.getValue(it.id), it.unread)) }
         else null
     val next = nextNew ?: backTo
     // Cards loaded ahead: a place pressed in the sheet starts loading as the finger goes down, so
