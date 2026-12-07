@@ -53,6 +53,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -248,6 +249,22 @@ data class TriageNext(
     val isFeed: Boolean = false,
     /** The feed's icon, shown instead of a generic one (feeds only). */
     val icon: String? = null,
+)
+
+/**
+ * What the Up next card says about the place it leads to. [minutes] and the quick/medium/long split
+ * are null/0 when the reading times are not known (a feed that only sends teasers); [dates] are the
+ * unread articles' times in milliseconds; [shareOfAll] is for a feed only (its part of everything unread).
+ */
+data class TriageBatch(
+    val total: Int,
+    val minutes: Int?,
+    val quick: Int,
+    val medium: Int,
+    val long: Int,
+    val dates: List<Long>,
+    val pictures: Int,
+    val shareOfAll: Float?,
 )
 
 /** The unread articles left elsewhere once a group or feed is done, and in how many places. */
@@ -625,6 +642,8 @@ fun TriageScreen(
     listPlaces: (feeds: Boolean, visited: Set<String>) -> List<TriageNext> = { _, _ -> emptyList() },
     /** The feeds of a group with unread articles, for the groups sheet to open a group to its feeds. */
     feedsOf: (groupId: String, visited: Set<String>) -> List<TriageNext> = { _, _ -> emptyList() }, // Brief You
+    /** What the Up next card says about its place (see [TriageBatch]). */
+    batchOf: suspend (TriageNext) -> TriageBatch? = { null }, // Brief You
 ) {
     val scope = rememberCoroutineScope()
     val enter = remember { Animatable(0f) }
@@ -769,6 +788,7 @@ fun TriageScreen(
             loadNext,
             listPlaces,
             feedsOf, // Brief You
+            batchOf, // Brief You
         )
     }
     }
@@ -823,6 +843,7 @@ private fun TriageContent(
     loadNext: suspend (next: TriageNext, from: Int) -> TriageLoad,
     listPlaces: (feeds: Boolean, visited: Set<String>) -> List<TriageNext>,
     feedsOf: (groupId: String, visited: Set<String>) -> List<TriageNext>, // Brief You
+    batchOf: suspend (TriageNext) -> TriageBatch?, // Brief You
 ) {
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -1092,6 +1113,11 @@ private fun TriageContent(
         }
     // The next group's feeds, for the pictures on its card.
     val nextFeeds = remember(next) { if (next != null && !next.isFeed) feedsOf(next.id, emptySet()) else emptyList() }
+    // What the next place's card says about it (reading time, spread, age, pictures); loads in the background.
+    val nextBatch by produceState<TriageBatch?>(null, next?.id, next?.unread) {
+        value = null
+        value = next?.let { runCatching { batchOf(it) }.getOrNull() }
+    }
     // A place is clear once it's finished: the one you're in counts when its end screen is up.
     val isClear = { p: TriageNext ->
         val isHere = p.id == hereId
@@ -1331,6 +1357,7 @@ private fun TriageContent(
                 onNext = { next?.let { goTo(it) } },
                 onClose = onClose,
                 nextFeeds = nextFeeds,
+                nextBatch = nextBatch,
             )
         } else {
             TriageStack(
@@ -2161,6 +2188,8 @@ private fun TriageDone(
     onClose: () -> Unit,
     /** The next group's feeds (their pictures show on its card). */
     nextFeeds: List<TriageNext> = emptyList(),
+    /** What the next place's card says about it (the batch). */
+    nextBatch: TriageBatch? = null,
 ) {
     Column(
         modifier = modifier.padding(top = 4.dp),
@@ -2302,7 +2331,7 @@ private fun TriageDone(
                 showCountdown(0f)
                 continueNow()
             }
-            NextCard(next = next, feeds = nextFeeds, loading = loadingNext, returning = returning, onClick = onNext)
+            NextCard(next = next, feeds = nextFeeds, batch = nextBatch, loading = loadingNext, returning = returning, onClick = onNext)
             Spacer(Modifier.weight(1f))
             FilledTonalButton(onClick = onClose) { Text(stringResource(R.string.triage_back_to_list)) }
         } else {
@@ -2356,6 +2385,7 @@ private fun SessionTile(
 private fun NextCard(
     next: TriageNext,
     feeds: List<TriageNext> = emptyList(),
+    batch: TriageBatch? = null,
     loading: Boolean,
     returning: Boolean = false,
     onClick: () -> Unit,
@@ -2453,7 +2483,195 @@ private fun NextCard(
                     )
                 }
             }
+            // The batch: what is waiting there, with a small graph in each tile.
+            if (batch != null) {
+                Spacer(Modifier.height(8.dp))
+                BatchTiles(batch = batch, feeds = if (next.isFeed) emptyList() else feeds)
+            }
         }
+    }
+}
+
+/**
+ * "The batch" on the Up next card: up to four tiles, each with a small graph: the reading time and
+ * how it splits into quick, medium and long reads, the oldest and newest article with a dot for
+ * each, how many have a picture, and (groups) the feeds it is made of or (feeds) its share of
+ * everything unread. A tile with nothing to say is left out.
+ */
+@Composable
+private fun BatchTiles(batch: TriageBatch, feeds: List<TriageNext>) {
+    val colors = MaterialTheme.colorScheme
+    val strong = colors.primary
+    val mid = colors.primary.copy(alpha = 0.6f)
+    val soft = colors.primary.copy(alpha = 0.3f)
+    val track = colors.surfaceContainerHighest
+    val tiles = mutableListOf<@Composable () -> Unit>()
+    val now = remember(batch) { System.currentTimeMillis() }
+    val oldest = batch.dates.minOrNull() ?: now
+    val newest = batch.dates.maxOrNull() ?: now
+
+    if (batch.minutes != null) {
+        tiles.add {
+            BatchTile(
+                big = stringResource(R.string.triage_batch_minutes, batch.minutes),
+                label = stringResource(R.string.triage_batch_read),
+            ) {
+                BatchBar(listOf(batch.quick to strong, batch.medium to mid, batch.long to soft), track)
+                Text(
+                    stringResource(R.string.triage_batch_mix, batch.quick, batch.medium, batch.long),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+    tiles.add {
+        BatchTile(
+            big = batchAge(now - oldest),
+            label = stringResource(R.string.triage_batch_oldest, batchAge(now - newest)),
+        ) {
+            BatchDots(batch.dates, oldest, newest, strong, colors.outlineVariant)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(batchAge(now - newest), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                Text(batchAge(now - oldest), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+            }
+        }
+    }
+    if (batch.pictures > 0) {
+        tiles.add {
+            BatchTile(
+                big = stringResource(R.string.triage_batch_of, batch.pictures, batch.total),
+                label = stringResource(R.string.triage_batch_pictures),
+            ) { BatchRing(batch.pictures.toFloat() / batch.total, strong, track) }
+        }
+    }
+    if (batch.shareOfAll != null) {
+        tiles.add {
+            BatchTile(
+                big = "${Math.round(batch.shareOfAll * 100)}%",
+                label = stringResource(R.string.triage_batch_share),
+            ) { BatchBar(listOf(batch.shareOfAll to strong, (1f - batch.shareOfAll) to track), track) }
+        }
+    } else if (feeds.size > 1) {
+        val counts = feeds.map { it.unread }.filter { it > 0 }.sortedDescending()
+        if (counts.size > 1) {
+            tiles.add {
+                BatchTile(
+                    big = pluralStringResource(R.plurals.triage_batch_feeds, counts.size, counts.size),
+                    label = counts.take(5).joinToString(" · "),
+                ) {
+                    val shades = listOf(strong, mid, soft, colors.primary.copy(alpha = 0.15f), track)
+                    BatchBar(counts.take(5).mapIndexed { i, c -> c to shades[i] }, track)
+                }
+            }
+        }
+    }
+
+    val rows = tiles.chunked(2)
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        rows.forEachIndexed { r, row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max)) {
+                row.forEachIndexed { c, tile ->
+                    val big = 20.dp
+                    val small = 6.dp
+                    val last = r == rows.lastIndex
+                    val wide = row.size == 1
+                    val shape =
+                        RoundedCornerShape(
+                            topStart = if (r == 0 && c == 0) big else small,
+                            topEnd = if (r == 0 && (c == 1 || wide)) big else small,
+                            bottomStart = if (last && c == 0) big else small,
+                            bottomEnd = if (last && (c == 1 || wide)) big else small,
+                        )
+                    Surface(
+                        color = colors.surfaceContainerHigh,
+                        shape = shape,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    ) { Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) { tile() } }
+                }
+            }
+        }
+    }
+}
+
+/** One tile: the big figure, its label, then the graph ([content]). */
+@Composable
+private fun BatchTile(big: String, label: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column {
+            Text(
+                text = big,
+                style = MaterialTheme.typography.titleMedium,
+                fontFamily = GoogleSansWideFontFamily,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        content()
+    }
+}
+
+/** A bar split into parts by their sizes (parts of size 0 are left out); [track] shows if all are 0. */
+@Composable
+private fun BatchBar(parts: List<Pair<Number, Color>>, track: Color) {
+    val shown = parts.filter { it.first.toFloat() > 0f }
+    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.fillMaxWidth().height(9.dp)) {
+        if (shown.isEmpty()) Box(Modifier.weight(1f).fillMaxHeight().clip(CircleShape).background(track))
+        shown.forEach { (size, color) ->
+            Box(Modifier.weight(size.toFloat()).fillMaxHeight().clip(CircleShape).background(color))
+        }
+    }
+}
+
+/** A dot for each article along a line from the newest (left) to the oldest (right). */
+@Composable
+private fun BatchDots(dates: List<Long>, oldest: Long, newest: Long, dot: Color, line: Color) {
+    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(14.dp)) {
+        val span = (newest - oldest).coerceAtLeast(1L).toFloat()
+        val r = 4.dp.toPx()
+        val y = size.height / 2
+        drawLine(line, androidx.compose.ui.geometry.Offset(r, y), androidx.compose.ui.geometry.Offset(size.width - r, y), strokeWidth = 2.dp.toPx())
+        dates.forEach { d ->
+            val f = if (newest == oldest) 0f else (newest - d) / span
+            drawCircle(dot.copy(alpha = 0.9f), r, androidx.compose.ui.geometry.Offset(r + f * (size.width - 2 * r), y))
+        }
+    }
+}
+
+/** A ring filled to [fraction], with the percentage in it. */
+@Composable
+private fun BatchRing(fraction: Float, color: Color, track: Color) {
+    Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            val stroke = 5.dp.toPx()
+            val inset = stroke / 2
+            val arcSize = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke)
+            val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
+            drawArc(track, 0f, 360f, false, topLeft, arcSize, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
+            drawArc(color, -90f, 360f * fraction.coerceIn(0f, 1f), false, topLeft, arcSize, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+        }
+        Text("${Math.round(fraction * 100)}%", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold)
+    }
+}
+
+/** How long ago: minutes, hours or days. */
+@Composable
+private fun batchAge(millis: Long): String {
+    val minutes = (millis / 60_000L).coerceAtLeast(0)
+    return when {
+        minutes < 60 -> stringResource(R.string.triage_batch_age_min, minutes.toInt().coerceAtLeast(1))
+        minutes < 24 * 60 -> stringResource(R.string.triage_batch_age_h, (minutes / 60).toInt())
+        else -> pluralStringResource(R.plurals.triage_batch_age_days, (minutes / (24 * 60)).toInt(), (minutes / (24 * 60)).toInt())
     }
 }
 

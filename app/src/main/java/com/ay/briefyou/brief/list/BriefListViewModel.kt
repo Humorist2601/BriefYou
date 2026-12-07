@@ -6,6 +6,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
+import com.ay.briefyou.brief.triage.TriageBatch
 import com.ay.briefyou.brief.triage.TriageLeft
 import com.ay.briefyou.brief.triage.TriageNext
 import com.ay.briefyou.brief.triage.TriageSession
@@ -34,6 +35,7 @@ constructor(
     private val groupWithFeedsListUseCase: GroupWithFeedsListUseCase,
     private val settingsProvider: SettingsProvider,
     private val androidStringsHelper: AndroidStringsHelper,
+    private val briefArticles: com.ay.briefyou.brief.data.BriefArticleDao, // Brief You: the batch card
     @param:IODispatcher private val ioDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
@@ -167,6 +169,36 @@ constructor(
     }
 
     /**
+     * What the Up next card says about the place it leads to ("the batch"): how long its unread
+     * articles take to read and how that is spread (quick, medium, long), how old they are, how many
+     * have a picture, and, for a feed, how much of everything unread it is. The reading times are the
+     * list's own ([ListReadingTime]); a feed that only sends teasers has none, and then the reading
+     * time is left out. Null when there is nothing to say.
+     */
+    suspend fun triageBatch(next: TriageNext): TriageBatch? =
+        withContext(ioDispatcher) {
+            val rows = if (next.isFeed) briefArticles.queryBatchOfFeed(next.id) else briefArticles.queryBatchOfGroup(next.id)
+            if (rows.isEmpty()) return@withContext null
+            // A few hundred unread at most are looked at; the rest scale from them.
+            val sample = rows.take(BATCH_SAMPLE)
+            sample.forEach { com.ay.briefyou.brief.reading.ListReadingTime.ensure(it.id) }
+            val minutes = sample.mapNotNull { com.ay.briefyou.brief.reading.ListReadingTime.of(it.id) }
+            val known = minutes.size * 2 >= sample.size
+            val scale = rows.size.toFloat() / sample.size
+            val all = groupWithFeedsListUseCase.groupWithFeedListFlow.value.sumOf { g -> g.feeds.sumOf { it.important } }
+            TriageBatch(
+                total = rows.size,
+                minutes = if (known) Math.round(minutes.sum() * scale).coerceAtLeast(1) else null,
+                quick = if (known) Math.round(minutes.count { it < QUICK_BELOW } * scale) else 0,
+                medium = if (known) Math.round(minutes.count { it in QUICK_BELOW until LONG_FROM } * scale) else 0,
+                long = if (known) Math.round(minutes.count { it >= LONG_FROM } * scale) else 0,
+                dates = rows.map { it.date.time },
+                pictures = rows.count { it.hasPicture },
+                shareOfAll = if (next.isFeed && all > 0) (next.unread.toFloat() / all).coerceIn(0f, 1f) else null,
+            )
+        }
+
+    /**
      * Everything unread when a Triage run starts, for its progress ring: the unread articles in all
      * groups (or, for a run started from a feed, all feeds), and how many of them have any.
      */
@@ -260,3 +292,8 @@ constructor(
     suspend fun previewArticle(id: String): ArticleWithFeed? =
         runCatching { rssService.get().findArticleById(id) }.getOrNull()
 }
+
+/** The batch card: unread articles looked at for the reading time, and where quick and long begin (minutes). */
+private const val BATCH_SAMPLE = 150
+private const val QUICK_BELOW = 3
+private const val LONG_FROM = 8
