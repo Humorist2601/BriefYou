@@ -7,7 +7,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -171,8 +170,6 @@ fun BriefFlowOverlays(
 
     // Triage is a full-screen overlay (not a dialog), so the predictive back gesture can animate it.
     if (state.showTriage) {
-        val syncing by viewModel.isSyncingFlow.collectAsState()
-        val backStack = com.ay.briefyou.brief.ui.LocalBackStack.current
         // The unread articles at the moment triage was opened. The session itself is kept in the
         // view model, so it survives reading an article and coming back.
         val session = remember {
@@ -251,31 +248,6 @@ fun BriefFlowOverlays(
             listPlaces = { feeds, visited -> briefViewModel.triagePlaces(feeds, visited) },
             feedsOf = { group, visited -> briefViewModel.triageFeedsOf(group, visited) }, // Brief You
             batchOf = { next -> briefViewModel.triageBatch(next) }, // Brief You
-            end =
-                com.ay.briefyou.brief.triage.TriageEnd(
-                    // Triage's saves are starred: close Triage and show Starred (all feeds).
-                    onReadSaved = {
-                        state.showTriage = false
-                        briefViewModel.triageSession = null
-                        briefViewModel.triageResume = false
-                        viewModel.changeFilter(
-                            filterUiState.copy(
-                                filter = com.ay.briefyou.domain.model.general.Filter.Starred,
-                                feed = null,
-                                group = null,
-                            )
-                        )
-                    },
-                    onSync = { viewModel.sync() },
-                    onStats = {
-                        state.showTriage = false
-                        briefViewModel.triageSession = null
-                        briefViewModel.triageResume = false
-                        @Suppress("UNCHECKED_CAST")
-                        (backStack as? MutableList<Any>)?.add(com.ay.briefyou.ui.page.nav3.key.Route.ReadingStats)
-                    },
-                    syncing = syncing,
-                ),
         )
     }
 

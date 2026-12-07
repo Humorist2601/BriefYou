@@ -42,15 +42,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
-import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import com.ay.briefyou.R
 import com.ay.briefyou.brief.feeds.FaintCookies
@@ -76,6 +77,8 @@ internal fun TriageHero(
     behind: @Composable BoxScope.() -> Unit = {},
     /** The faint shapes turn slowly, as on Home's hero; false while a sheet is open. */
     animateBackground: Boolean = true,
+    /** The end page: the card fills the height it is given, the cookie, title and sentence centred in it. */
+    grow: Boolean = false,
 ) {
     val container = bannerContainer()
     val ink = MaterialTheme.colorScheme.contentColorFor(container)
@@ -90,7 +93,7 @@ internal fun TriageHero(
             .background(Brush.linearGradient(listOf(container, end)))
     ) {
         FaintCookies(animateBackground, Modifier.matchParentSize())
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp)) {
+        Column(Modifier.then(if (grow) Modifier.fillMaxSize() else Modifier).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp)) {
             Row(
                 Modifier.fillMaxWidth().height(28.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -105,38 +108,73 @@ internal fun TriageHero(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Row(
-                Modifier.padding(top = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Box(Modifier.size(92.dp), contentAlignment = Alignment.Center) {
+            val cookie: @Composable (Dp) -> Unit = { size ->
+                Box(Modifier.size(size), contentAlignment = Alignment.Center) {
                     behind()
                     Box(Modifier.matchParentSize().then(cookieModifier), contentAlignment = Alignment.Center) {
                         Box(Modifier.matchParentSize().clip(MaterialShapes.Cookie9Sided.toShape()).background(ink))
-                        Icon(icon, contentDescription = null, tint = container, modifier = Modifier.size(44.dp))
+                        Icon(icon, contentDescription = null, tint = container, modifier = Modifier.size(size * 0.48f))
                     }
                 }
-                Column(Modifier.weight(1f)) {
+            }
+            if (grow) {
+                Column(
+                    Modifier.weight(1f).fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    cookie(148.dp)
                     Text(
                         text = title,
                         color = ink,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 20.dp),
                         style =
-                            MaterialTheme.typography.titleLarge.copy(
+                            MaterialTheme.typography.headlineMedium.copy(
                                 fontFamily = GoogleSansWideFontFamily,
                                 fontWeight = FontWeight.ExtraBold,
-                                fontSize = 22.sp,
                             ),
                     )
                     if (!sentence.isNullOrEmpty()) {
                         Text(
                             text = sentence,
                             color = ink.copy(alpha = 0.8f),
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(top = 3.dp),
+                            textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.padding(top = 6.dp),
                         )
+                    }
+                }
+            } else {
+                Row(
+                    Modifier.padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    cookie(92.dp)
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = title,
+                            color = ink,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            style =
+                                MaterialTheme.typography.titleLarge.copy(
+                                    fontFamily = GoogleSansWideFontFamily,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 22.sp,
+                                ),
+                        )
+                        if (!sentence.isNullOrEmpty()) {
+                            Text(
+                                text = sentence,
+                                color = ink.copy(alpha = 0.8f),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(top = 3.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -299,6 +337,7 @@ internal fun TriageQueueBar(
                             ) {
                                 Box(
                                     Modifier.fillMaxWidth(part).fillMaxHeight()
+                                        .clip(CircleShape) // a round end, not a cut one
                                         .background(colors.primary.copy(alpha = fillAlpha))
                                 )
                             }
@@ -315,7 +354,7 @@ internal fun TriageQueueBar(
                         .background(colors.primary.copy(alpha = 0.2f))
                 ) {
                     val fraction = if (total > 0) (fills.sum() / total).coerceIn(0f, 1f) else 0f
-                    Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(colors.primary))
+                    Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().clip(CircleShape).background(colors.primary))
                 }
             }
             Spacer(Modifier.height(12.dp))

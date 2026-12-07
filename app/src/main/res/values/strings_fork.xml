@@ -281,8 +281,13 @@
     </plurals>
     <string name="triage_back_to_list">Back to list</string>
     <string name="triage_skip_group">Skip group</string>
+    <plurals name="triage_bulk_marked_left">
+        <item quantity="one">Marked %1$d read in %2$s · %3$d left</item>
+        <item quantity="other">Marked %1$d read in %2$s · %3$d left</item>
+    </plurals>
     <string name="triage_skip_feed">Skip feed</string>
     <string name="triage_mark_all_read">Mark all read</string>
+    <string name="triage_bulk_skipped">Skipped %1$s</string>
     <plurals name="triage_bulk_marked">
         <item quantity="one">Marked %1$d read in %2$s</item>
         <item quantity="other">Marked %1$d read in %2$s</item>
@@ -553,7 +558,6 @@
     </plurals>
     <string name="triage_share_picture">Share the card as a picture</string>
     <string name="triage_share_brand" translatable="false">Brief You</string>
-    <string name="triage_next_unread">%1$d unread</string>
     <string name="triage_left_word">left</string>
     <string name="triage_all_articles">All articles</string>
     <string name="triage_hero_clear">All clear</string>
@@ -982,23 +986,8 @@
     </plurals>
     <string name="triage_batch_pictures_of">of %1$d have pictures</string>
     <string name="triage_batch_pictures_all">all have pictures</string>
-    <string name="triage_read_saved">Read your saved</string>
-    <string name="triage_check_new">Check for new articles</string>
-    <plurals name="triage_saved_count">
-        <item quantity="one">%1$d article saved</item>
-        <item quantity="other">%1$d articles saved</item>
-    </plurals>
     <plurals name="triage_inbox_streak">
         <item quantity="one">%1$d day in a row</item>
         <item quantity="other">%1$d days in a row</item>
     </plurals>
-    <string name="triage_this_run">This run</string>
-    <string name="triage_given_back">given back</string>
-    <string name="triage_cleared">cleared</string>
-    <string name="triage_opened">opened</string>
-    <string name="triage_you_spent">you spent</string>
-    <string name="triage_you_spent_of">you spent · of %1$s</string>
-    <string name="triage_run_min">%d min</string>
-    <string name="triage_run_hours">%1$d h %2$d min</string>
-    <string name="triage_reading_stats">Reading stats</string>
 </resources>
