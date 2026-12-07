@@ -2215,7 +2215,8 @@ private fun TriageDone(
             when {
                 nothingToDo -> null
                 allRead -> stringResource(R.string.triage_everything_read)
-                progress != null -> listOfNotNull(title?.takeIf { it.isNotBlank() }, ringText).joinToString(" · ").ifEmpty { null }
+                // (the group's name is already the card's label)
+                progress != null -> ringText
                 else -> listOfNotNull(clearText, remainText).joinToString(" · ").ifEmpty { null }
             }
         // Progress through the run is said once, in the queue bar at the bottom; this card says what is
