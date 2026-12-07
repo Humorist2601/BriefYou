@@ -340,8 +340,13 @@ constructor(
                         count = (counts[gid] ?: list.size).coerceAtLeast(list.size),
                         newest = list.maxBy { it.date },
                         feeds =
-                            list.groupBy { it.feed }
-                                .map { (name, l) -> maxOf(l.size, feedCounts[gid to name] ?: 0) to l.maxBy { it.date } }
+                            (list.groupBy { it.feed }
+                                .map { (name, l) -> maxOf(l.size, feedCounts[gid to name] ?: 0) to l.maxBy { it.date } } +
+                                // Feeds with unread articles but none among the kept headlines (the newest ones may all be from
+                                // one feed): listed with their count and no headline, so every feed of the group shows.
+                                feedCounts
+                                    .filter { (k, c) -> k.first == gid && c > 0 && list.none { it.feed == k.second } }
+                                    .map { (k, c) -> c to Entry(k.second, "", "", 0L, gid, "") })
                                 .sortedWith(compareByDescending<Pair<Int, Entry>> { it.first }.thenByDescending { it.second.date }),
                     )
                 }
@@ -507,7 +512,7 @@ constructor(
         // MAX_FEED_LINES shows all but one and ends with "+N more: names" (the notification has room for about 15 lines).
         fun feedLines(b: Bundle): String {
             val shown = if (b.feeds.size <= MAX_FEED_LINES) b.feeds else b.feeds.take(MAX_FEED_LINES - 1)
-            val lines = shown.map { (n, e) -> cut("${e.feed} (${format.format(n)}) · ${e.title}") }.toMutableList()
+            val lines = shown.map { (n, e) -> cut(if (e.title.isBlank()) "${e.feed} (${format.format(n)})" else "${e.feed} (${format.format(n)}) · ${e.title}") }.toMutableList()
             val rest = b.feeds.drop(shown.size)
             if (rest.isNotEmpty()) lines += cut(context.getString(R.string.digest_more_feeds, rest.size, rest.joinToString(", ") { it.second.feed }))
             return lines.joinToString("\n")
