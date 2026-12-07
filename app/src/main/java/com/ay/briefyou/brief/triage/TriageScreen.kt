@@ -2400,6 +2400,8 @@ private fun NextCard(
     val bounce = spring<Float>(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow)
     val squeeze by animateFloatAsState(if (pressed) 0.96f else 1f, bounce, label = "next press size")
     val corner by animateDpAsState(if (pressed) 18.dp else 24.dp, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow), label = "next press corner")
+    // The arrow's cookie swirls while pressed: two of its nine sides round, and it winds back with a little overshoot.
+    val swirl by animateFloatAsState(if (pressed) 80f else 0f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow), label = "next press swirl")
     // The group's own icon (what you chose on the Feeds page), else a folder; a feed gets the feed symbol.
     val iconContext = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(Unit) { com.ay.briefyou.brief.feeds.GroupIcons.load(iconContext) }
@@ -2457,10 +2459,14 @@ private fun NextCard(
                         }
                     }
                 }
-                Box(
-                    modifier = Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
+                Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                    // Home's nine-sided cookie behind the arrow; only the cookie turns, the arrow stays upright.
+                    Box(
+                        Modifier.fillMaxSize()
+                            .graphicsLayer { rotationZ = swirl }
+                            .clip(MaterialShapes.Cookie9Sided.toShape())
+                            .background(MaterialTheme.colorScheme.primaryContainer)
+                    )
                     // While the next place loads the arrow breathes. (The Expressive loading indicator was
                     // dropped here: composing it the first time took 14-17 ms at the moment of the tap,
                     // the stutter log's "go to another place" spike.)
