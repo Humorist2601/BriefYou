@@ -81,7 +81,6 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.DoneAll
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
@@ -2445,7 +2444,8 @@ private fun NextCard(
                             )
                         } else null
                     Icon(
-                        Icons.AutoMirrored.Rounded.ArrowForward,
+                        // Up: the next place glides in from below.
+                        Icons.Rounded.ArrowUpward,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.size(22.dp).graphicsLayer { alpha = breath?.value ?: 1f },
