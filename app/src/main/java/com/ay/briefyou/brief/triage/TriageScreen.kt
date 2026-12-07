@@ -2287,6 +2287,8 @@ private fun TriageDone(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Top,
     ) {
+        // The group (hero, tiles, card, button) sits in the middle of the free height, not stuck to the top.
+        Spacer(Modifier.weight(1f))
         // Inbox zero, like the Unread list: when nothing is unread anywhere any more, the check pops
         // in on its cookie and small shapes burst around it (once, with a tick). A group or feed done
         // while more is unread elsewhere: a calm check.
@@ -2427,14 +2429,15 @@ private fun TriageDone(
                 continueNow()
             }
             NextCard(next = next, feeds = nextFeeds, batch = nextBatch, loading = loadingNext, returning = returning, onClick = onNext)
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(24.dp))
             FilledTonalButton(onClick = onClose) { Text(stringResource(R.string.triage_back_to_list)) }
         } else {
             // Nothing is left to start: say what you can do instead, in the Up next card's place.
             if (run != null && allRead && !nothingToDo) RunCard(run = run, saved = saved, end = end)
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(24.dp))
             Button(onClick = onClose) { Text(stringResource(R.string.triage_back_to_list)) }
         }
+        Spacer(Modifier.weight(1f))
         Spacer(Modifier.height(16.dp))
     }
 }
@@ -2765,7 +2768,9 @@ private fun BatchDots(dates: List<Long>, oldest: Long, newest: Long, dot: Color,
         val r = 4.dp.toPx()
         val y = size.height / 2
         drawLine(line, androidx.compose.ui.geometry.Offset(r, y), androidx.compose.ui.geometry.Offset(size.width - r, y), strokeWidth = 2.dp.toPx())
-        dates.forEach { d ->
+        // Past 24 articles the dots are an even sample, so a long wait doesn't smear into one blur.
+        val shown = if (dates.size <= 24) dates else dates.sorted().let { sorted -> List(24) { i -> sorted[i * (sorted.size - 1) / 23] } }
+        shown.forEach { d ->
             val f = if (newest == oldest) 0f else (newest - d) / span
             drawCircle(dot.copy(alpha = 0.55f), r, // see-through: articles close together darken, so a cluster reads as a crowd, not one dot
                  androidx.compose.ui.geometry.Offset(r + f * (size.width - 2 * r), y))
@@ -2895,7 +2900,8 @@ private fun RunCard(run: TriageRun, saved: Int, end: TriageEnd) {
             if (given != null) {
                 tiles.add {
                     BatchTile(big = run.cleared.toString(), label = stringResource(R.string.triage_cleared)) {
-                        BatchBar(listOf(run.cleared to strong, run.opened to colors.primary.copy(alpha = 0.3f)), track)
+                        // Nothing opened: the bar would be full and say nothing.
+                        if (run.opened > 0) BatchBar(listOf(run.cleared to strong, run.opened to colors.primary.copy(alpha = 0.3f)), track)
                     }
                 }
             }
