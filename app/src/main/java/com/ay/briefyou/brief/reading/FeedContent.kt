@@ -210,11 +210,39 @@ object FeedContent {
                 parent.remove()
             }
         }
+        // Layout tables (a box around the text, or the picture beside it) are not data: stack the
+        // cells instead of showing a table card.
+        for (table in doc.select("table").reversed()) {
+            if (isLayoutTable(table)) unwrapTable(table)
+        }
         // Wide tables scroll inside their own box instead of spilling off the page.
         for (table in doc.select("table")) {
             if (table.parent()?.hasClass("brief-table") == true) continue
             table.wrap("<div class=\"brief-table\"></div>")
         }
+    }
+
+    /**
+     * A table that only lays out the page: marked `role="presentation"`, or one row with one cell
+     * and no header (the reading page moves the lead picture out of Wikipedia's picture-and-text
+     * table, which leaves exactly that). Real data tables have a header or more than one row.
+     */
+    private fun isLayoutTable(table: Element): Boolean {
+        val role = table.attr("role")
+        if (role == "presentation" || role == "none") return true
+        if (table.select("th, caption").isNotEmpty()) return false
+        return table.select("tr").size == 1 && table.select("td").size == 1
+    }
+
+    /** Replaces a table with its cells' contents, one block after another. */
+    private fun unwrapTable(table: Element) {
+        val stack = Element("div")
+        table.select("td, th").forEach { cell ->
+            // A cell inside a nested table was handled with that table.
+            if (cell.parents().firstOrNull { it.tagName() == "table" } != table) return@forEach
+            stack.appendChild(Element("div").apply { cell.childNodes().toList().forEach { appendChild(it) } })
+        }
+        table.replaceWith(stack)
     }
 
     private fun makeAddressesComplete(doc: Document, link: String?) {
@@ -290,13 +318,9 @@ object FeedContent {
         // Layout tables (picture in one cell, text in another): stack the cells instead.
         for (table in doc.select("table").reversed()) {
             val layout =
-                table.attr("role") == "presentation" ||
+                isLayoutTable(table) ||
                     table.select("img").any { it.attr("width").toIntOrNull()?.let { w -> w >= 100 } == true }
-            if (!layout) continue
-            val cells = table.select("td, th")
-            val stack = Element("div")
-            cells.forEach { cell -> stack.appendChild(Element("div").apply { cell.childNodes().toList().forEach { appendChild(it) } }) }
-            table.replaceWith(stack)
+            if (layout) unwrapTable(table)
         }
 
         // Pictures: the bigger ones become full-width figures with their caption under them.
