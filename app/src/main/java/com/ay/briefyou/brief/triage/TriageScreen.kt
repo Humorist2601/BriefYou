@@ -800,7 +800,6 @@ fun TriageScreen(
             listPlaces,
             feedsOf, // Brief You
             batchOf, // Brief You
-            end,
         )
     }
     }
