@@ -4,7 +4,9 @@ package com.ay.briefyou.brief.triage
 
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -113,11 +115,46 @@ internal fun TriageHero(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            // The end page's cookie is a toy: held, it turns slowly (one tick as you touch it); let go, it spins
+            // quickly and slows down, with a slight tick for every bump that passes.
+            val turn = remember { androidx.compose.animation.core.Animatable(0f) }
+            val spinning = remember { mutableStateOf(false) }
+            val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+            val playScope = androidx.compose.runtime.rememberCoroutineScope()
+            androidx.compose.runtime.LaunchedEffect(grow) {
+                if (!grow) return@LaunchedEffect
+                androidx.compose.runtime.snapshotFlow { (turn.value / 40f).toInt() }.collect {
+                    if (spinning.value) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
+                }
+            }
             val cookie: @Composable (Dp) -> Unit = { size ->
-                Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier.size(size).then(
+                        if (grow) {
+                            Modifier.pointerInput(Unit) {
+                                androidx.compose.foundation.gestures.awaitEachGesture {
+                                    awaitFirstDown()
+                                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
+                                    spinning.value = false
+                                    val hold = playScope.launch {
+                                        turn.animateTo(turn.value + 36_000f, androidx.compose.animation.core.tween(300_000, easing = androidx.compose.animation.core.LinearEasing))
+                                    }
+                                    waitForUpOrCancellation()
+                                    hold.cancel()
+                                    playScope.launch {
+                                        spinning.value = true
+                                        turn.animateTo(turn.value + 720f, androidx.compose.animation.core.tween(1100, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                                        spinning.value = false
+                                    }
+                                }
+                            }
+                        } else Modifier
+                    ),
+                    contentAlignment = Alignment.Center,
+                ) {
                     behind()
                     Box(Modifier.matchParentSize().then(cookieModifier), contentAlignment = Alignment.Center) {
-                        Box(Modifier.matchParentSize().clip(MaterialShapes.Cookie9Sided.toShape()).background(ink))
+                        Box(Modifier.matchParentSize().graphicsLayer { rotationZ = turn.value }.clip(MaterialShapes.Cookie9Sided.toShape()).background(ink))
                         Icon(icon, contentDescription = null, tint = container, modifier = Modifier.size(size * 0.48f))
                     }
                 }

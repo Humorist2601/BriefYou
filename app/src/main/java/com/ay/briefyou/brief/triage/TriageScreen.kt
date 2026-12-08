@@ -1072,7 +1072,7 @@ private fun TriageContent(
         }
     }
 
-    // The cards left in this group (or feed) are marked as read, then on to the next one. Each is a
+    // The cards left in this group (or feed) are marked as read, then the page between places shows. Each is a
     // step in the history, so Undo takes them back one by one.
     fun markRestRead() {
         val rest = articles.drop(index)
@@ -1084,8 +1084,8 @@ private fun TriageContent(
             onRead(it)
             history += TriageStep(it, TriageAction.Read)
         }
+        // Done here: the page between places comes up (with the Up next card), as when the last card is swiped.
         session.index = total
-        findNext(session.groupId, session.feedId, session.visited)?.let { goTo(it) }
     }
 
     // A confirming tap when the last card is dealt with.
