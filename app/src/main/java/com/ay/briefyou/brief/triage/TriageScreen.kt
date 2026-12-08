@@ -227,7 +227,8 @@ class TriageLoad(val cards: List<ArticleWithFeed>, val rows: Int) {
     }
 }
 
-internal data class TriageStep(val article: ArticleWithFeed, val action: TriageAction)
+/** [batch]: cards marked read together ("Mark as read" in the sheet) share a number, so Undo takes them back as one (0: a card on its own). */
+internal data class TriageStep(val article: ArticleWithFeed, val action: TriageAction, val batch: Int = 0)
 
 /** What triage can continue with once the current group or feed is done. */
 data class TriageNext(
@@ -448,6 +449,8 @@ class TriageSession(
         val startUnread: Int,
         val startPlaces: Int,
         val finishedEarlier: Set<String> = emptySet(), // Brief You
+        /** Left from the middle of the place (picked in the sheet): Undo brings you back to the card you were on. */
+        val jumped: Boolean = false,
     )
 
     /** Places finished in an earlier run of the other kind (groups before a feed run, and back): still shown as done. Brief You. */
@@ -467,9 +470,17 @@ class TriageSession(
      * Steps back into the group (or feed) you were in before this one, exactly as you left it, so
      * Undo can then take back its last card. Only when nothing was done here yet.
      */
+    /** The last [goBack] returned to a place left from its middle: no card is taken back then. */
+    var backWasJump = false
+        private set
+
+    /** Numbers the groups of cards marked read together. */
+    internal var batchSeq = 0
+
     fun goBack(): Boolean {
         if (history.isNotEmpty()) return false
         val saved = previous.removeLastOrNull() ?: return false
+        backWasJump = saved.jumped
         articles = saved.articles
         groupId = saved.groupId
         feedId = saved.feedId
@@ -511,13 +522,13 @@ class TriageSession(
      * this is done. What you came from is kept for Undo on its first card, and its unread cards
      * stay unread.
      */
-    fun startFeedRun(feed: TriageNext, cards: List<ArticleWithFeed>, unread: Int, places: Int) { // Brief You
+    fun startFeedRun(feed: TriageNext, cards: List<ArticleWithFeed>, unread: Int, places: Int, jumped: Boolean = false) { // Brief You
         previous.addLast(
             Saved(
                 articles, groupId, feedId, title, visited, placeSizes, index, history.toList(),
                 skippedBefore, readBefore, savedBefore, placesWithSkips, leftIn,
                 swipedSkipsBefore, notReachedIn, doneBeforeIn,
-                knownPlaces, startUnread, startPlaces, finishedEarlier,
+                knownPlaces, startUnread, startPlaces, finishedEarlier, jumped,
             )
         )
         previousCount = previous.size
@@ -561,13 +572,13 @@ class TriageSession(
         history.clear()
     }
 
-    fun startNext(next: TriageNext, cards: List<ArticleWithFeed>) {
+    fun startNext(next: TriageNext, cards: List<ArticleWithFeed>, jumped: Boolean = false) {
         previous.addLast(
             Saved(
                 articles, groupId, feedId, title, visited, placeSizes, index, history.toList(),
                 skippedBefore, readBefore, savedBefore, placesWithSkips, leftIn,
                 swipedSkipsBefore, notReachedIn, doneBeforeIn,
-                knownPlaces, startUnread, startPlaces, finishedEarlier,
+                knownPlaces, startUnread, startPlaces, finishedEarlier, jumped,
             )
         )
         previousCount = previous.size
@@ -939,11 +950,11 @@ private fun TriageContent(
 
     // Takes back the last card. [flyBack]: it comes back from where it went (not when the whole
     // group is coming back, which swipes up as one).
-    fun undoCard(flyBack: Boolean) {
+    fun undoCard(flyBack: Boolean, tick: Boolean = true) {
         val step = history.removeLastOrNull() ?: return
         lastChangeAt = android.os.SystemClock.uptimeMillis()
         if (step.action != TriageAction.Skip) { ReadingStats.triaged(context, -1); session.noteRead(step.article, -1) } // Reading stats
-        haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
+        if (tick) haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
         if (flyBack) returning = step
         when (step.action) {
             TriageAction.Read,
@@ -957,9 +968,16 @@ private fun TriageContent(
         session.index = (session.index - 1).coerceAtLeast(0)
     }
 
+    // Takes back the last card, or all the cards marked read together (one Undo for one "Mark as read").
+    fun undoStep(flyBack: Boolean) {
+        val batch = history.lastOrNull()?.batch ?: 0
+        undoCard(flyBack)
+        if (batch != 0) while (history.lastOrNull()?.batch == batch) undoCard(flyBack = false, tick = false)
+    }
+
     fun undo() {
         if (history.isNotEmpty()) {
-            undoCard(flyBack = true)
+            undoStep(flyBack = true)
             return
         }
         // On the first card of a group (or feed): back into the one before, then take back its last
@@ -970,7 +988,8 @@ private fun TriageContent(
             if (done) doneExit.animateTo(1f, exitSpec)
             else stackRise.animateTo(1f, exitSpec)
             session.goBack()
-            undoCard(flyBack = false)
+            // A place left from its middle (a jump or Skip in the sheet): you are back on the card you were on. Otherwise the last card comes back.
+            if (!session.backWasJump) undoStep(flyBack = false)
             doneExit.snapTo(0f)
             stackRise.snapTo(1f)
             stackRise.animateTo(0f, riseSpec)
@@ -1047,6 +1066,7 @@ private fun TriageContent(
     fun goTo(target: TriageNext) {
         if (loadingNext) return
         loadingNext = true
+        val fromMiddle = !done // picked from the sheet with cards still to do here
         com.ay.briefyou.brief.perf.PerfLog.action("Triage: go to another place") // Nightly stutter log
         haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
         scope.launch {
@@ -1062,9 +1082,9 @@ private fun TriageContent(
             if (hasPlaces && target.isFeed != isFeeds) {
                 // Brief You: a feed picked in a group's run (or a group picked in a feed's run): the run turns into the other kind.
                 val all = listPlaces(target.isFeed, setOf(target.id))
-                session.startFeedRun(target, cards, all.sumOf { it.unread }, all.count { it.unread > 0 })
+                session.startFeedRun(target, cards, all.sumOf { it.unread }, all.count { it.unread > 0 }, jumped = fromMiddle)
             } else {
-                session.startNext(target, cards)
+                session.startNext(target, cards, jumped = fromMiddle)
             }
             doneExit.snapTo(0f)
             stackRise.animateTo(0f, riseSpec)
@@ -1072,17 +1092,18 @@ private fun TriageContent(
         }
     }
 
-    // The cards left in this group (or feed) are marked as read, then the page between places shows. Each is a
-    // step in the history, so Undo takes them back one by one.
+    // The cards left in this group (or feed) are marked as read, then the page between places shows. They share a
+    // batch in the history, so one Undo takes them all back.
     fun markRestRead() {
         val rest = articles.drop(index)
         if (rest.isEmpty()) return
         ReadingStats.triaged(context, rest.size)
         lastChangeAt = android.os.SystemClock.uptimeMillis()
+        val batch = ++session.batchSeq
         rest.forEach {
             session.noteRead(it, 1)
             onRead(it)
-            history += TriageStep(it, TriageAction.Read)
+            history += TriageStep(it, TriageAction.Read, batch)
         }
         // Done here: the page between places comes up (with the Up next card), as when the last card is swiped.
         session.index = total

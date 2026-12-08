@@ -120,6 +120,7 @@ internal fun TriageHero(
             // quickly and slows down, with a slight tick for every bump that passes.
             val turn = remember { androidx.compose.animation.core.Animatable(0f) }
             val spinning = remember { mutableStateOf(false) }
+            val shrink = remember { androidx.compose.animation.core.Animatable(1f) }
             val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
             val playScope = androidx.compose.runtime.rememberCoroutineScope()
             androidx.compose.runtime.LaunchedEffect(grow) {
@@ -137,11 +138,13 @@ internal fun TriageHero(
                                     awaitFirstDown()
                                     haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
                                     spinning.value = false
+                                    playScope.launch { shrink.animateTo(0.82f, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 500f)) }
                                     val hold = playScope.launch {
                                         turn.animateTo(turn.value + 36_000f, androidx.compose.animation.core.tween(300_000, easing = androidx.compose.animation.core.LinearEasing))
                                     }
                                     waitForUpOrCancellation()
                                     hold.cancel()
+                                    playScope.launch { shrink.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.35f, stiffness = 300f)) }
                                     playScope.launch {
                                         spinning.value = true
                                         turn.animateTo(turn.value + 720f, androidx.compose.animation.core.tween(1100, easing = androidx.compose.animation.core.FastOutSlowInEasing))
@@ -155,8 +158,8 @@ internal fun TriageHero(
                 ) {
                     behind()
                     Box(Modifier.matchParentSize().then(cookieModifier), contentAlignment = Alignment.Center) {
-                        Box(Modifier.matchParentSize().graphicsLayer { rotationZ = turn.value }.clip(MaterialShapes.Cookie9Sided.toShape()).background(ink))
-                        Icon(icon, contentDescription = null, tint = container, modifier = Modifier.size(size * 0.48f))
+                        Box(Modifier.matchParentSize().graphicsLayer { rotationZ = turn.value; scaleX = shrink.value; scaleY = shrink.value }.clip(MaterialShapes.Cookie9Sided.toShape()).background(ink))
+                        Icon(icon, contentDescription = null, tint = container, modifier = Modifier.size(size * 0.48f).graphicsLayer { scaleX = shrink.value; scaleY = shrink.value })
                     }
                 }
             }
