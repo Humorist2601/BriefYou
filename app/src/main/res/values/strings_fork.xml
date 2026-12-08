@@ -226,7 +226,7 @@
     <string name="notifications_android">Android\'s notification settings</string>
     <string name="notifications_android_desc">Sound, vibration, lock screen</string>
     <string name="notifications_test">Send a test notification</string>
-    <string name="notifications_test_desc">Shows your newest unread articles as a new-articles notification, silently</string>
+    <string name="notifications_test_desc">Silently shows your newest unread</string>
     <string name="notifications_test_none">No unread articles to show</string>
     <string name="notifications_feeds">Feeds</string>
     <string name="notifications_none">No feed notifies yet. Turn it on in a feed\'s options: hold a feed on the Feeds page.</string>
