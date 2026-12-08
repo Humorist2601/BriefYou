@@ -4,6 +4,7 @@ package com.ay.briefyou.brief.triage
 
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -132,7 +133,7 @@ internal fun TriageHero(
                     Modifier.size(size).then(
                         if (grow) {
                             Modifier.pointerInput(Unit) {
-                                androidx.compose.foundation.gestures.awaitEachGesture {
+                                awaitEachGesture {
                                     awaitFirstDown()
                                     haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
                                     spinning.value = false
