@@ -3,8 +3,8 @@
 androidGradlePlugin = "9.5.3" # Brief You: dependency step A (built-in Kotlin)
 
 # Kotlin
-kotlin = "2.5.0" # Brief You
-ksp = "2.3.15" # Brief You: KSP2 has its own version numbers now
+kotlin = "2.4.21" # Brief You
+ksp = "2.3.14" # Brief You: KSP2 has its own version numbers now
 
 # AboutLibraries
 aboutLibsRelease = "15.3.0" # Brief You

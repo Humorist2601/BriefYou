@@ -278,7 +278,7 @@ them with an output folder, the Material Symbols rounded SVG folder (npm
 2. Update the dependencies on a new branch, one step at a time, each step a Nightly the owner
    tries before the next:
    - **A.** Build tools and Compose: Gradle 9.x, Android Gradle Plugin 9.5.x (its built-in
-     Kotlin changes the build setup), Kotlin 2.5.x with KSP to match, compileSdk 37, Compose
+     Kotlin changes the build setup), Kotlin 2.4.x with KSP to match, compileSdk 37.1, Compose
      1.13 (BOM 2026.12.00), Material 3 1.5.0 (Expressive names and behaviour
      changed since alpha18: check every screen).
    - **B.** AndroidX libraries (Room, Paging, Lifecycle, Navigation, WorkManager, DataStore,
@@ -310,7 +310,7 @@ them with an output folder, the Material Symbols rounded SVG folder (npm
   `context.applicationInfo.loadLabel(context.packageManager)`.
 - **Maven Central rate limits** (HTTP 429) can hit dependency downloads from some environments;
   Google's mirror `https://maven-central.storage-download.googleapis.com/maven2/` works.
-- **New libraries must match the Compose/Kotlin versions** (Compose 1.13.1 from the stable BOM 2026.12.00, Material 3 1.5.0, Kotlin 2.5.0 with KSP 2.3.15). Compose 1.12+ needs AGP 9.1 and compileSdk 37.
+- **New libraries must match the Compose/Kotlin versions** (Compose 1.13.1 from the stable BOM 2026.12.00, Material 3 1.5.0, Kotlin 2.4.21 with KSP 2.3.14; Kotlin 2.5 waits for Dagger). Compose 1.12+ needs AGP 9.1 and compileSdk 37.
   E.g. the Haze blur library 2.x/1.7.3 needed newer Compose; 1.6.10 was the compatible one.
   (Blur was tried and dropped at the owner's request.)
 - **Notifications on Android 16:** InboxStyle shows **6 lines max** and **drops bold spans**;
@@ -785,11 +785,13 @@ Open: the three Dependabot branches (`androidx`, `everything-else`, `kotlin-and-
 
 The owner asked for every dependency at its newest **stable** version, tried as one Nightly before release (it is not in a release until merged to `main`). Two commits, so Kotlin can be dropped alone:
 1. **Libraries and build tools:** AGP 9.5.3, Gradle 9.9.3 (wrapper files taken from Dependabot's branch), Dagger/Hilt 2.61, androidx.hilt 1.4.0, Compose BOM 2026.12.00 (Compose 1.13.1), Material 3 1.5.0, Adaptive 1.3.0, Navigation 3 1.2.2 (`adaptive-navigation3` has its own number, `adaptiveNav3 = 1.3.0`), Lifecycle 2.11.1 (+ its Navigation 3 add-on 2.11.1), Glance 1.2.0, kotlinx.serialization 1.13.0, LiteRT-LM 0.20.1.
-2. **Kotlin 2.5.0 and KSP 2.3.15.**
+2. **Kotlin 2.5.0 and KSP 2.3.15: tried and reverted.** Hilt (Dagger 2.61, the newest) stops with "Provided Metadata instance has version 2.5.0, while maximum supported version is 2.4.0" (`hiltJavaCompile`). Try Kotlin 2.5 again when a Dagger release supports it (Kotlin stays 2.4.21, KSP 2.3.14).
+
+**Also found by CI:** Compose 1.13 needs `compileSdk` 37.1 (set in `app/build.gradle.kts` with `release(37) { minorApiLevel = 1 }`); 1.12.1 needed only 37.0.
 
 Not checked from the sandbox (their Maven pages were not reachable), so left as they were: OkHttp, Retrofit, Coil, Rome, AndroidSVG, Readability4J, OPML parser, Timber, Material Kolor.
 
-**If the Nightly does not compile or misbehaves, step back in this order, keeping the rest:** (a) revert the Kotlin commit; (b) put the Compose BOM back to 2026.11.01 (Compose 1.13.0), then 2026.09.00 (Compose 1.12.1); (c) Navigation 3 back to 1.0.0 (and `adaptiveNav3` to what it was, the shared 1.0.0); (d) LiteRT-LM back to 0.19.1. Read the errors first: `gh run view <id> --repo Humorist2601/BriefYou --log-failed | grep "e: file"`.
+**If the Nightly does not compile or misbehaves, step back in this order, keeping the rest:** (a) the Kotlin commit is already reverted; (b) put the Compose BOM back to 2026.11.01 (Compose 1.13.0), then 2026.09.00 (Compose 1.12.1); (c) Navigation 3 back to 1.0.0 (and `adaptiveNav3` to what it was, the shared 1.0.0); (d) LiteRT-LM back to 0.19.1. Read the errors first: `gh run view <id> --repo Humorist2601/BriefYou --log-failed | grep "e: file"`.
 
 **What to check on a phone after it builds:** the widgets (Glance), wide-screen list and reader layouts (Adaptive), the Expressive buttons, sheets and menus (Material 3), Triage, and the AI summary (the Gemma runtime). Then merge to `main` with a changelog and close Dependabot pull requests 1, 2 and 5 (they are replaced by this branch).
 
