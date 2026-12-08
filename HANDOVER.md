@@ -779,11 +779,13 @@ Pitfalls from this round:
 - **`clean.yaml` always leaves two clean-up runs** (the previous one and itself), and keeps the Dependabot branches that have a commit not in `main` (three at the moment, not reviewed). Run it as a dry run first.
 - Mark-as-read and Skip/Undo behaviour above, and the cookie's feel (shrink, spin speed, tick strength), were only run on the phone in Nightly 1.0.129; tell the owner if anything is changed.
 
-Open: the three Dependabot branches (`androidx`, `everything-else`, `kotlin-and-compose`) have not been reviewed.
+Open: the three Dependabot branches (`androidx`, `everything-else`, `kotlin-and-compose`) are replaced by the all-dependencies merge; the clean workflow keeps them until they are closed or deleted.
 
-## All dependencies updated on one test branch (8 December 2026; branch `deps/update-all`)
+## All dependencies updated (8 December 2026; merged to `main` from `deps/update-all`)
 
-The owner asked for every dependency at its newest **stable** version, tried as one Nightly before release (it is not in a release until merged to `main`). Two commits, so Kotlin can be dropped alone:
+**Done:** the owner installed the Nightly (1.0.132), checked everything and said it was fine, then asked for the merge; it is in a release. Dependabot pull requests 1, 2 and 5 were replaced by it and closed. The text below is how it was tried, and the rollback order if a later release misbehaves.
+
+The owner asked for every dependency at its newest **stable** version, tried as one Nightly before release. Two commits, so Kotlin can be dropped alone:
 1. **Libraries and build tools:** AGP 9.5.3, Gradle 9.9.3 (wrapper files taken from Dependabot's branch), Dagger/Hilt 2.61, androidx.hilt 1.4.0, Compose BOM 2026.12.00 (Compose 1.13.1), Material 3 1.5.0, Adaptive 1.3.0, Navigation 3 1.2.2 (`adaptive-navigation3` has its own number, `adaptiveNav3 = 1.3.0`), Lifecycle 2.11.1 (+ its Navigation 3 add-on 2.11.1), Glance 1.2.0, kotlinx.serialization 1.13.0, LiteRT-LM 0.20.1.
 2. **Kotlin 2.5.0 and KSP 2.3.15: tried and reverted.** Hilt (Dagger 2.61, the newest) stops with "Provided Metadata instance has version 2.5.0, while maximum supported version is 2.4.0" (`hiltJavaCompile`). Try Kotlin 2.5 again when a Dagger release supports it (Kotlin stays 2.4.21, KSP 2.3.14).
 
@@ -793,6 +795,6 @@ Not checked from the sandbox (their Maven pages were not reachable), so left as 
 
 **If the Nightly does not compile or misbehaves, step back in this order, keeping the rest:** (a) the Kotlin commit is already reverted; (b) put the Compose BOM back to 2026.11.01 (Compose 1.13.0), then 2026.09.00 (Compose 1.12.1); (c) Navigation 3 back to 1.0.0 (and `adaptiveNav3` to what it was, the shared 1.0.0); (d) LiteRT-LM back to 0.19.1. Read the errors first: `gh run view <id> --repo Humorist2601/BriefYou --log-failed | grep "e: file"`.
 
-**What to check on a phone after it builds:** the widgets (Glance), wide-screen list and reader layouts (Adaptive), the Expressive buttons, sheets and menus (Material 3), Triage, and the AI summary (the Gemma runtime). Then merge to `main` with a changelog and close Dependabot pull requests 1, 2 and 5 (they are replaced by this branch).
+**What to check on a phone after it builds:** the widgets (Glance), wide-screen list and reader layouts (Adaptive), the Expressive buttons, sheets and menus (Material 3), Triage, and the AI summary (the Gemma runtime). (All checked by the owner on the Nightly before the merge.)
 
 **Dependabot** proposes a pre-release only when the version in use is a pre-release, which is how pull request 1 offered Material 3 1.6.0-alpha01 (the app was on 1.5.0-rc01). With everything on a stable version it should stop; if an alpha is proposed again, close it.
