@@ -797,4 +797,6 @@ Not checked from the sandbox (their Maven pages were not reachable), so left as 
 
 **What to check on a phone after it builds:** the widgets (Glance), wide-screen list and reader layouts (Adaptive), the Expressive buttons, sheets and menus (Material 3), Triage, and the AI summary (the Gemma runtime). (All checked by the owner on the Nightly before the merge.)
 
+**Kotlin 2.5 is ignored in `.github/dependabot.yml`** (Kotlin plugins `2.5.*` and KSP `2.3.15`): Dependabot pull request 6 proposed it and it breaks Hilt (see above), so it was closed. Remove the two ignore entries when a Dagger release reads Kotlin 2.5 metadata, then try it as its own Nightly.
+
 **Dependabot** proposes a pre-release only when the version in use is a pre-release, which is how pull request 1 offered Material 3 1.6.0-alpha01 (the app was on 1.5.0-rc01). With everything on a stable version it should stop; if an alpha is proposed again, close it.
