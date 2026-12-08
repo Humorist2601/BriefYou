@@ -75,6 +75,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material.icons.outlined.WbCloudy
+import androidx.compose.material.icons.outlined.WbTwilight
+import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -607,32 +611,7 @@ class TriageSession(
         history.clear()
     }
 
-    /**
-     * Brief You: the next group (or feed) is passed over from the end page, left unread ([left] cards of
-     * it, or fewer when some were marked read). It can be opened again from the groups sheet.
-     */
-    fun skipPlace(place: TriageNext, left: Int) {
-        visited = visited + place.id
-        if (left > 0) {
-            leftIn = leftIn + (place.id to left)
-            skippedBefore += left
-            placesWithSkips++
-        }
-    }
-
-    /** Takes [skipPlace] back (Undo after "Mark all read"). */
-    fun unskipPlace(place: TriageNext, left: Int) {
-        visited = visited - place.id
-        if (left > 0 && leftIn.containsKey(place.id)) {
-            leftIn = leftIn - place.id
-            skippedBefore -= left
-            placesWithSkips--
-        }
-    }
 }
-
-/** Brief You: what "Mark all read" on the end page did, so it can be taken back. */
-private class BulkNote(val place: TriageNext, val cards: List<ArticleWithFeed>, val left: Int)
 
 /**
  * Triage mode: a full-screen stack of cards for clearing a backlog quickly. Swipe right to mark
@@ -1109,52 +1088,6 @@ private fun TriageContent(
         findNext(session.groupId, session.feedId, session.visited)?.let { goTo(it) }
     }
 
-    // Skip group is offered only when another place follows the next one (worked out once per change, not on every recomposition).
-    val canSkipNext =
-        remember(session.groupId, session.feedId, session.visited, nextNew) {
-            nextNew != null && findNext(session.groupId, session.feedId, session.visited + nextNew.id) != null
-        }
-    // Brief You: from the end page, the next group (or feed) is passed over or marked read as a whole.
-    var bulk by remember { mutableStateOf<BulkNote?>(null) }
-    fun skipNext() {
-        val n = nextNew ?: return
-        if (loadingNext) return
-        haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
-        session.skipPlace(n, n.unread)
-        bulk = BulkNote(n, emptyList(), n.unread) // no cards: Undo just brings the group back
-    }
-    fun markNextRead() {
-        val n = nextNew ?: return
-        if (loadingNext) return
-        loadingNext = true
-        scope.launch {
-            val cards = runCatching { loadNext(n, 0).cards }.getOrDefault(emptyList())
-            if (cards.isNotEmpty()) {
-                lastChangeAt = android.os.SystemClock.uptimeMillis()
-                // Not seen, so not counted as read in the run (nor in the time given back): only the group's ring fills.
-                cards.forEach {
-                    onRead(it)
-                    session.noteRead(it, 1)
-                }
-                val left = (n.unread - cards.size).coerceAtLeast(0)
-                session.skipPlace(n, left)
-                bulk = BulkNote(n, cards, left)
-                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-            }
-            loadingNext = false
-        }
-    }
-    fun undoBulk() {
-        val b = bulk ?: return
-        bulk = null
-        lastChangeAt = android.os.SystemClock.uptimeMillis()
-        b.cards.forEach {
-            onUnread(it)
-            session.noteRead(it, -1)
-        }
-        session.unskipPlace(b.place, b.left)
-    }
-
     // A confirming tap when the last card is dealt with.
     LaunchedEffect(current == null) {
         if (current == null && history.isNotEmpty()) {
@@ -1413,21 +1346,8 @@ private fun TriageContent(
                 left = left,
                 next = next,
                 loadingNext = loadingNext,
-                onNext = { bulk = null; next?.let { goTo(it) } },
+                onNext = { next?.let { goTo(it) } },
                 onClose = onClose,
-                // Brief You: Skip group / Mark all read on the Up next card (not on "Back to", a group you left cards in).
-                onSkipNext = if (canSkipNext) ({ skipNext() }) else null,
-                onMarkNextRead = if (backTo == null && nextNew != null) ({ markNextRead() }) else null,
-                bulkText =
-                    bulk?.let {
-                        when {
-                            it.cards.isEmpty() -> stringResource(R.string.triage_bulk_skipped, it.place.name)
-                            // Only the cards that load at once (up to 200) are marked: say so if more are left.
-                            it.left > 0 -> pluralStringResource(R.plurals.triage_bulk_marked_left, it.cards.size, it.cards.size, it.place.name, it.left)
-                            else -> pluralStringResource(R.plurals.triage_bulk_marked, it.cards.size, it.cards.size, it.place.name)
-                        }
-                    },
-                onBulkUndo = { undoBulk() },
                 nextFeeds = nextFeeds,
                 nextBatch = nextBatch,
             )
@@ -2258,12 +2178,6 @@ private fun TriageDone(
     loadingNext: Boolean,
     onNext: () -> Unit,
     onClose: () -> Unit,
-    /** Brief You: pass the next group over / mark all of it read (null: not offered). */
-    onSkipNext: (() -> Unit)? = null,
-    onMarkNextRead: (() -> Unit)? = null,
-    /** What "Mark all read" just did, with its Undo. */
-    bulkText: String? = null,
-    onBulkUndo: () -> Unit = {},
     /** The next group's feeds (their pictures show on its card). */
     nextFeeds: List<TriageNext> = emptyList(),
     /** What the next place's card says about it (the batch). */
@@ -2336,6 +2250,22 @@ private fun TriageDone(
             // On the end page (nothing left to start) the hero fills the free height.
             modifier = if (next == null) Modifier.weight(1f) else Modifier,
             grow = next == null,
+            signOff =
+                if (next == null && allRead) {
+                    when (java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)) {
+                        in 5..11 -> stringResource(R.string.triage_signoff_morning)
+                        in 12..16 -> stringResource(R.string.triage_signoff_afternoon)
+                        in 17..21 -> stringResource(R.string.triage_signoff_evening)
+                        else -> stringResource(R.string.triage_signoff_night)
+                    }
+                } else null,
+            signOffIcon =
+                when (java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)) {
+                    in 5..11 -> Icons.Outlined.WbSunny
+                    in 12..16 -> Icons.Outlined.WbCloudy
+                    in 17..21 -> Icons.Outlined.WbTwilight
+                    else -> Icons.Outlined.Bedtime
+                },
             animateBackground = !paused,
             label = title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.triage_all_articles),
             labelIcon = if (progress?.isFeeds == true) Icons.Rounded.RssFeed else Icons.Rounded.Folder,
@@ -2395,36 +2325,6 @@ private fun TriageDone(
             }
         }
         Spacer(Modifier.height(8.dp))
-        // The note about what Mark all read / Skip did slides in (and out again when you carry on).
-        androidx.compose.animation.AnimatedContent(
-            targetState = bulkText,
-            transitionSpec = {
-                (fadeIn(tween(220)) + androidx.compose.animation.expandVertically(tween(260)))
-                    .togetherWith(fadeOut(tween(140)) + androidx.compose.animation.shrinkVertically(tween(200)))
-            },
-            modifier = Modifier.fillMaxWidth(),
-            label = "bulk note",
-        ) { text ->
-            if (text != null) {
-                Column {
-                    Surface(
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(start = 16.dp, end = 4.dp),
-                        ) {
-                            Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(vertical = 10.dp))
-                            TextButton(onClick = onBulkUndo) { Text(stringResource(R.string.triage_undo)) }
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                }
-            }
-        }
         if (next != null) {
             // Auto-advance: counts down (in the play button's ring at the top), then carries on.
             val countdown = remember(next) { Animatable(0f) }
@@ -2446,20 +2346,7 @@ private fun TriageDone(
                 showCountdown(0f)
                 continueNow()
             }
-            // When the next place changes (after Skip group / Mark all read) the card slides up and the new one comes in;
-            // the old one keeps its own feeds and batch while it goes out.
-            androidx.compose.animation.AnimatedContent(
-                targetState = Triple(next, nextFeeds, nextBatch),
-                contentKey = { it.first.id },
-                transitionSpec = {
-                    (fadeIn(tween(260, delayMillis = 60)) + androidx.compose.animation.slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it / 4 })
-                        .togetherWith(fadeOut(tween(160)) + androidx.compose.animation.slideOutVertically(tween(260, easing = FastOutSlowInEasing)) { -it / 4 })
-                },
-                modifier = Modifier.fillMaxWidth(),
-                label = "next card",
-            ) { (n, f, b) ->
-                NextCard(next = n, feeds = f, batch = b, loading = loadingNext, returning = returning, onClick = onNext, onSkip = onSkipNext, onMarkRead = onMarkNextRead)
-            }
+            NextCard(next = next, feeds = nextFeeds, batch = nextBatch, loading = loadingNext, returning = returning, onClick = onNext)
             Spacer(Modifier.weight(1f))
             FilledTonalButton(onClick = onClose) { Text(stringResource(R.string.triage_back_to_list)) }
         } else {
@@ -2518,18 +2405,16 @@ private fun NextCard(
     loading: Boolean,
     returning: Boolean = false,
     onClick: () -> Unit,
-    onSkip: (() -> Unit)? = null,
-    onMarkRead: (() -> Unit)? = null,
 ) {
     // The same press as the four buttons: the card squeezes a little, its corners tighten, and it
     // springs back a little past its size when let go.
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val bounce = spring<Float>(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow)
-    val squeeze by animateFloatAsState(if (pressed) 0.96f else 1f, bounce, label = "next press size")
+    val squeeze by animateFloatAsState(if (pressed) 0.98f else 1f, bounce, label = "next press size")
     val corner by animateDpAsState(if (pressed) 18.dp else 24.dp, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow), label = "next press corner")
-    // The arrow's cookie swirls while pressed: two of its nine sides round, and it winds back with a little overshoot.
-    val swirl by animateFloatAsState(if (pressed) 80f else 0f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow), label = "next press swirl")
+    // The arrow's cookie turns one of its nine bumps while pressed, as Home's hero does, and it winds back with a little overshoot.
+    val swirl by animateFloatAsState(if (pressed) 40f else 0f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow), label = "next press swirl")
     // The group's own icon (what you chose on the Feeds page), else a folder; a feed gets the feed symbol.
     val iconContext = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(Unit) { com.ay.briefyou.brief.feeds.GroupIcons.load(iconContext) }
@@ -2626,53 +2511,6 @@ private fun NextCard(
                 Spacer(Modifier.height(8.dp))
                 BatchTiles(batch = batch, feeds = if (next.isFeed) emptyList() else feeds)
             }
-            // Brief You: pass the group over, or mark all of it read without opening it.
-            if (onSkip != null || onMarkRead != null) {
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    if (onSkip != null) {
-                        NextChip(
-                            Icons.Rounded.SkipNext,
-                            stringResource(if (next.isFeed) R.string.triage_skip_feed else R.string.triage_skip_group),
-                            enabled = !loading,
-                            onClick = onSkip,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    if (onMarkRead != null) {
-                        NextChip(
-                            Icons.Rounded.DoneAll,
-                            stringResource(R.string.triage_mark_all_read),
-                            enabled = !loading,
-                            onClick = onMarkRead,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** A full-round chip on the Up next card (Skip group, Mark all read). */
-@Composable
-private fun NextChip(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(
-        onClick = onClick,
-        enabled = enabled,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shape = CircleShape,
-        modifier = modifier,
-    ) {
-        Row(
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-        ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -2839,7 +2677,7 @@ private fun BatchBar(parts: List<Pair<Number, Color>>, track: Color) {
     }
 }
 
-/** A dot for each article along a line from the newest (left) to the oldest (right). */
+/** A dot for each article along a line from the oldest (left) to the newest (right), as time runs. */
 @Composable
 private fun BatchDots(dates: List<Long>, oldest: Long, newest: Long, dot: Color, line: Color) {
     androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(14.dp)) {
@@ -2850,7 +2688,7 @@ private fun BatchDots(dates: List<Long>, oldest: Long, newest: Long, dot: Color,
         // Past 24 articles the dots are an even sample, so a long wait doesn't smear into one blur.
         val shown = if (dates.size <= 24) dates else dates.sorted().let { sorted -> List(24) { i -> sorted[i * (sorted.size - 1) / 23] } }
         shown.forEach { d ->
-            val f = if (newest == oldest) 0f else (newest - d) / span
+            val f = if (newest == oldest) 1f else (d - oldest) / span
             drawCircle(dot.copy(alpha = 0.55f), r, // see-through: articles close together darken, so a cluster reads as a crowd, not one dot
                  androidx.compose.ui.geometry.Offset(r + f * (size.width - 2 * r), y))
         }

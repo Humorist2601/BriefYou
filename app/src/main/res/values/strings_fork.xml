@@ -280,18 +280,6 @@
         <item quantity="other">%1$d skipped cards still unread</item>
     </plurals>
     <string name="triage_back_to_list">Back to list</string>
-    <string name="triage_skip_group">Skip group</string>
-    <plurals name="triage_bulk_marked_left">
-        <item quantity="one">Marked %1$d read in %2$s · %3$d left</item>
-        <item quantity="other">Marked %1$d read in %2$s · %3$d left</item>
-    </plurals>
-    <string name="triage_skip_feed">Skip feed</string>
-    <string name="triage_mark_all_read">Mark all read</string>
-    <string name="triage_bulk_skipped">Skipped %1$s</string>
-    <plurals name="triage_bulk_marked">
-        <item quantity="one">Marked %1$d read in %2$s</item>
-        <item quantity="other">Marked %1$d read in %2$s</item>
-    </plurals>
     <string name="triage_auto_start">Start auto-advance</string>
     <string name="triage_auto_stop">Stop auto-advance</string>
     <string name="triage_auto_paused">Auto-advance paused</string>
@@ -990,4 +978,8 @@
         <item quantity="one">%1$d day in a row</item>
         <item quantity="other">%1$d days in a row</item>
     </plurals>
+    <string name="triage_signoff_morning">Good start to the day</string>
+    <string name="triage_signoff_afternoon">Keep the good day going</string>
+    <string name="triage_signoff_evening">Nice work today</string>
+    <string name="triage_signoff_night">Done for tonight</string>
 </resources>

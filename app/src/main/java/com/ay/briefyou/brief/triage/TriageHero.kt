@@ -34,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -80,6 +81,9 @@ internal fun TriageHero(
     animateBackground: Boolean = true,
     /** The end page: the card fills the height it is given, with the cookie, title and sentence centred in it. */
     grow: Boolean = false,
+    /** The end page's sign-off (time of day), small capitals at the foot of the card. */
+    signOff: String? = null,
+    signOffIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
 ) {
     val container = bannerContainer()
     val ink = MaterialTheme.colorScheme.contentColorFor(container)
@@ -145,6 +149,22 @@ internal fun TriageHero(
                             textAlign = TextAlign.Center,
                             style = MaterialTheme.typography.bodyLarge,
                             modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
+                }
+                if (signOff != null) {
+                    Row(
+                        Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        if (signOffIcon != null) Icon(signOffIcon, contentDescription = null, tint = ink.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
+                        Text(
+                            text = signOff.uppercase(),
+                            color = ink.copy(alpha = 0.85f),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
