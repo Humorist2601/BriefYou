@@ -4,7 +4,10 @@ package com.ay.briefyou.brief.triage
 
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -14,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
@@ -33,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -42,15 +47,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
-import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import com.ay.briefyou.R
 import com.ay.briefyou.brief.feeds.FaintCookies
@@ -76,6 +82,11 @@ internal fun TriageHero(
     behind: @Composable BoxScope.() -> Unit = {},
     /** The faint shapes turn slowly, as on Home's hero; false while a sheet is open. */
     animateBackground: Boolean = true,
+    /** The end page: the card fills the height it is given, with the cookie, title and sentence centred in it. */
+    grow: Boolean = false,
+    /** The end page's sign-off (time of day), small capitals at the foot of the card. */
+    signOff: String? = null,
+    signOffIcon: androidx.compose.ui.graphics.vector.ImageVector? = null,
 ) {
     val container = bannerContainer()
     val ink = MaterialTheme.colorScheme.contentColorFor(container)
@@ -90,7 +101,7 @@ internal fun TriageHero(
             .background(Brush.linearGradient(listOf(container, end)))
     ) {
         FaintCookies(animateBackground, Modifier.matchParentSize())
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp)) {
+        Column(Modifier.then(if (grow) Modifier.fillMaxSize() else Modifier).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp)) {
             Row(
                 Modifier.fillMaxWidth().height(28.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -105,38 +116,127 @@ internal fun TriageHero(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Row(
-                Modifier.padding(top = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Box(Modifier.size(92.dp), contentAlignment = Alignment.Center) {
+            // The end page's cookie is a toy: held, it turns slowly (one tick as you touch it); let go, it spins
+            // quickly and slows down, with a slight tick for every bump that passes.
+            val turn = remember { androidx.compose.animation.core.Animatable(0f) }
+            val spinning = remember { mutableStateOf(false) }
+            val shrink = remember { androidx.compose.animation.core.Animatable(1f) }
+            val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+            val playScope = androidx.compose.runtime.rememberCoroutineScope()
+            androidx.compose.runtime.LaunchedEffect(grow) {
+                if (!grow) return@LaunchedEffect
+                androidx.compose.runtime.snapshotFlow { (turn.value / 40f).toInt() }.collect {
+                    if (spinning.value) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
+                }
+            }
+            val cookie: @Composable (Dp) -> Unit = { size ->
+                Box(
+                    Modifier.size(size).then(
+                        if (grow) {
+                            Modifier.pointerInput(Unit) {
+                                awaitEachGesture {
+                                    awaitFirstDown()
+                                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
+                                    spinning.value = false
+                                    playScope.launch { shrink.animateTo(0.82f, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 500f)) }
+                                    val hold = playScope.launch {
+                                        turn.animateTo(turn.value + 36_000f, androidx.compose.animation.core.tween(300_000, easing = androidx.compose.animation.core.LinearEasing))
+                                    }
+                                    waitForUpOrCancellation()
+                                    hold.cancel()
+                                    playScope.launch { shrink.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.35f, stiffness = 300f)) }
+                                    playScope.launch {
+                                        spinning.value = true
+                                        turn.animateTo(turn.value + 720f, androidx.compose.animation.core.tween(1100, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                                        spinning.value = false
+                                    }
+                                }
+                            }
+                        } else Modifier
+                    ),
+                    contentAlignment = Alignment.Center,
+                ) {
                     behind()
                     Box(Modifier.matchParentSize().then(cookieModifier), contentAlignment = Alignment.Center) {
-                        Box(Modifier.matchParentSize().clip(MaterialShapes.Cookie9Sided.toShape()).background(ink))
-                        Icon(icon, contentDescription = null, tint = container, modifier = Modifier.size(44.dp))
+                        Box(Modifier.matchParentSize().graphicsLayer { rotationZ = turn.value; scaleX = shrink.value; scaleY = shrink.value }.clip(MaterialShapes.Cookie9Sided.toShape()).background(ink))
+                        Icon(icon, contentDescription = null, tint = container, modifier = Modifier.size(size * 0.48f).graphicsLayer { scaleX = shrink.value; scaleY = shrink.value })
                     }
                 }
-                Column(Modifier.weight(1f)) {
+            }
+            if (grow) {
+                Column(
+                    Modifier.weight(1f).fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    cookie(148.dp)
                     Text(
                         text = title,
                         color = ink,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 20.dp),
                         style =
-                            MaterialTheme.typography.titleLarge.copy(
+                            MaterialTheme.typography.headlineMedium.copy(
                                 fontFamily = GoogleSansWideFontFamily,
                                 fontWeight = FontWeight.ExtraBold,
-                                fontSize = 22.sp,
                             ),
                     )
                     if (!sentence.isNullOrEmpty()) {
                         Text(
                             text = sentence,
                             color = ink.copy(alpha = 0.8f),
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(top = 3.dp),
+                            textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.padding(top = 6.dp),
                         )
+                    }
+                }
+                if (signOff != null) {
+                    Row(
+                        Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        if (signOffIcon != null) Icon(signOffIcon, contentDescription = null, tint = ink.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
+                        Text(
+                            text = signOff.uppercase(),
+                            color = ink.copy(alpha = 0.85f),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            } else {
+                Row(
+                    Modifier.padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    cookie(92.dp)
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = title,
+                            color = ink,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            style =
+                                MaterialTheme.typography.titleLarge.copy(
+                                    fontFamily = GoogleSansWideFontFamily,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 22.sp,
+                                ),
+                        )
+                        if (!sentence.isNullOrEmpty()) {
+                            Text(
+                                text = sentence,
+                                color = ink.copy(alpha = 0.8f),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(top = 3.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -299,6 +399,7 @@ internal fun TriageQueueBar(
                             ) {
                                 Box(
                                     Modifier.fillMaxWidth(part).fillMaxHeight()
+                                        .clip(CircleShape) // a round end, not a cut one
                                         .background(colors.primary.copy(alpha = fillAlpha))
                                 )
                             }
@@ -315,7 +416,7 @@ internal fun TriageQueueBar(
                         .background(colors.primary.copy(alpha = 0.2f))
                 ) {
                     val fraction = if (total > 0) (fills.sum() / total).coerceIn(0f, 1f) else 0f
-                    Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(colors.primary))
+                    Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().clip(CircleShape).background(colors.primary))
                 }
             }
             Spacer(Modifier.height(12.dp))

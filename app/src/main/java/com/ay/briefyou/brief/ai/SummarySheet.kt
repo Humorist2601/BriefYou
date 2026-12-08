@@ -257,6 +257,8 @@ fun SummarySheet(
                     },
                     label = "summaryState",
                 ) { shown ->
+                // AnimatedContent stacks its children: each state is one Column, so its lines sit one under another.
+                Column(Modifier.fillMaxWidth()) {
                 when (shown) {
                     SummaryUiState.NeedsModel -> {
                         Text(
@@ -371,6 +373,7 @@ fun SummarySheet(
                         }
                     }
                 }
+                } // Column
                 } // AnimatedContent
                 Spacer(Modifier.height(16.dp))
             }

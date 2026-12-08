@@ -41,6 +41,21 @@ interface BriefArticleDao {
     @Query("SELECT rawDescription FROM article WHERE id = :id")
     suspend fun textOf(id: String): String?
 
+    /** What Triage's "the batch" needs of each unread article of a feed: no text, so it is small. */
+    @Query("SELECT id, date, (img IS NOT NULL AND img != '') AS hasPicture FROM article WHERE feedId = :feedId AND isUnread = 1")
+    suspend fun queryBatchOfFeed(feedId: String): List<BatchRow>
+
+    /** The same for a group's feeds. */
+    @Query(
+        """
+        SELECT a.id AS id, a.date AS date, (a.img IS NOT NULL AND a.img != '') AS hasPicture
+        FROM article AS a
+        JOIN feed AS f ON f.id = a.feedId
+        WHERE f.groupId = :groupId AND a.isUnread = 1
+        """
+    )
+    suspend fun queryBatchOfGroup(groupId: String): List<BatchRow>
+
     /** Every starred article's id (all accounts), so copies of unstarred ones can go. */
     @Query("SELECT id FROM article WHERE isStarred = 1")
     suspend fun queryStarredIds(): List<String>
@@ -184,3 +199,6 @@ object BriefDataModule {
         androidDatabase.briefArticleDao()
 
 }
+
+/** One unread article, as much as Triage's batch card needs. */
+data class BatchRow(val id: String, val date: Date, val hasPicture: Boolean)

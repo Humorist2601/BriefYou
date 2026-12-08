@@ -247,6 +247,7 @@ fun BriefFlowOverlays(
             loadNext = { next, from -> briefViewModel.loadTriage(next, from) },
             listPlaces = { feeds, visited -> briefViewModel.triagePlaces(feeds, visited) },
             feedsOf = { group, visited -> briefViewModel.triageFeedsOf(group, visited) }, // Brief You
+            batchOf = { next -> briefViewModel.triageBatch(next) }, // Brief You
         )
     }
 

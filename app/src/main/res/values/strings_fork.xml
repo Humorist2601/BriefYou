@@ -250,7 +250,7 @@
     <string name="triage_save">Save</string>
     <string name="triage_skip">Skip</string>
     <string name="triage_open">Open</string>
-    <string name="triage_all_done">All caught up</string>
+    <string name="triage_all_done">Inbox zero</string>
     <string name="triage_nothing">Nothing unread here</string>
     <plurals name="triage_cards_cleared">
         <item quantity="one">%1$d card cleared</item>
@@ -525,9 +525,27 @@
     <string name="triage_tile_skipped">skipped</string>
     <string name="triage_next_up">Up next</string>
     <string name="triage_back_to">Back to</string>
+    <string name="triage_batch_minutes">~%d min</string>
+    <string name="triage_batch_read">to read it all</string>
+    <string name="triage_batch_quick">%d quick</string>
+    <string name="triage_batch_medium">%d medium</string>
+    <string name="triage_batch_long">%d long</string>
+    <string name="triage_batch_hours">~%1$d h %2$d min</string>
+    <string name="triage_batch_hours_only">~%d h</string>
+    <string name="triage_batch_oldest">oldest waiting</string>
+    <string name="triage_batch_share">of everything left</string>
+    <string name="triage_batch_age_min">%d min</string>
+    <string name="triage_batch_age_h">%d h</string>
+    <plurals name="triage_batch_age_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <plurals name="triage_batch_feeds">
+        <item quantity="one">%d feed</item>
+        <item quantity="other">%d feeds</item>
+    </plurals>
     <string name="triage_share_picture">Share the card as a picture</string>
     <string name="triage_share_brand" translatable="false">Brief You</string>
-    <string name="triage_next_unread">%1$d unread</string>
     <string name="triage_left_word">left</string>
     <string name="triage_all_articles">All articles</string>
     <string name="triage_hero_clear">All clear</string>
@@ -954,4 +972,14 @@
         <item quantity="one">oldest waited %1$d hour</item>
         <item quantity="other">oldest waited %1$d hours</item>
     </plurals>
+    <string name="triage_batch_pictures_of">of %1$d have pictures</string>
+    <string name="triage_batch_pictures_all">all have pictures</string>
+    <plurals name="triage_inbox_streak">
+        <item quantity="one">%1$d day in a row</item>
+        <item quantity="other">%1$d days in a row</item>
+    </plurals>
+    <string name="triage_signoff_morning">Good start to the day</string>
+    <string name="triage_signoff_afternoon">Keep the good day going</string>
+    <string name="triage_signoff_evening">Nice work today</string>
+    <string name="triage_signoff_night">Done for tonight</string>
 </resources>

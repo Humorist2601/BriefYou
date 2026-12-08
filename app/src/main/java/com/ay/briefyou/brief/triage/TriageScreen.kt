@@ -19,11 +19,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.IntrinsicSize
 import com.ay.briefyou.brief.stats.ReadingStats
 import com.ay.briefyou.brief.list.CelebrationBurst
-import com.ay.briefyou.brief.reading.estimateReadingMinutes
 
 import androidx.compose.material3.toShape
 import androidx.compose.material3.MaterialShapes
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import com.ay.briefyou.brief.reading.FeedContent
 import androidx.activity.BackEventCompat
@@ -44,6 +42,8 @@ import androidx.compose.ui.util.lerp
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -53,6 +53,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -74,24 +75,21 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material.icons.outlined.WbCloudy
+import androidx.compose.material.icons.outlined.WbTwilight
+import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.DoneAll
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -133,14 +131,11 @@ import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import com.ay.briefyou.brief.ui.onFingerDown
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -148,14 +143,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.core.content.edit
 import coil3.size.Precision
 import coil3.size.Scale
-import dagger.hilt.android.EntryPointAccessors
 import kotlin.math.abs
 import kotlin.math.hypot
-import kotlin.math.roundToInt
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -176,7 +168,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.ui.layout.layout
@@ -192,9 +183,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.FilledTonalButton
 /** How long a finger must stay still on a card before the long-press glow starts. */
 private const val CHARGE_DELAY_MS = 180L
@@ -238,7 +227,8 @@ class TriageLoad(val cards: List<ArticleWithFeed>, val rows: Int) {
     }
 }
 
-internal data class TriageStep(val article: ArticleWithFeed, val action: TriageAction)
+/** [batch]: cards marked read together ("Mark as read" in the sheet) share a number, so Undo takes them back as one (0: a card on its own). */
+internal data class TriageStep(val article: ArticleWithFeed, val action: TriageAction, val batch: Int = 0)
 
 /** What triage can continue with once the current group or feed is done. */
 data class TriageNext(
@@ -249,6 +239,22 @@ data class TriageNext(
     val isFeed: Boolean = false,
     /** The feed's icon, shown instead of a generic one (feeds only). */
     val icon: String? = null,
+)
+
+/**
+ * What the Up next card says about the place it leads to. [minutes] and the quick/medium/long split
+ * are null/0 when the reading times are not known (a feed that only sends teasers); [dates] are the
+ * unread articles' times in milliseconds; [shareOfAll] is for a feed only (its part of everything unread).
+ */
+data class TriageBatch(
+    val total: Int,
+    val minutes: Int?,
+    val quick: Int,
+    val medium: Int,
+    val long: Int,
+    val dates: List<Long>,
+    val pictures: Int,
+    val shareOfAll: Float?,
 )
 
 /** The unread articles left elsewhere once a group or feed is done, and in how many places. */
@@ -443,6 +449,8 @@ class TriageSession(
         val startUnread: Int,
         val startPlaces: Int,
         val finishedEarlier: Set<String> = emptySet(), // Brief You
+        /** Left from the middle of the place (picked in the sheet): Undo brings you back to the card you were on. */
+        val jumped: Boolean = false,
     )
 
     /** Places finished in an earlier run of the other kind (groups before a feed run, and back): still shown as done. Brief You. */
@@ -462,9 +470,17 @@ class TriageSession(
      * Steps back into the group (or feed) you were in before this one, exactly as you left it, so
      * Undo can then take back its last card. Only when nothing was done here yet.
      */
+    /** The last [goBack] returned to a place left from its middle: no card is taken back then. */
+    var backWasJump = false
+        private set
+
+    /** Numbers the groups of cards marked read together. */
+    internal var batchSeq = 0
+
     fun goBack(): Boolean {
         if (history.isNotEmpty()) return false
         val saved = previous.removeLastOrNull() ?: return false
+        backWasJump = saved.jumped
         articles = saved.articles
         groupId = saved.groupId
         feedId = saved.feedId
@@ -506,13 +522,13 @@ class TriageSession(
      * this is done. What you came from is kept for Undo on its first card, and its unread cards
      * stay unread.
      */
-    fun startFeedRun(feed: TriageNext, cards: List<ArticleWithFeed>, unread: Int, places: Int) { // Brief You
+    fun startFeedRun(feed: TriageNext, cards: List<ArticleWithFeed>, unread: Int, places: Int, jumped: Boolean = false) { // Brief You
         previous.addLast(
             Saved(
                 articles, groupId, feedId, title, visited, placeSizes, index, history.toList(),
                 skippedBefore, readBefore, savedBefore, placesWithSkips, leftIn,
                 swipedSkipsBefore, notReachedIn, doneBeforeIn,
-                knownPlaces, startUnread, startPlaces, finishedEarlier,
+                knownPlaces, startUnread, startPlaces, finishedEarlier, jumped,
             )
         )
         previousCount = previous.size
@@ -556,13 +572,13 @@ class TriageSession(
         history.clear()
     }
 
-    fun startNext(next: TriageNext, cards: List<ArticleWithFeed>) {
+    fun startNext(next: TriageNext, cards: List<ArticleWithFeed>, jumped: Boolean = false) {
         previous.addLast(
             Saved(
                 articles, groupId, feedId, title, visited, placeSizes, index, history.toList(),
                 skippedBefore, readBefore, savedBefore, placesWithSkips, leftIn,
                 swipedSkipsBefore, notReachedIn, doneBeforeIn,
-                knownPlaces, startUnread, startPlaces, finishedEarlier,
+                knownPlaces, startUnread, startPlaces, finishedEarlier, jumped,
             )
         )
         previousCount = previous.size
@@ -605,6 +621,7 @@ class TriageSession(
         index = 0
         history.clear()
     }
+
 }
 
 /**
@@ -626,6 +643,8 @@ fun TriageScreen(
     listPlaces: (feeds: Boolean, visited: Set<String>) -> List<TriageNext> = { _, _ -> emptyList() },
     /** The feeds of a group with unread articles, for the groups sheet to open a group to its feeds. */
     feedsOf: (groupId: String, visited: Set<String>) -> List<TriageNext> = { _, _ -> emptyList() }, // Brief You
+    /** What the Up next card says about its place (see [TriageBatch]). */
+    batchOf: suspend (TriageNext) -> TriageBatch? = { null }, // Brief You
 ) {
     val scope = rememberCoroutineScope()
     val enter = remember { Animatable(0f) }
@@ -770,6 +789,7 @@ fun TriageScreen(
             loadNext,
             listPlaces,
             feedsOf, // Brief You
+            batchOf, // Brief You
         )
     }
     }
@@ -824,6 +844,7 @@ private fun TriageContent(
     loadNext: suspend (next: TriageNext, from: Int) -> TriageLoad,
     listPlaces: (feeds: Boolean, visited: Set<String>) -> List<TriageNext>,
     feedsOf: (groupId: String, visited: Set<String>) -> List<TriageNext>, // Brief You
+    batchOf: suspend (TriageNext) -> TriageBatch?, // Brief You
 ) {
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -929,11 +950,11 @@ private fun TriageContent(
 
     // Takes back the last card. [flyBack]: it comes back from where it went (not when the whole
     // group is coming back, which swipes up as one).
-    fun undoCard(flyBack: Boolean) {
+    fun undoCard(flyBack: Boolean, tick: Boolean = true) {
         val step = history.removeLastOrNull() ?: return
         lastChangeAt = android.os.SystemClock.uptimeMillis()
         if (step.action != TriageAction.Skip) { ReadingStats.triaged(context, -1); session.noteRead(step.article, -1) } // Reading stats
-        haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
+        if (tick) haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
         if (flyBack) returning = step
         when (step.action) {
             TriageAction.Read,
@@ -947,9 +968,16 @@ private fun TriageContent(
         session.index = (session.index - 1).coerceAtLeast(0)
     }
 
+    // Takes back the last card, or all the cards marked read together (one Undo for one "Mark as read").
+    fun undoStep(flyBack: Boolean) {
+        val batch = history.lastOrNull()?.batch ?: 0
+        undoCard(flyBack)
+        if (batch != 0) while (history.lastOrNull()?.batch == batch) undoCard(flyBack = false, tick = false)
+    }
+
     fun undo() {
         if (history.isNotEmpty()) {
-            undoCard(flyBack = true)
+            undoStep(flyBack = true)
             return
         }
         // On the first card of a group (or feed): back into the one before, then take back its last
@@ -960,7 +988,8 @@ private fun TriageContent(
             if (done) doneExit.animateTo(1f, exitSpec)
             else stackRise.animateTo(1f, exitSpec)
             session.goBack()
-            undoCard(flyBack = false)
+            // A place left from its middle (a jump or Skip in the sheet): you are back on the card you were on. Otherwise the last card comes back.
+            if (!session.backWasJump) undoStep(flyBack = false)
             doneExit.snapTo(0f)
             stackRise.snapTo(1f)
             stackRise.animateTo(0f, riseSpec)
@@ -1014,9 +1043,11 @@ private fun TriageContent(
     // from, or skipped some), in the Feeds order, with how many are left there.
     val backTo =
         if (done && nextNew == null && hasPlaces)
+            // What is left there is what was left behind or what is unread there now, whichever is less: a place whose
+            // cards were read in the list (or from the notification) meanwhile has nothing to go back to.
             runPlaces
-                .firstOrNull { it.id != hereId && (session.leftIn[it.id] ?: 0) > 0 }
-                ?.let { it.copy(unread = session.leftIn.getValue(it.id)) }
+                .firstOrNull { it.id != hereId && minOf(session.leftIn[it.id] ?: 0, it.unread) > 0 }
+                ?.let { it.copy(unread = minOf(session.leftIn.getValue(it.id), it.unread)) }
         else null
     val next = nextNew ?: backTo
     // Cards loaded ahead: a place pressed in the sheet starts loading as the finger goes down, so
@@ -1035,6 +1066,7 @@ private fun TriageContent(
     fun goTo(target: TriageNext) {
         if (loadingNext) return
         loadingNext = true
+        val fromMiddle = !done // picked from the sheet with cards still to do here
         com.ay.briefyou.brief.perf.PerfLog.action("Triage: go to another place") // Nightly stutter log
         haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
         scope.launch {
@@ -1050,9 +1082,9 @@ private fun TriageContent(
             if (hasPlaces && target.isFeed != isFeeds) {
                 // Brief You: a feed picked in a group's run (or a group picked in a feed's run): the run turns into the other kind.
                 val all = listPlaces(target.isFeed, setOf(target.id))
-                session.startFeedRun(target, cards, all.sumOf { it.unread }, all.count { it.unread > 0 })
+                session.startFeedRun(target, cards, all.sumOf { it.unread }, all.count { it.unread > 0 }, jumped = fromMiddle)
             } else {
-                session.startNext(target, cards)
+                session.startNext(target, cards, jumped = fromMiddle)
             }
             doneExit.snapTo(0f)
             stackRise.animateTo(0f, riseSpec)
@@ -1060,20 +1092,21 @@ private fun TriageContent(
         }
     }
 
-    // The cards left in this group (or feed) are marked as read, then on to the next one. Each is a
-    // step in the history, so Undo takes them back one by one.
+    // The cards left in this group (or feed) are marked as read, then the page between places shows. They share a
+    // batch in the history, so one Undo takes them all back.
     fun markRestRead() {
         val rest = articles.drop(index)
         if (rest.isEmpty()) return
         ReadingStats.triaged(context, rest.size)
         lastChangeAt = android.os.SystemClock.uptimeMillis()
+        val batch = ++session.batchSeq
         rest.forEach {
             session.noteRead(it, 1)
             onRead(it)
-            history += TriageStep(it, TriageAction.Read)
+            history += TriageStep(it, TriageAction.Read, batch)
         }
+        // Done here: the page between places comes up (with the Up next card), as when the last card is swiped.
         session.index = total
-        findNext(session.groupId, session.feedId, session.visited)?.let { goTo(it) }
     }
 
     // A confirming tap when the last card is dealt with.
@@ -1093,6 +1126,11 @@ private fun TriageContent(
         }
     // The next group's feeds, for the pictures on its card.
     val nextFeeds = remember(next) { if (next != null && !next.isFeed) feedsOf(next.id, emptySet()) else emptyList() }
+    // What the next place's card says about it (reading time, spread, age, pictures); loads in the background.
+    val nextBatch by produceState<TriageBatch?>(null, next?.id, next?.unread) {
+        value = null
+        value = next?.let { runCatching { batchOf(it) }.getOrNull() }
+    }
     // A place is clear once it's finished: the one you're in counts when its end screen is up.
     val isClear = { p: TriageNext ->
         val isHere = p.id == hereId
@@ -1332,6 +1370,7 @@ private fun TriageContent(
                 onNext = { next?.let { goTo(it) } },
                 onClose = onClose,
                 nextFeeds = nextFeeds,
+                nextBatch = nextBatch,
             )
         } else {
             TriageStack(
@@ -2162,6 +2201,8 @@ private fun TriageDone(
     onClose: () -> Unit,
     /** The next group's feeds (their pictures show on its card). */
     nextFeeds: List<TriageNext> = emptyList(),
+    /** What the next place's card says about it (the batch). */
+    nextBatch: TriageBatch? = null,
 ) {
     Column(
         modifier = modifier.padding(top = 4.dp),
@@ -2172,6 +2213,7 @@ private fun TriageDone(
         // in on its cookie and small shapes burst around it (once, with a tick). A group or feed done
         // while more is unread elsewhere: a calm check.
         val celebrate = allRead
+        val context = LocalContext.current
         // The check's cookie pops in on every end screen (turning a little), as Home's cookie does.
         val pop = remember { Animatable(0f) }
         val burst = remember { Animatable(if (celebrate) 0f else 1f) }
@@ -2215,13 +2257,36 @@ private fun TriageDone(
         val leftText =
             when {
                 nothingToDo -> null
-                allRead -> stringResource(R.string.triage_everything_read)
-                progress != null -> listOfNotNull(title?.takeIf { it.isNotBlank() }, ringText).joinToString(" · ").ifEmpty { null }
+                allRead -> {
+                    val days = remember { triageStreak(context) }
+                    if (days >= 2) pluralStringResource(R.plurals.triage_inbox_streak, days, days) else stringResource(R.string.triage_everything_read)
+                }
+                // (the group's name is already the card's label)
+                progress != null -> ringText
                 else -> listOfNotNull(clearText, remainText).joinToString(" · ").ifEmpty { null }
             }
         // Progress through the run is said once, in the queue bar at the bottom; this card says what is
         // clear and what is left.
         TriageHero(
+            // On the end page (nothing left to start) the hero fills the free height.
+            modifier = if (next == null) Modifier.weight(1f) else Modifier,
+            grow = next == null,
+            signOff =
+                if (next == null && allRead) {
+                    when (java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)) {
+                        in 5..11 -> stringResource(R.string.triage_signoff_morning)
+                        in 12..16 -> stringResource(R.string.triage_signoff_afternoon)
+                        in 17..21 -> stringResource(R.string.triage_signoff_evening)
+                        else -> stringResource(R.string.triage_signoff_night)
+                    }
+                } else null,
+            signOffIcon =
+                when (java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)) {
+                    in 5..11 -> Icons.Outlined.WbSunny
+                    in 12..16 -> Icons.Outlined.WbCloudy
+                    in 17..21 -> Icons.Outlined.WbTwilight
+                    else -> Icons.Outlined.Bedtime
+                },
             animateBackground = !paused,
             label = title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.triage_all_articles),
             labelIcon = if (progress?.isFeeds == true) Icons.Rounded.RssFeed else Icons.Rounded.Folder,
@@ -2302,11 +2367,12 @@ private fun TriageDone(
                 showCountdown(0f)
                 continueNow()
             }
-            NextCard(next = next, feeds = nextFeeds, loading = loadingNext, returning = returning, onClick = onNext)
+            NextCard(next = next, feeds = nextFeeds, batch = nextBatch, loading = loadingNext, returning = returning, onClick = onNext)
             Spacer(Modifier.weight(1f))
             FilledTonalButton(onClick = onClose) { Text(stringResource(R.string.triage_back_to_list)) }
         } else {
-            Spacer(Modifier.weight(1f))
+            // Nothing is left to start: the hero above fills the free height.
+            Spacer(Modifier.height(12.dp))
             Button(onClick = onClose) { Text(stringResource(R.string.triage_back_to_list)) }
         }
         Spacer(Modifier.height(16.dp))
@@ -2356,6 +2422,7 @@ private fun SessionTile(
 private fun NextCard(
     next: TriageNext,
     feeds: List<TriageNext> = emptyList(),
+    batch: TriageBatch? = null,
     loading: Boolean,
     returning: Boolean = false,
     onClick: () -> Unit,
@@ -2365,8 +2432,10 @@ private fun NextCard(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val bounce = spring<Float>(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow)
-    val squeeze by animateFloatAsState(if (pressed) 0.96f else 1f, bounce, label = "next press size")
+    val squeeze by animateFloatAsState(if (pressed) 0.98f else 1f, bounce, label = "next press size")
     val corner by animateDpAsState(if (pressed) 18.dp else 24.dp, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow), label = "next press corner")
+    // The arrow's cookie turns one of its nine bumps while pressed, as Home's hero does, and it winds back with a little overshoot.
+    val swirl by animateFloatAsState(if (pressed) 40f else 0f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow), label = "next press swirl")
     // The group's own icon (what you chose on the Feeds page), else a folder; a feed gets the feed symbol.
     val iconContext = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(Unit) { com.ay.briefyou.brief.feeds.GroupIcons.load(iconContext) }
@@ -2408,7 +2477,8 @@ private fun NextCard(
                     modifier = Modifier.weight(1f),
                 )
                 // The pictures of its feeds (the feed's own, when the next place is a feed), overlapping.
-                val shown = if (next.isFeed) listOf(next) else feeds.take(4)
+                // The Feeds page order: the counts under "feeds" in the batch follow the same order.
+                val shown = if (next.isFeed) listOf(next) else feeds.filter { it.unread > 0 }.take(4)
                 if (shown.isNotEmpty()) {
                     Row(horizontalArrangement = Arrangement.spacedBy((-8).dp), modifier = Modifier.padding(end = 12.dp)) {
                         shown.forEach { f ->
@@ -2424,10 +2494,14 @@ private fun NextCard(
                         }
                     }
                 }
-                Box(
-                    modifier = Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
+                Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                    // Home's nine-sided cookie behind the arrow; only the cookie turns, the arrow stays upright.
+                    Box(
+                        Modifier.fillMaxSize()
+                            .graphicsLayer { rotationZ = swirl }
+                            .clip(MaterialShapes.Cookie9Sided.toShape())
+                            .background(MaterialTheme.colorScheme.primaryContainer)
+                    )
                     // While the next place loads the arrow breathes. (The Expressive loading indicator was
                     // dropped here: composing it the first time took 14-17 ms at the moment of the tap,
                     // the stutter log's "go to another place" spike.)
@@ -2445,14 +2519,271 @@ private fun NextCard(
                             )
                         } else null
                     Icon(
-                        Icons.AutoMirrored.Rounded.ArrowForward,
+                        // Up: the next place glides in from below.
+                        Icons.Rounded.ArrowUpward,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.size(22.dp).graphicsLayer { alpha = breath?.value ?: 1f },
                     )
                 }
             }
+            // The batch: what is waiting there, with a small graph in each tile.
+            if (batch != null) {
+                Spacer(Modifier.height(8.dp))
+                BatchTiles(batch = batch, feeds = if (next.isFeed) emptyList() else feeds)
+            }
         }
+    }
+}
+
+/**
+ * "The batch" on the Up next card: up to four tiles, each with a small graph: the reading time and
+ * how it splits into quick, medium and long reads, the oldest and newest article with a dot for
+ * each, how many have a picture, and (groups) the feeds it is made of or (feeds) its share of
+ * everything unread. A tile with nothing to say is left out.
+ */
+@Composable
+private fun BatchTiles(batch: TriageBatch, feeds: List<TriageNext>) {
+    val colors = MaterialTheme.colorScheme
+    val strong = colors.primary
+    val mid = colors.primary.copy(alpha = 0.6f)
+    val soft = colors.primary.copy(alpha = 0.3f)
+    val track = colors.surfaceContainerHighest
+    val tiles = mutableListOf<@Composable () -> Unit>()
+    val now = remember(batch) { System.currentTimeMillis() }
+    val oldest = batch.dates.minOrNull() ?: now
+    val newest = batch.dates.maxOrNull() ?: now
+
+    if (batch.minutes != null) {
+        tiles.add {
+            BatchTile(
+                big =
+                    when {
+                        batch.minutes < 60 -> stringResource(R.string.triage_batch_minutes, batch.minutes)
+                        batch.minutes % 60 == 0 -> stringResource(R.string.triage_batch_hours_only, batch.minutes / 60)
+                        else -> stringResource(R.string.triage_batch_hours, batch.minutes / 60, batch.minutes % 60)
+                    },
+                label = stringResource(R.string.triage_batch_read),
+            ) {
+                BatchBar(listOf(batch.quick to strong, batch.medium to mid, batch.long to soft), track)
+                // Only the kinds there are ("0 long" is left out), small enough to stay on one line.
+                val mix =
+                    listOfNotNull(
+                        batch.quick.takeIf { it > 0 }?.let { stringResource(R.string.triage_batch_quick, it) },
+                        batch.medium.takeIf { it > 0 }?.let { stringResource(R.string.triage_batch_medium, it) },
+                        batch.long.takeIf { it > 0 }?.let { stringResource(R.string.triage_batch_long, it) },
+                    )
+                Text(
+                    mix.joinToString(" · "),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+    tiles.add {
+        BatchTile(
+            big = batchAge(now - oldest),
+            label = stringResource(R.string.triage_batch_oldest),
+        ) {
+            BatchDots(batch.dates, oldest, newest, strong, colors.outlineVariant)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(batchAge(now - newest), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                Text(batchAge(now - oldest), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+            }
+        }
+    }
+    if (batch.pictures > 0) {
+        tiles.add {
+            BatchRingTile(
+                count = batch.pictures,
+                total = batch.total,
+                color = strong,
+                track = track,
+            )
+        }
+    }
+    if (batch.shareOfAll != null) {
+        tiles.add {
+            BatchTile(
+                big = "${Math.round(batch.shareOfAll * 100)}%",
+                label = stringResource(R.string.triage_batch_share),
+            ) { BatchBar(listOf(batch.shareOfAll to strong, (1f - batch.shareOfAll) to track), track) }
+        }
+    } else if (feeds.size > 1) {
+        val counts = feeds.map { it.unread }.filter { it > 0 } // Feeds page order, like the pictures on the card
+        if (counts.size > 1) {
+            tiles.add {
+                BatchTile(
+                    big = pluralStringResource(R.plurals.triage_batch_feeds, counts.size, counts.size),
+                    label = counts.take(5).joinToString(" · "),
+                ) {
+                    val shades = listOf(strong, mid, soft, colors.primary.copy(alpha = 0.15f), track)
+                    BatchBar(counts.take(5).mapIndexed { i, c -> c to shades[i] }, track)
+                }
+            }
+        }
+    }
+
+    JoinedTiles(tiles)
+}
+
+/** Tiles in a joined grid, two to a row (an odd last one is wide): big corners outside, small between, 3 dp gaps. */
+@Composable
+private fun JoinedTiles(tiles: List<@Composable () -> Unit>) {
+    val colors = MaterialTheme.colorScheme
+    val rows = tiles.chunked(2)
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        rows.forEachIndexed { r, row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max)) {
+                row.forEachIndexed { c, tile ->
+                    val big = 20.dp
+                    val small = 6.dp
+                    val last = r == rows.lastIndex
+                    val wide = row.size == 1
+                    val shape =
+                        RoundedCornerShape(
+                            topStart = if (r == 0 && c == 0) big else small,
+                            topEnd = if (r == 0 && (c == 1 || wide)) big else small,
+                            bottomStart = if (last && c == 0) big else small,
+                            bottomEnd = if (last && (c == 1 || wide)) big else small,
+                        )
+                    Surface(
+                        color = colors.surfaceContainerHigh,
+                        shape = shape,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    ) { Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) { tile() } }
+                }
+            }
+        }
+    }
+}
+
+/** One tile: the big figure, its label, then the graph ([content]). */
+@Composable
+private fun BatchTile(big: String, label: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column {
+            Text(
+                text = big,
+                style = MaterialTheme.typography.titleMedium,
+                fontFamily = GoogleSansWideFontFamily,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        content()
+    }
+}
+
+/** A bar split into parts by their sizes (parts of size 0 are left out); [track] shows if all are 0. */
+@Composable
+private fun BatchBar(parts: List<Pair<Number, Color>>, track: Color) {
+    val shown = parts.filter { it.first.toFloat() > 0f }
+    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.fillMaxWidth().height(9.dp)) {
+        if (shown.isEmpty()) Box(Modifier.weight(1f).fillMaxHeight().clip(CircleShape).background(track))
+        shown.forEach { (size, color) ->
+            Box(Modifier.weight(size.toFloat()).fillMaxHeight().clip(CircleShape).background(color))
+        }
+    }
+}
+
+/** A dot for each article along a line from the oldest (left) to the newest (right), as time runs. */
+@Composable
+private fun BatchDots(dates: List<Long>, oldest: Long, newest: Long, dot: Color, line: Color) {
+    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(14.dp)) {
+        val span = (newest - oldest).coerceAtLeast(1L).toFloat()
+        val r = 4.dp.toPx()
+        val y = size.height / 2
+        drawLine(line, androidx.compose.ui.geometry.Offset(r, y), androidx.compose.ui.geometry.Offset(size.width - r, y), strokeWidth = 2.dp.toPx())
+        // Past 24 articles the dots are an even sample, so a long wait doesn't smear into one blur.
+        val shown = if (dates.size <= 24) dates else dates.sorted().let { sorted -> List(24) { i -> sorted[i * (sorted.size - 1) / 23] } }
+        shown.forEach { d ->
+            val f = if (newest == oldest) 1f else (d - oldest) / span
+            drawCircle(dot.copy(alpha = 0.55f), r, // see-through: articles close together darken, so a cluster reads as a crowd, not one dot
+                 androidx.compose.ui.geometry.Offset(r + f * (size.width - 2 * r), y))
+        }
+    }
+}
+
+/**
+ * The pictures tile: the count and what it counts on the left, a thick ring on the right that fills
+ * the tile and holds the percentage. The count stays short ("98") and the long part ("of 142 have
+ * pictures") goes in the label, so a big batch fits as well as a small one.
+ */
+@Composable
+private fun BatchRingTile(count: Int, total: Int, color: Color, track: Color) {
+    val fraction = if (total > 0) count.toFloat() / total else 0f
+    val percent = Math.round(fraction * 100)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = count.toString(),
+                style = MaterialTheme.typography.titleMedium,
+                fontFamily = GoogleSansWideFontFamily,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+            )
+            Text(
+                text = if (count == total) stringResource(R.string.triage_batch_pictures_all) else stringResource(R.string.triage_batch_pictures_of, total),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(6.dp))
+        Box(Modifier.size(60.dp), contentAlignment = Alignment.Center) {
+            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                val stroke = 8.dp.toPx()
+                val inset = stroke / 2
+                val arcSize = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke)
+                val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
+                drawArc(track, 0f, 360f, false, topLeft, arcSize, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
+                drawArc(color, -90f, 360f * fraction.coerceIn(0f, 1f), false, topLeft, arcSize, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+            }
+            Text(
+                text = "$percent%",
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = if (percent >= 100) 11.sp else 13.sp),
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/** Days in a row you read, triaged or reached inbox zero, up to today (or yesterday, if nothing yet today). */
+private fun triageStreak(context: android.content.Context): Int {
+    val data = com.ay.briefyou.brief.stats.ReadingStats.load(context)
+    fun active(d: java.time.LocalDate): Boolean {
+        val day = data.days[d.toString()] ?: return false
+        return day.articles > 0 || day.triaged > 0 || day.inboxZero > 0
+    }
+    var d = java.time.LocalDate.now()
+    if (!active(d)) d = d.minusDays(1)
+    var n = 0
+    while (active(d)) { n++; d = d.minusDays(1) }
+    return n
+}
+
+/** How long ago: minutes, hours or days. */
+@Composable
+private fun batchAge(millis: Long): String {
+    val minutes = (millis / 60_000L).coerceAtLeast(0)
+    return when {
+        minutes < 60 -> stringResource(R.string.triage_batch_age_min, minutes.toInt().coerceAtLeast(1))
+        minutes < 24 * 60 -> stringResource(R.string.triage_batch_age_h, (minutes / 60).toInt())
+        else -> pluralStringResource(R.plurals.triage_batch_age_days, (minutes / (24 * 60)).toInt(), (minutes / (24 * 60)).toInt())
     }
 }
 
