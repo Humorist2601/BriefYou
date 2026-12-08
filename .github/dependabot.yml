@@ -3,6 +3,9 @@
 # a time, and tested as their own Nightly (see HANDOVER). A pull request here is only a suggestion:
 # nothing is merged by itself, and merging one into main makes a release, so try it first (merge
 # it into a test branch, let the owner install the Nightly).
+# Everything is on a stable version (8 December 2026), so no alpha, beta or release candidate should be
+# proposed any more (Dependabot only offers a pre-release to a library that is already on one); if one is,
+# close it.
 version: 2
 updates:
     - package-ecosystem: "gradle"

@@ -32,7 +32,10 @@ if (releaseKeyPropsFile.exists()) {
 }
 
 android {
-    compileSdk = 37 // Brief You: Compose 1.12 needs it
+    // Brief You: Compose 1.13 needs the Android 17 API level 37.1 (37.0 is enough for Compose 1.12)
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "com.ay.briefyou"
