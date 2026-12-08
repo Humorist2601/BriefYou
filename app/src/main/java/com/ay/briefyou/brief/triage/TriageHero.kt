@@ -77,7 +77,7 @@ internal fun TriageHero(
     behind: @Composable BoxScope.() -> Unit = {},
     /** The faint shapes turn slowly, as on Home's hero; false while a sheet is open. */
     animateBackground: Boolean = true,
-    /** The end page: the card fills the height it is given, the cookie, title and sentence centred in it. */
+    /** The end page: the card fills the height it is given, with the cookie, title and sentence centred in it. */
     grow: Boolean = false,
 ) {
     val container = bannerContainer()
