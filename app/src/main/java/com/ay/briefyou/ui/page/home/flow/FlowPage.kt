@@ -867,13 +867,13 @@ fun FlowPage(
                                     else {
                                         var day: String? = null
                                         for (info in visible) {
-                                            val item = pagingItems.peek(info.index) as? ArticleFlowItem.Date ?: continue
+                                            val item = (if (info.index < pagingItems.itemCount) pagingItems.peek(info.index) else null) as? ArticleFlowItem.Date ?: continue // Brief You: the list may have shrunk since the last layout
                                             val top = info.offset + if (item.showSpacer) spacerPx else 0f
                                             if (top <= 0f) day = item.date else break
                                         }
                                         var i = visible.first().index - 1
                                         while (day == null && i >= 0) {
-                                            day = (pagingItems.peek(i) as? ArticleFlowItem.Date)?.date
+                                            day = (if (i < pagingItems.itemCount) pagingItems.peek(i) else null).let { it as? ArticleFlowItem.Date }?.date // Brief You: bounds
                                             i--
                                         }
                                         day
@@ -885,7 +885,7 @@ fun FlowPage(
                                 androidx.compose.runtime.derivedStateOf {
                                     var top = Float.MAX_VALUE
                                     for (info in listState.layoutInfo.visibleItemsInfo) {
-                                        val item = pagingItems.peek(info.index) as? ArticleFlowItem.Date ?: continue
+                                        val item = (if (info.index < pagingItems.itemCount) pagingItems.peek(info.index) else null) as? ArticleFlowItem.Date ?: continue // Brief You: the list may have shrunk since the last layout
                                         val t = info.offset + if (item.showSpacer) spacerPx else 0f
                                         if (t > 0f) { top = t; break }
                                     }

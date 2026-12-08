@@ -17,6 +17,12 @@ updates:
       ignore:
           - dependency-name: "*"
             update-types: ["version-update:semver-major"]
+          # Kotlin 2.5 (and the KSP that goes with it) breaks Hilt: Dagger 2.61 reads Kotlin metadata
+          # only up to 2.4.0. Remove these three lines when a Dagger release supports Kotlin 2.5.
+          - dependency-name: "org.jetbrains.kotlin*"
+            versions: ["2.5.*"]
+          - dependency-name: "com.google.devtools.ksp*"
+            versions: ["2.3.15"]
       groups:
           androidx:
               patterns: ["androidx.*"]
