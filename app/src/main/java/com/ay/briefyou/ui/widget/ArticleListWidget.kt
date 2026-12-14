@@ -94,7 +94,7 @@ class ArticleListWidget() : GlanceAppWidget() {
         get() =
             object : GlanceStateDefinition<Preferences> {
                 override fun getLocation(context: Context, fileKey: String): File {
-                    File(context.filesDir, "glance_$fileKey")
+                    return File(context.filesDir, "glance_$fileKey")
                 }
 
                 override suspend fun getDataStore(
