@@ -25,7 +25,6 @@ fun String.parseDynamicColor(tonalPalettes: TonalPalettes, isDarkTheme: Boolean)
             }?.toArgb() ?: 0xFFFFFF
             "fill=\"${String.format("#%06X", 0xFFFFFF and argb)}\""
         } catch (e: Exception) {
-            e.printStackTrace()
             Log.e("RLog", "parseDynamicColor: ${e.message}")
             it.value
         }

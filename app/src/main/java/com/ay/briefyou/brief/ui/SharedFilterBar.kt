@@ -22,7 +22,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
@@ -320,7 +320,7 @@ internal fun rememberNowPlayingShown(): Boolean {
                     .map { it.now != null }
                     .distinctUntilChanged()
             }
-            .collectAsState(initial = com.ay.briefyou.brief.player.BriefPlayer.state.value.now != null)
+            .collectAsStateWithLifecycle(initialValue = com.ay.briefyou.brief.player.BriefPlayer.state.value.now != null)
     val tts = remember {
         runCatching {
             dagger.hilt.android.EntryPointAccessors.fromApplication(context.applicationContext, com.ay.briefyou.brief.player.BriefPlayer.Deps::class.java).tts()
@@ -335,7 +335,7 @@ internal fun rememberNowPlayingShown(): Boolean {
                     }
                     .distinctUntilChanged()
             }
-            .collectAsState(initial = false)
+            .collectAsStateWithLifecycle(initialValue = false)
     return loaded || reading
 }
 

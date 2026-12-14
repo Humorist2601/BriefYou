@@ -11,7 +11,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,7 +73,7 @@ fun GroupItem(
                 )
                 com.ay.briefyou.brief.filters.WatchedCount(com.ay.briefyou.brief.filters.WatchedWords.groupCounts[group.id] ?: 0) // Brief You: watched words
                 // Brief You: a red circle exclamation when a feed inside keeps failing (the feed itself says why).
-                val failures by com.ay.briefyou.brief.feeds.FeedFailures.flagged.collectAsState()
+                val failures by com.ay.briefyou.brief.feeds.FeedFailures.flagged.collectAsStateWithLifecycle()
                 if (feeds.any { it.id in failures }) {
                     val problemLabel = stringResource(R.string.feed_problem_group)
                     com.ay.briefyou.brief.feeds.FeedProblemIcon(

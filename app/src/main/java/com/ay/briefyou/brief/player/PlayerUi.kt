@@ -67,7 +67,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -144,7 +144,7 @@ fun ArticleMediaCard(title: String, feedName: String, artwork: String?, modifier
     val extras = LocalArticleExtras.current ?: return
     val url = extras.mediaUrl ?: return
     val context = LocalContext.current
-    val s by BriefPlayer.state.collectAsState()
+    val s by BriefPlayer.state.collectAsStateWithLifecycle()
     val current = s.isFor(extras.articleId)
     val now =
         remember(extras, title, feedName, artwork, feedIcon) {

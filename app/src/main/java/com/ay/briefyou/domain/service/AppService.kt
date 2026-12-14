@@ -81,7 +81,6 @@ class AppService @Inject constructor(
                 false
             }
         } catch (e: Exception) {
-            e.printStackTrace()
             Log.e("RLog", "checkUpdate: ${e.message}")
             withContext(mainDispatcher) {
                 if (showToast) context.showToast(context.getString(R.string.check_failure))
@@ -97,7 +96,6 @@ class AppService @Inject constructor(
                 return@withContext networkDataSource.downloadFile(url)
                     .downloadToFileWithProgress(context.getLatestApk())
             } catch (e: Exception) {
-                e.printStackTrace()
                 Log.e("RLog", "downloadFile: ${e.message}")
                 withContext(mainDispatcher) {
                     context.showToast(context.getString(R.string.download_failure))

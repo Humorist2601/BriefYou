@@ -57,7 +57,6 @@ fun Context.installLatestApk() {
             startActivity(intent)
         }
     } catch (e: Throwable) {
-        e.printStackTrace()
         Log.e("RLog", "installLatestApk: ${e.message}")
     }
 }

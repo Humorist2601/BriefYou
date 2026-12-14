@@ -20,7 +20,6 @@
 
 package com.ay.briefyou.infrastructure.di
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.security.KeyChain
 import dagger.Module
@@ -70,7 +69,6 @@ fun cachingHttpClient(
     context: Context,
     cacheDirectory: File? = null,
     cacheSize: Long = 10L * 1024L * 1024L,
-    trustAllCerts: Boolean = false, // Brief You: certificates are checked (this used to accept any)
     connectTimeoutSecs: Long = 30L,
     readTimeoutSecs: Long = 30L,
     clientCertificateAlias: String? = null,
@@ -86,8 +84,8 @@ fun cachingHttpClient(
         .readTimeout(readTimeoutSecs, TimeUnit.SECONDS)
         .followRedirects(true)
 
-    if (!clientCertificateAlias.isNullOrBlank() || trustAllCerts) {
-        builder.setupSsl(context, clientCertificateAlias, trustAllCerts)
+    if (!clientCertificateAlias.isNullOrBlank()) {
+        builder.setupSsl(context, clientCertificateAlias)
     }
 
     return builder.build()
@@ -96,7 +94,6 @@ fun cachingHttpClient(
 fun OkHttpClient.Builder.setupSsl(
     context: Context,
     clientCertificateAlias: String?,
-    trustAllCerts: Boolean
 ) {
     try {
         val clientKeyManager = clientCertificateAlias?.let { clientAlias ->
@@ -129,29 +126,12 @@ fun OkHttpClient.Builder.setupSsl(
             }
         }
 
-        val trustManager = if (trustAllCerts) {
-            hostnameVerifier { _, _ -> true }
-
-            @SuppressLint("CustomX509TrustManager")
-            object : X509TrustManager {
-                override fun checkClientTrusted(
-                    chain: Array<out X509Certificate>?,
-                    authType: String?
-                ) = Unit
-
-                override fun checkServerTrusted(
-                    chain: Array<out X509Certificate>?,
-                    authType: String?
-                ) = Unit
-
-                override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
-            }
-        } else {
-            // Brief You: the phone's own trust manager (OkHttp 5 made its Platform internal).
-            javax.net.ssl.TrustManagerFactory.getInstance(javax.net.ssl.TrustManagerFactory.getDefaultAlgorithm()) // Brief You
-                .apply { init(null as java.security.KeyStore?) } // Brief You
-                .trustManagers.filterIsInstance<X509TrustManager>().first() // Brief You
-        }
+        // The phone's own trust manager (OkHttp 5 made its Platform internal).
+        val trustManager =
+            javax.net.ssl.TrustManagerFactory
+                .getInstance(javax.net.ssl.TrustManagerFactory.getDefaultAlgorithm())
+                .apply { init(null as java.security.KeyStore?) }
+                .trustManagers.filterIsInstance<X509TrustManager>().first()
 
         val sslContext = SSLContext.getInstance("TLS")
         sslContext.init(arrayOf(clientKeyManager), arrayOf(trustManager), null)

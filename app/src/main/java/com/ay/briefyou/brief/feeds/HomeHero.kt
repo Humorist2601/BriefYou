@@ -22,6 +22,7 @@ import androidx.compose.runtime.State
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -111,7 +112,6 @@ fun HomeHero(
     updatedAt: Date?,
     hasFeeds: Boolean?,
     loading: Boolean,
-    newCount: Int,
     cameOutToday: Int = 0, // articles published since midnight, for the All page
     oldestDays: Int?,
     /** The feed holding the oldest unread article, so the sentence can say where it is. */
@@ -131,8 +131,6 @@ fun HomeHero(
     modifier: Modifier = Modifier,
     animateBackground: Boolean = true, // false while a sheet is opening, so nothing competes with it
     accountSignsIn: Boolean = true, // false for a phone-only account, which has no sign-in
-    /** When Home was last left (milliseconds, 0 if never): "new" says overnight, since yesterday, since Friday… */
-    lastSeen: Long = 0L,
     /** Unread articles older than 30 days (for the backlog state). */
     oldCount: Int = 0,
     onTriage: () -> Unit = {},
@@ -141,7 +139,7 @@ fun HomeHero(
     // Read here, not in the page: a sync reports each feed it finishes, and that must not redraw the whole page.
     // A sync reports every feed it finishes, several a second; the card follows at most about six times a second.
     val syncFlow = remember { com.ay.briefyou.brief.app.SyncStatus.state.sample(150L) }
-    val sync by syncFlow.collectAsState(initial = com.ay.briefyou.brief.app.SyncStatus.state.value)
+    val sync by syncFlow.collectAsStateWithLifecycle(initialValue = com.ay.briefyou.brief.app.SyncStatus.state.value)
     val progressDone = sync.done
     val progressTotal = sync.total
     val failedFeeds = sync.failedFeeds
@@ -198,19 +196,13 @@ fun HomeHero(
         topGroup?.let { if (topShare >= 0.4f) stringResource(R.string.hero_across, it) else stringResource(R.string.hero_top_group, it) }
     // Feeds added but nothing synced yet: the count is not known, not zero.
     val firstSync = hasFeeds == true && !loading && updatedAt == null && count == 0
-    val newMode = !noFeeds && !loading && filter.isUnread() && count > 0 && newCount > 0
     // The counts below come from the whole database; the card's own count is what the page shows, so none may say more than it.
-    val shownCount = if (newMode) minOf(newCount, count) else count
     // A big pile of unread (over 500) offers Triage, or a tidy-up when most of it is over a month old.
-    val backlogMode = !noFeeds && !loading && !firstSync && filter.isUnread() && !newMode && count > BACKLOG_OVER
+    val backlogMode = !noFeeds && !loading && !firstSync && filter.isUnread() && count > BACKLOG_OVER
     val oldShown = minOf(oldCount, count)
     val tidyMode = backlogMode && oldShown * 2 >= count
     val watchedShown = minOf(watchedHits, count)
-    val watchedMode = !noFeeds && !loading && !firstSync && filter.isUnread() && !newMode && !backlogMode && count > 0 && watchedShown > 0 && watchedWords.isNotEmpty()
-    // "new" says how long you were away (only when it is a while: at least three hours).
-    val away = remember(newMode, lastSeen, now / 60_000L) { if (newMode) awayWording(lastSeen, now) else null }
-    val newSentence: String =
-        away?.let { (res, day) -> if (day != null) stringResource(res, day) else stringResource(res) } ?: stringResource(R.string.hero_new_desc)
+    val watchedMode = !noFeeds && !loading && !firstSync && filter.isUnread() && !backlogMode && count > 0 && watchedShown > 0 && watchedWords.isNotEmpty()
     val watchedText: String =
         if (watchedWords.size > 2) stringResource(R.string.hero_watched_more, watchedWords.take(2).joinToString(", "), watchedWords.size - 2)
         else watchedWords.joinToString(", ")
@@ -263,12 +255,6 @@ fun HomeHero(
             baseSentence = if (groupCount >= 2 && topLine != null) topLine else stringResource(R.string.hero_in, topGroup ?: groups)
             cookieIcon = null
             baseName = topGroup
-        }
-        newMode -> {
-            big = stringResource(R.string.hero_new)
-            baseSentence = newSentence
-            cookieIcon = null
-            baseName = null
         }
         backlogMode -> {
             big = stringResource(R.string.hero_unread)
@@ -327,7 +313,7 @@ fun HomeHero(
     // One feed that couldn't update is named (and highlighted) in the sentence.
     val statusName = failedFeeds.singleOrNull()?.takeIf { statusSentence != null && statusSentence.startsWith(it) }
     val name = if (statusSentence != null) statusName else baseName
-    val number = remember(shownCount) { NumberFormat.getIntegerInstance().format(shownCount) }
+    val number = remember(count) { NumberFormat.getIntegerInstance().format(count) }
     // The number in the cookie rolls to its new value, digit by digit (see HeroDigits); when a sync
     // finishes the cookie gives one small spring pulse.
     val pulse = remember { androidx.compose.animation.core.Animatable(1f) }
@@ -542,7 +528,7 @@ fun HomeHero(
                                         style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold, fontSize = 40.sp),
                                     )
                                 } else {
-                                    HeroDigits(shownCount, number, container, cookieSize * 0.62f)
+                                    HeroDigits(count, number, container, cookieSize * 0.62f)
                                 }
                                 }
                             }
@@ -828,24 +814,3 @@ private const val BACKLOG_OVER = 500
 
 /** Feeds that couldn't update stay on the card this long after the sync (the card's clock moves once a minute). */
 private const val FEED_FAILURE_SHOWN_MS = 2 * 60_000L
-
-/** Shortest time away that "new" words as overnight, since yesterday… (less is just "since you last opened"). */
-private const val AWAY_MIN_MS = 3 * 60 * 60_000L
-
-/** How the "new" sentence names the time away: a string and (for "since <day>") the day, or null for the plain wording. */
-private fun awayWording(lastSeen: Long, now: Long): Pair<Int, String?>? {
-    if (lastSeen <= 0L || now - lastSeen < AWAY_MIN_MS) return null
-    val zone = java.time.ZoneId.systemDefault()
-    val seen = java.time.Instant.ofEpochMilli(lastSeen).atZone(zone)
-    val today = java.time.Instant.ofEpochMilli(now).atZone(zone)
-    val days = java.time.temporal.ChronoUnit.DAYS.between(seen.toLocalDate(), today.toLocalDate())
-    val hourNow = today.hour
-    return when {
-        days == 0L && seen.hour < 12 && hourNow >= 12 -> R.string.hero_new_morning to null
-        days == 0L && seen.hour < 5 && hourNow in 5..11 -> R.string.hero_new_overnight to null
-        days == 1L && seen.hour >= 18 && hourNow in 5..11 -> R.string.hero_new_overnight to null
-        days == 1L -> R.string.hero_new_yesterday to null
-        days in 2L..6L -> R.string.hero_new_since_day to seen.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())
-        else -> null
-    }
-}

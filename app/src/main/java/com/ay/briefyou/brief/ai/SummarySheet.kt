@@ -101,6 +101,10 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.geometry.Offset
@@ -212,6 +216,8 @@ fun SummarySheet(
             )
 
             val scrollState = rememberScrollState()
+            val bounceScope = rememberCoroutineScope()
+            val bounce = remember { GistBounce(bounceScope) }
             // Keep the newest question and answer in view while it's written.
             LaunchedEffect(asks.size, asks.lastOrNull()?.answer?.length) {
                 if (asks.isNotEmpty()) scrollState.animateScrollTo(scrollState.maxValue)
@@ -231,12 +237,19 @@ fun SummarySheet(
                         .fillMaxWidth()
                         // Scrolling the points never moves the sheet, even at the top or bottom of
                         // the list: only the handle and title above the divider drag it.
-                        .nestedScroll(KeepScrollInside)
+                        .nestedScroll(bounce)
+                        .onSizeChanged { bounce.height = it.height.toFloat() }
                         // The same scroll thumb as the reading page, also shown while text streams in.
                         .drawVerticalScrollIndicator(scrollState, showWhenContentChanges = true)
                         // The same edge fade as the other sheets when the points scroll.
                         .sheetScrollFade(scrollState)
                         .verticalScroll(scrollState)
+                        // Like Android's own stretch: the points stretch away from the edge being pulled.
+                        .graphicsLayer {
+                            scaleY = 1f + bounce.stretch
+                            transformOrigin =
+                                androidx.compose.ui.graphics.TransformOrigin(0.5f, if (bounce.offset > 0f) 0f else 1f)
+                        }
             ) {
                 // The states cross-fade; a state that only changes its text (the streaming one)
                 // updates in place without animating.
@@ -586,19 +599,126 @@ fun SummarySheet(
 
 /**
  * Takes whatever scrolling the points have left over (at the top or bottom of the list, or when
- * they all fit), so it never reaches the sheet and moves it.
+ * they all fit), so it never reaches the sheet and moves it. Because it takes that leftover, the
+ * system's own stretch never sees it, so this does the stretch itself with Android's numbers
+ * (EdgeEffect): the pull is the finger's distance over the height, the strength is Android's
+ * damped curve (at most about 3%), and it eases back with Android's spring (damping 0.98,
+ * frequency 24.657). A fling that reaches the end is absorbed at 13 times its speed.
  */
-private val KeepScrollInside =
-    object : NestedScrollConnection {
-        override fun onPostScroll(
-            consumed: Offset,
-            available: Offset,
-            source: NestedScrollSource,
-        ): Offset = available
+private class GistBounce(private val scope: kotlinx.coroutines.CoroutineScope) : NestedScrollConnection {
+    /** Height of the visible list, in pixels. */
+    var height = 1f
 
-        override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
-            available
+    /** Pixels pulled past the end: positive past the top, negative past the bottom. */
+    var offset by mutableFloatStateOf(0f)
+        private set
+
+    private var velocity = 0f
+    private var settling: kotlinx.coroutines.Job? = null
+
+    /** How much bigger the points are drawn right now (0.03 = 3%), Android's damped curve. */
+    val stretch: Float
+        get() {
+            val d = (kotlin.math.abs(offset) / height).coerceIn(0f, 1f)
+            return LINEAR * d + EXP * (1f - kotlin.math.exp(-d * (Math.E.toFloat() / REACH)))
+        }
+
+    private fun release(initialVelocity: Float = 0f) {
+        settling?.cancel()
+        velocity = initialVelocity
+        val side = if (initialVelocity != 0f) kotlin.math.sign(initialVelocity) else kotlin.math.sign(offset)
+        if (side == 0f) return
+        settling =
+            scope.launch {
+                var last = androidx.compose.runtime.withFrameNanos { it }
+                while (true) {
+                    val now = androidx.compose.runtime.withFrameNanos { it }
+                    val dt = (now - last) / 1_000_000_000f
+                    last = now
+                    if (dt < 0.001f) continue
+                    if (!step(dt, side)) break
+                }
+                offset = 0f
+                velocity = 0f
+            }
     }
+
+    /** One step of Android's stretch spring. Returns false when it has come to rest. */
+    private fun step(dt: Float, side: Float): Boolean {
+        val x0 = offset.toDouble()
+        // Close to the end: Android finishes in a straight line so it arrives sooner.
+        if (kotlin.math.abs(velocity) <= TAKE_OVER_SPEED && kotlin.math.abs(x0) < TAKE_OVER_DISTANCE &&
+            kotlin.math.sign(velocity) == -kotlin.math.sign(offset) && offset != 0f
+        ) {
+            velocity = kotlin.math.sign(velocity) * TAKE_OVER_SPEED
+            val next = offset + velocity * dt
+            if (kotlin.math.sign(next) != kotlin.math.sign(offset)) return false
+            offset = next
+            return true
+        }
+        val damped = FREQUENCY * kotlin.math.sqrt(1.0 - DAMPING * DAMPING)
+        val cos = x0
+        val sin = (1.0 / damped) * (DAMPING * FREQUENCY * x0 + velocity)
+        val decay = kotlin.math.exp(-DAMPING * FREQUENCY * dt)
+        val x = decay * (cos * kotlin.math.cos(damped * dt) + sin * kotlin.math.sin(damped * dt))
+        val v =
+            x * -FREQUENCY * DAMPING +
+                decay * (-damped * cos * kotlin.math.sin(damped * dt) + damped * sin * kotlin.math.cos(damped * dt))
+        offset = x.toFloat().coerceIn(-height, height)
+        velocity = v.toFloat()
+        // Never stretches the other way, and stops when it is close enough.
+        if (offset * side < 0f) return false
+        return !(kotlin.math.abs(velocity) < 0.01f && kotlin.math.abs(offset) < 0.001f)
+    }
+
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        // Pulled out and now moving back: take that first (four times as fast while flinging).
+        if (offset > 0f && available.y < 0f || offset < 0f && available.y > 0f) {
+            settling?.cancel()
+            val factor = if (source == NestedScrollSource.SideEffect) 4f else 1f
+            val wanted = available.y * factor
+            val used = if (offset > 0f) maxOf(wanted, -offset) else minOf(wanted, -offset)
+            offset += used
+            if (offset == 0f) velocity = 0f
+            return Offset(0f, used / factor)
+        }
+        return Offset.Zero
+    }
+
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        if (source == NestedScrollSource.UserInput && available.y != 0f) {
+            settling?.cancel()
+            velocity = 0f
+            offset = (offset + available.y).coerceIn(-height, height)
+        }
+        return available
+    }
+
+    override suspend fun onPreFling(available: Velocity): Velocity {
+        if (offset != 0f) release()
+        return Velocity.Zero
+    }
+
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+        when {
+            // A fling that reaches the end is absorbed.
+            offset == 0f && available.y != 0f -> release(available.y * ABSORB)
+            offset != 0f -> release()
+        }
+        return available
+    }
+
+    private companion object {
+        const val LINEAR = 0.016f
+        const val EXP = 0.016f
+        const val REACH = 0.33f
+        const val FREQUENCY = 24.657
+        const val DAMPING = 0.98
+        const val ABSORB = 13f
+        const val TAKE_OVER_SPEED = 200f
+        const val TAKE_OVER_DISTANCE = 8.0
+    }
+}
 
 private val BulletLine = Regex("""^([•\-–*]|\d{1,2}[.)])\s+(.*)$""")
 private val WhyItMatters = Regex("""^\**\s*why it matters\s*\**\s*:\s*\**\s*(.*)$""", RegexOption.IGNORE_CASE)

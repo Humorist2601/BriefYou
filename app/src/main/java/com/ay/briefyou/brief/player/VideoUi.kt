@@ -48,7 +48,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -112,7 +112,7 @@ internal fun VideoFrame(
     corner: Dp = 22.dp,
 ) {
     val context = LocalContext.current
-    val s by BriefPlayer.state.collectAsState()
+    val s by BriefPlayer.state.collectAsStateWithLifecycle()
     // Its shape: while loaded, the player's; else the one seen before; else 16:9.
     val saved by
         androidx.compose.runtime.produceState<Float?>(null, now.articleId) {
@@ -266,7 +266,7 @@ fun VideoHost(content: @Composable () -> Unit) {
                     .map { Triple(it.now?.isVideo == true, it.isPlaying, it.videoAspect) }
                     .distinctUntilChanged()
             }
-            .collectAsState(initial = BriefPlayer.state.value.let { Triple(it.now?.isVideo == true, it.isPlaying, it.videoAspect) })
+            .collectAsStateWithLifecycle(initialValue = BriefPlayer.state.value.let { Triple(it.now?.isVideo == true, it.isPlaying, it.videoAspect) })
     val (video, isPlaying, videoAspect) = watched
 
     // Picture-in-picture: follow the activity, and close the video when its window is closed.
@@ -343,7 +343,7 @@ private fun pipRatio(): Rational {
 @kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 private fun FullscreenVideo(onClose: () -> Unit) {
     val context = LocalContext.current
-    val s by BriefPlayer.state.collectAsState()
+    val s by BriefPlayer.state.collectAsStateWithLifecycle()
     val now = s.now ?: return
     Dialog(
         onDismissRequest = onClose,

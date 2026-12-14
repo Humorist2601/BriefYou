@@ -58,7 +58,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -152,33 +152,15 @@ fun FeedsPage(
 
     // Brief You: what the hero card says besides the count.
     val online = com.ay.briefyou.brief.feeds.rememberOnline()
-    val lastSeen = remember { com.ay.briefyou.brief.feeds.HeroSignals.lastSeen(context) }
-    LaunchedEffect(lastSeen) {
-        if (lastSeen == 0L) com.ay.briefyou.brief.feeds.HeroSignals.markSeen(context) else feedsViewModel.setNewSince(lastSeen)
-    }
-    val oldestUnread by feedsViewModel.oldestUnread.collectAsState()
-    val oldUnreadCount by feedsViewModel.oldUnreadCount.collectAsState()
-    var heroSeen by remember { androidx.compose.runtime.mutableLongStateOf(lastSeen) } // when Home was last left, for "new … overnight"
-    val newSinceOpen by feedsViewModel.newSinceOpen.collectAsState()
-    // Brief You: the card's "new since you last opened" lasts 10 seconds (counted from when it first shows and no refresh is running),
-    // or until you open a list; coming back to the app after being away starts it again.
-    var isSyncing by remember { mutableStateOf(false) } // Brief You: declared here, the "new" timer waits for it
-    var newDismissed by remember { mutableStateOf(false) }
-    var newEpoch by remember { androidx.compose.runtime.mutableIntStateOf(0) }
-    // The 10 seconds start once the refresh has stopped (a refresh running restarts it).
-    LaunchedEffect(newEpoch, newSinceOpen > 0, isSyncing) {
-        if (newSinceOpen > 0 && !newDismissed && !isSyncing) {
-            kotlinx.coroutines.delay(10_000)
-            newDismissed = true
-        }
-    }
+    val oldestUnread by feedsViewModel.oldestUnread.collectAsStateWithLifecycle()
+    val oldUnreadCount by feedsViewModel.oldUnreadCount.collectAsStateWithLifecycle()
+    var isSyncing by remember { mutableStateOf(false) } // Brief You: declared here, used further down
     val openList: () -> Unit = {
-        newDismissed = true
         navigationToFlow()
     }
-    val cameOutToday by feedsViewModel.cameOutToday.collectAsState()
-    val oldestFeedId by feedsViewModel.oldestFeedId.collectAsState()
-    val cameOutTodayPerFeed by feedsViewModel.cameOutTodayPerFeed.collectAsState()
+    val cameOutToday by feedsViewModel.cameOutToday.collectAsStateWithLifecycle()
+    val oldestFeedId by feedsViewModel.oldestFeedId.collectAsStateWithLifecycle()
+    val cameOutTodayPerFeed by feedsViewModel.cameOutTodayPerFeed.collectAsStateWithLifecycle()
 
     val syncingState = rememberPullToRefreshState()
     val syncingScope = rememberCoroutineScope()
@@ -187,7 +169,7 @@ fun FeedsPage(
         syncingScope.launch { feedsViewModel.sync() }
     }
     // Brief You: feeds that keep failing: the hero's chip opens the list of them.
-    val problems by com.ay.briefyou.brief.feeds.FeedFailures.flagged.collectAsState()
+    val problems by com.ay.briefyou.brief.feeds.FeedFailures.flagged.collectAsStateWithLifecycle()
     var problemsVisible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { com.ay.briefyou.brief.feeds.FeedFailures.load(context) } // the marks are there before any sync
     var problemList by remember { mutableStateOf(emptyList<com.ay.briefyou.domain.model.feed.Feed>()) }
@@ -202,15 +184,8 @@ fun FeedsPage(
                     Lifecycle.Event.ON_PAUSE -> {
                         feedsViewModel.commitDiffs()
                     }
-                    Lifecycle.Event.ON_STOP -> com.ay.briefyou.brief.feeds.HeroSignals.markSeen(context) // Brief You: "new since you last opened"
-                    Lifecycle.Event.ON_START -> { // Brief You: back after being away: new since you last left
+                    Lifecycle.Event.ON_START -> { // Brief You: back after being away: today's count is read again
                         feedsViewModel.refreshToday()
-                        newDismissed = false // Brief You: back after being away: "new" shows again
-                        newEpoch++
-                        com.ay.briefyou.brief.feeds.HeroSignals.lastSeen(context).takeIf { seen -> seen > 0L }?.let { seen ->
-                            feedsViewModel.setNewSince(seen)
-                            heroSeen = seen
-                        }
                     }
 
                     else -> {
@@ -328,7 +303,6 @@ fun FeedsPage(
                             updatedAt = feedsUiState.account?.updateAt,
                             hasFeeds = hasFeeds,
                             loading = importantSum.isEmpty() && hasFeeds != false,
-                            newCount = if (newDismissed) 0 else newSinceOpen,
                             cameOutToday = cameOutToday,
                             oldestDays = oldestUnread?.takeIf { it > 0 }?.let { ((System.currentTimeMillis() - it) / 86_400_000L).toInt() },
                             topFeed = groupWithFeedList.flatMap { it.feeds }.maxByOrNull { it.important }?.takeIf { it.important > 0 }?.name,
@@ -361,7 +335,6 @@ fun FeedsPage(
                             },
                             accountSignsIn = feedsUiState.account?.type != com.ay.briefyou.domain.model.account.AccountType.Local,
                             onSignIn = { feedsUiState.account?.id?.let(navigateToAccountDetail) },
-                            lastSeen = heroSeen,
                             oldCount = oldUnreadCount,
                             onTidyOld = feedsViewModel::markOldAsRead,
                             onTriage = {

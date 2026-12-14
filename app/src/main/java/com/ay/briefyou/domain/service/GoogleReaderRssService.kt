@@ -851,7 +851,7 @@ constructor(
                         mark = if (!isUnread) GoogleReaderAPI.Stream.Read.tag else null,
                         unmark = if (isUnread) GoogleReaderAPI.Stream.Read.tag else null,
                     )
-                    .onFailure { it.printStackTrace() }
+                    .onFailure { android.util.Log.e("GoogleReader", "Request failed", it) }
                     .onSuccess {
                         syncedEntries += idList
                         println("synced $idList to isUnread: $isUnread")

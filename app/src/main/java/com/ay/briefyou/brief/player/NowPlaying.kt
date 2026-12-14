@@ -74,7 +74,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -193,9 +193,9 @@ internal fun rememberCoverScheme(coverUrl: String?, feedIcon: String?): androidx
 @Composable
 fun NowPlayingPill(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val s by BriefPlayer.state.collectAsState()
+    val s by BriefPlayer.state.collectAsStateWithLifecycle()
     val tts = remember { runCatching { EntryPointAccessors.fromApplication(context.applicationContext, BriefPlayer.Deps::class.java).tts() }.getOrNull() }
-    val ttsState = tts?.stateFlow?.collectAsState()?.value
+    val ttsState = tts?.stateFlow?.collectAsStateWithLifecycle()?.value
     val reading = ttsState is TextToSpeechManager.State.Reading || ttsState is TextToSpeechManager.State.Paused
     val now = s.now
     var sheet by remember { mutableStateOf(false) }
@@ -406,7 +406,7 @@ fun NowPlayingSheet(onDismiss: () -> Unit) {
     // Picture-in-picture shows only the video: the sheet (its own window) closes.
     LaunchedEffect(VideoWindow.inPip) { if (VideoWindow.inPip) onDismiss() }
     val context = LocalContext.current
-    val s by BriefPlayer.state.collectAsState()
+    val s by BriefPlayer.state.collectAsStateWithLifecycle()
     val now = s.now ?: return
     // The video shows here while the sheet is open (it can only show in one place at a time).
     androidx.compose.runtime.DisposableEffect(now.isVideo) {

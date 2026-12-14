@@ -15,7 +15,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -236,7 +236,7 @@ fun rememberHasModel(): Boolean {
             dagger.hilt.android.EntryPointAccessors.fromApplication(context.applicationContext, HintDependencies::class.java)
                 .summarizer()
         }
-    val state by summarizer.modelState.collectAsState()
+    val state by summarizer.modelState.collectAsStateWithLifecycle()
     return state is com.ay.briefyou.brief.ai.ModelState.Ready
 }
 

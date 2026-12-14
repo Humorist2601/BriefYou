@@ -67,7 +67,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -126,7 +126,7 @@ fun SpeedSheet(onDismiss: () -> Unit) {
     // Picture-in-picture shows only the video: the sheet (its own window) closes.
     LaunchedEffect(VideoWindow.inPip) { if (VideoWindow.inPip) onDismiss() }
     val context = LocalContext.current
-    val s by BriefPlayer.state.collectAsState()
+    val s by BriefPlayer.state.collectAsStateWithLifecycle()
     // The shared speed sheet (read aloud's too); the player follows each step.
     com.ay.briefyou.brief.ui.SpeedSheet(
         title = stringResource(R.string.player_speed_title),
@@ -144,7 +144,7 @@ fun SleepTimerSheet(onDismiss: () -> Unit) {
     // Picture-in-picture shows only the video: the sheet (its own window) closes.
     LaunchedEffect(VideoWindow.inPip) { if (VideoWindow.inPip) onDismiss() }
     val haptic = LocalHapticFeedback.current
-    val s by BriefPlayer.state.collectAsState()
+    val s by BriefPlayer.state.collectAsStateWithLifecycle()
     ModalBottomSheet(shape = com.ay.briefyou.brief.ui.SheetShape, onDismissRequest = onDismiss, sheetState = com.ay.briefyou.brief.ui.rememberFullSheetState()) {
         // The app's sheet design: title, divider, then the choices.
         Column(

@@ -9,7 +9,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
@@ -67,13 +67,13 @@ fun BYAsyncImage(
                     .build()
         } // Brief You
     val painter = rememberAsyncImagePainter(model = request, imageLoader = imageLoader ?: coil3.SingletonImageLoader.get(context)) // Brief You
-    val loaded by painter.state.collectAsState() // Brief You
+    val loaded by painter.state.collectAsStateWithLifecycle() // Brief You
     if (fallback != null && loaded !is coil3.compose.AsyncImagePainter.State.Success) { // Brief You: the letter circle until the icon is there
         fallback()
     } else {
-        // Brief You: while it loads, the slot's colour breathes between two tones; the picture then fades in over it.
+        // Brief You: while it loads, soft colours bloom in and out of the slot like a photo developing; the picture then fades in over it.
         val resting = MaterialTheme.colorScheme.surfaceContainer
-        val raised = MaterialTheme.colorScheme.surfaceContainerHighest
+        val blooms = listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.secondary)
         val pulse =
             // Only while it is loading (a picture that failed stays still), and not with animations off or battery saver on.
             if (pulseWhileLoading && pulseMotionAllowed() &&
@@ -84,8 +84,8 @@ fun BYAsyncImage(
                     targetValue = 1f,
                     animationSpec =
                         androidx.compose.animation.core.infiniteRepeatable(
-                            androidx.compose.animation.core.tween(1100, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-                            androidx.compose.animation.core.RepeatMode.Reverse,
+                            androidx.compose.animation.core.tween(2200, easing = androidx.compose.animation.core.LinearEasing),
+                            androidx.compose.animation.core.RepeatMode.Restart,
                         ),
                     label = "picture pulse",
                 )
@@ -96,7 +96,7 @@ fun BYAsyncImage(
             contentScale = contentScale,
             modifier =
                 if (pulse != null) {
-                    modifier.breathingBackground(resting, raised, pulse)
+                    modifier.developingBackground(resting, blooms, pulse)
                 } else modifier.background(resting),
         )
     }
@@ -195,7 +195,7 @@ private val DefaultOnDraw: DrawScope.(ForwardingDrawInfo) -> Unit = { info ->
     }
 }
 
-/** False with animations switched off or battery saver on: the breathing then stays still. */
+/** False with animations switched off or battery saver on: the slot then stays a still colour. */
 @Composable
 private fun pulseMotionAllowed(): Boolean {
     val context = LocalContext.current
@@ -206,12 +206,36 @@ private fun pulseMotionAllowed(): Boolean {
     }
 }
 
-/** The slot's colour between [from] and [to] as [progress] moves; read while drawing, so only the drawing is redone. */
-private fun Modifier.breathingBackground(
-    from: androidx.compose.ui.graphics.Color,
-    to: androidx.compose.ui.graphics.Color,
+/**
+ * The slot's [base] colour with soft [blooms] of colour that swell and fade in turn, a third of a
+ * cycle apart, as [progress] (0..1, one cycle) moves. Read while drawing, so only the drawing is
+ * redone, never the layout.
+ */
+private fun Modifier.developingBackground(
+    base: androidx.compose.ui.graphics.Color,
+    blooms: List<androidx.compose.ui.graphics.Color>,
     progress: androidx.compose.runtime.State<Float>,
 ): Modifier =
     this.then(
-        Modifier.drawBehind { drawRect(androidx.compose.ui.graphics.lerp(from, to, progress.value)) }
+        Modifier.drawBehind {
+            drawRect(base)
+            // Where each bloom sits in the slot (share of width, height).
+            val spots = listOf(0.30f to 0.40f, 0.72f to 0.62f, 0.55f to 0.25f)
+            blooms.forEachIndexed { i, color ->
+                val phase = (progress.value + i / 3f) % 1f
+                val wave = 0.5f - 0.5f * kotlin.math.cos(2f * Math.PI.toFloat() * phase) // 0 → 1 → 0
+                val radius = kotlin.math.hypot(size.width, size.height) * 0.4f * (0.8f + 0.35f * wave)
+                val centre = androidx.compose.ui.geometry.Offset(size.width * spots[i].first, size.height * spots[i].second)
+                drawCircle(
+                    brush =
+                        androidx.compose.ui.graphics.Brush.radialGradient(
+                            colors = listOf(color.copy(alpha = 0.55f * wave), color.copy(alpha = 0f)),
+                            center = centre,
+                            radius = radius,
+                        ),
+                    radius = radius,
+                    center = centre,
+                )
+            }
+        }
     )
