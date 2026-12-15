@@ -4,14 +4,17 @@ import androidx.annotation.DrawableRes
 import com.ay.briefyou.brief.reading.extractReferer // Brief You
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.DefaultAlpha
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -31,6 +34,7 @@ import com.ay.briefyou.ui.ext.extractDomain
 
 val SIZE_1000 = Size(1000, 1000)
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun BYAsyncImage(
     modifier: Modifier = Modifier,
@@ -71,39 +75,48 @@ fun BYAsyncImage(
     if (fallback != null && loaded !is coil3.compose.AsyncImagePainter.State.Success) { // Brief You: the letter circle until the icon is there
         fallback()
     } else {
-        // Brief You: while it loads, soft glowing outlines ripple out from the middle of the slot; the picture then fades in over it.
+        // Brief You: while it loads, the app's shape-morphing loading indicator sits in the middle of the slot; the picture then fades in over it.
         val resting = MaterialTheme.colorScheme.surfaceContainer
-        val ringColours = listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.secondary)
         // Only while it is loading (a picture that failed stays still), and not with animations off or battery saver on.
         val waiting =
             pulseWhileLoading && pulseMotionAllowed() &&
                 (loaded is coil3.compose.AsyncImagePainter.State.Loading || loaded is coil3.compose.AsyncImagePainter.State.Empty)
-        // Nothing shows for the first 0.35 s, so a picture that arrives quickly never flashes the outlines; they fade away as it arrives.
+        // Nothing shows for the first 0.4 s, so a picture that arrives quickly never flashes the indicator; it fades away as the picture arrives.
         val visible =
             androidx.compose.animation.core.animateFloatAsState(
                 targetValue = if (waiting) 1f else 0f,
                 animationSpec =
-                    if (waiting) androidx.compose.animation.core.tween(500, delayMillis = 350)
-                    else androidx.compose.animation.core.tween(300),
-                label = "outline visibility",
+                    if (waiting) androidx.compose.animation.core.tween(400, delayMillis = 400)
+                    else androidx.compose.animation.core.tween(250),
+                label = "indicator visibility",
             )
-        val drawing = pulseWhileLoading && (waiting || visible.value > 0.001f)
-        val clock = androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-        if (drawing) {
-            androidx.compose.runtime.LaunchedEffect(Unit) {
-                val start = androidx.compose.runtime.withFrameNanos { it }
-                while (true) androidx.compose.runtime.withFrameNanos { clock.floatValue = (it - start) / 1_000_000_000f }
+        if (pulseWhileLoading) {
+            androidx.compose.foundation.layout.Box(modifier.background(resting)) {
+                Image(
+                    painter = painter,
+                    contentDescription = contentDescription,
+                    contentScale = contentScale,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                if (waiting || visible.value > 0.001f) {
+                    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.matchParentSize()) {
+                        // 46 dp, or less in a small slot.
+                        val side = minOf(46.dp, minOf(maxWidth, maxHeight) * 0.6f)
+                        androidx.compose.material3.LoadingIndicator(
+                            modifier =
+                                Modifier.align(Alignment.Center).size(side).graphicsLayer { alpha = visible.value },
+                        )
+                    }
+                }
             }
+        } else {
+            Image(
+                painter = painter,
+                contentDescription = contentDescription,
+                contentScale = contentScale,
+                modifier = modifier.background(resting),
+            )
         }
-        Image(
-            painter = painter,
-            contentDescription = contentDescription,
-            contentScale = contentScale,
-            modifier =
-                if (drawing) {
-                    modifier.rippleOutlines(resting, ringColours, clock, visible)
-                } else modifier.background(resting),
-        )
     }
 
     //    coil.compose.AsyncImage(
@@ -210,78 +223,3 @@ private fun pulseMotionAllowed(): Boolean {
         scale > 0f && !saving
     }
 }
-
-// The soft shapes the outlines morph between: a scalloped cookie, a clover, a pentagon and a circle (radius at an angle).
-private val OutlineShapes: List<(Float) -> Float> =
-    listOf(
-        { a -> (1f + 0.045f * kotlin.math.cos(9f * a)) / 1.045f },
-        { a -> (1f + 0.14f * kotlin.math.cos(4f * a)) / 1.14f },
-        { a -> (1f + 0.07f * kotlin.math.cos(5f * a)) / 1.07f },
-        { _ -> 1f },
-    )
-
-private fun smooth(x: Float): Float = x.coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
-
-/** The shape at [time] when morphing through [sequence], one shape every [per] seconds. */
-private fun morphed(time: Float, per: Float, sequence: IntArray): (Float) -> Float {
-    val u = time / per
-    val i = kotlin.math.floor(u).toInt()
-    val f = smooth(u - kotlin.math.floor(u))
-    val from = OutlineShapes[sequence[i.mod(sequence.size)]]
-    val to = OutlineShapes[sequence[(i + 1).mod(sequence.size)]]
-    return { a -> from(a) * (1f - f) + to(a) * f }
-}
-
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.outline(
-    shape: (Float) -> Float,
-    radius: Float,
-    turn: Float,
-): androidx.compose.ui.graphics.Path {
-    val path = androidx.compose.ui.graphics.Path()
-    val steps = 72
-    for (k in 0..steps) {
-        val a = k.toFloat() / steps * 2f * Math.PI.toFloat()
-        val r = shape(a) * radius
-        val x = center.x + r * kotlin.math.cos(a + turn)
-        val y = center.y + r * kotlin.math.sin(a + turn)
-        if (k == 0) path.moveTo(x, y) else path.lineTo(x, y)
-    }
-    path.close()
-    return path
-}
-
-/**
- * The slot's [base] colour with three soft outlines that ripple out from the middle, each a slowly
- * morphing and turning shape with a faint glow, and a small morphing core. [seconds] is the clock
- * and [visible] (0..1) fades the whole thing in and out. Read while drawing, so only the drawing is
- * redone, never the layout.
- */
-private fun Modifier.rippleOutlines(
-    base: androidx.compose.ui.graphics.Color,
-    colours: List<androidx.compose.ui.graphics.Color>,
-    seconds: androidx.compose.runtime.State<Float>,
-    visible: androidx.compose.runtime.State<Float>,
-): Modifier =
-    this.then(
-        Modifier.clipToBounds().drawBehind {
-            drawRect(base)
-            val t = seconds.value
-            val on = visible.value
-            val unit = size.minDimension / 190f
-            val round = androidx.compose.ui.graphics.StrokeJoin.Round
-            fun stroke(width: Float) = androidx.compose.ui.graphics.drawscope.Stroke(width = width * unit, join = round, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-            colours.forEachIndexed { k, colour ->
-                val c = ((t / 2.6f) + k / 3f) % 1f
-                val grow = 1f - (1f - c) * (1f - c) * (1f - c) // fast out, slow in
-                val radius = (18f + 110f * grow) * unit
-                val alpha = (1f - c) * (c / 0.15f).coerceAtMost(1f) * on
-                val path = outline(morphed(t * 0.45f + k, 1.3f, intArrayOf(1, 0, 2, 1)), radius, t * 0.3f + k * 1.7f)
-                // The glow: two wider, fainter strokes under the crisp line.
-                drawPath(path, colour.copy(alpha = alpha * 0.16f), style = stroke(8.5f - 5f * c))
-                drawPath(path, colour.copy(alpha = alpha * 0.28f), style = stroke(5f - 2.8f * c))
-                drawPath(path, colour.copy(alpha = alpha * 0.9f), style = stroke(2.4f - 1f * c))
-            }
-            val core = morphed(t, 1f, intArrayOf(0, 1, 2, 3))
-            drawPath(outline(core, 13f * unit * (1f + 0.06f * kotlin.math.sin(5f * t)), t * 1.1f), colours[0].copy(alpha = on))
-        }
-    )
