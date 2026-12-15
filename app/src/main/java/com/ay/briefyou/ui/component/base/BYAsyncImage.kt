@@ -4,8 +4,8 @@ import androidx.annotation.DrawableRes
 import com.ay.briefyou.brief.reading.extractReferer // Brief You
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -49,7 +49,7 @@ fun BYAsyncImage(
     val context = LocalContext.current // Brief You
     // Brief You: the request is made once per picture, not again on every recomposition of a row.
     val request =
-        androidx.compose.runtime.remember(context, data, placeholder, error, scale, precision, size) { // Brief You
+        androidx.compose.runtime.remember(context, data, placeholder, error, scale, precision, size, pulseWhileLoading) { // Brief You
                 ImageRequest.Builder(context) // Brief You
                     .apply {
                         // Brief You: a real address, not the bare host 
@@ -59,7 +59,7 @@ fun BYAsyncImage(
                     .apply {
                         if (placeholder != null) placeholder(placeholder)
                         if (error != null) error(error)
-                        crossfade(true)
+                        crossfade(if (pulseWhileLoading) 400 else 100)
                         scale(scale)
                         precision(precision)
                         size(size)
@@ -71,32 +71,37 @@ fun BYAsyncImage(
     if (fallback != null && loaded !is coil3.compose.AsyncImagePainter.State.Success) { // Brief You: the letter circle until the icon is there
         fallback()
     } else {
-        // Brief You: while it loads, soft colours bloom in and out of the slot like a photo developing; the picture then fades in over it.
+        // Brief You: while it loads, soft glowing outlines ripple out from the middle of the slot; the picture then fades in over it.
         val resting = MaterialTheme.colorScheme.surfaceContainer
-        val blooms = listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.secondary)
-        val pulse =
-            // Only while it is loading (a picture that failed stays still), and not with animations off or battery saver on.
-            if (pulseWhileLoading && pulseMotionAllowed() &&
+        val ringColours = listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.secondary)
+        // Only while it is loading (a picture that failed stays still), and not with animations off or battery saver on.
+        val waiting =
+            pulseWhileLoading && pulseMotionAllowed() &&
                 (loaded is coil3.compose.AsyncImagePainter.State.Loading || loaded is coil3.compose.AsyncImagePainter.State.Empty)
-            ) {
-                androidx.compose.animation.core.rememberInfiniteTransition(label = "picture pulse").animateFloat(
-                    initialValue = 0f,
-                    targetValue = 1f,
-                    animationSpec =
-                        androidx.compose.animation.core.infiniteRepeatable(
-                            androidx.compose.animation.core.tween(2200, easing = androidx.compose.animation.core.LinearEasing),
-                            androidx.compose.animation.core.RepeatMode.Restart,
-                        ),
-                    label = "picture pulse",
-                )
-            } else null
+        // Nothing shows for the first 0.35 s, so a picture that arrives quickly never flashes the outlines; they fade away as it arrives.
+        val visible =
+            androidx.compose.animation.core.animateFloatAsState(
+                targetValue = if (waiting) 1f else 0f,
+                animationSpec =
+                    if (waiting) androidx.compose.animation.core.tween(500, delayMillis = 350)
+                    else androidx.compose.animation.core.tween(300),
+                label = "outline visibility",
+            )
+        val drawing = pulseWhileLoading && (waiting || visible.value > 0.001f)
+        val clock = androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+        if (drawing) {
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                val start = androidx.compose.runtime.withFrameNanos { it }
+                while (true) androidx.compose.runtime.withFrameNanos { clock.floatValue = (it - start) / 1_000_000_000f }
+            }
+        }
         Image(
             painter = painter,
             contentDescription = contentDescription,
             contentScale = contentScale,
             modifier =
-                if (pulse != null) {
-                    modifier.developingBackground(resting, blooms, pulse)
+                if (drawing) {
+                    modifier.rippleOutlines(resting, ringColours, clock, visible)
                 } else modifier.background(resting),
         )
     }
@@ -206,36 +211,77 @@ private fun pulseMotionAllowed(): Boolean {
     }
 }
 
+// The soft shapes the outlines morph between: a scalloped cookie, a clover, a pentagon and a circle (radius at an angle).
+private val OutlineShapes: List<(Float) -> Float> =
+    listOf(
+        { a -> (1f + 0.045f * kotlin.math.cos(9f * a)) / 1.045f },
+        { a -> (1f + 0.14f * kotlin.math.cos(4f * a)) / 1.14f },
+        { a -> (1f + 0.07f * kotlin.math.cos(5f * a)) / 1.07f },
+        { _ -> 1f },
+    )
+
+private fun smooth(x: Float): Float = x.coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
+
+/** The shape at [time] when morphing through [sequence], one shape every [per] seconds. */
+private fun morphed(time: Float, per: Float, sequence: IntArray): (Float) -> Float {
+    val u = time / per
+    val i = kotlin.math.floor(u).toInt()
+    val f = smooth(u - kotlin.math.floor(u))
+    val from = OutlineShapes[sequence[i.mod(sequence.size)]]
+    val to = OutlineShapes[sequence[(i + 1).mod(sequence.size)]]
+    return { a -> from(a) * (1f - f) + to(a) * f }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.outline(
+    shape: (Float) -> Float,
+    radius: Float,
+    turn: Float,
+): androidx.compose.ui.graphics.Path {
+    val path = androidx.compose.ui.graphics.Path()
+    val steps = 72
+    for (k in 0..steps) {
+        val a = k.toFloat() / steps * 2f * Math.PI.toFloat()
+        val r = shape(a) * radius
+        val x = center.x + r * kotlin.math.cos(a + turn)
+        val y = center.y + r * kotlin.math.sin(a + turn)
+        if (k == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    }
+    path.close()
+    return path
+}
+
 /**
- * The slot's [base] colour with soft [blooms] of colour that swell and fade in turn, a third of a
- * cycle apart, as [progress] (0..1, one cycle) moves. Read while drawing, so only the drawing is
+ * The slot's [base] colour with three soft outlines that ripple out from the middle, each a slowly
+ * morphing and turning shape with a faint glow, and a small morphing core. [seconds] is the clock
+ * and [visible] (0..1) fades the whole thing in and out. Read while drawing, so only the drawing is
  * redone, never the layout.
  */
-private fun Modifier.developingBackground(
+private fun Modifier.rippleOutlines(
     base: androidx.compose.ui.graphics.Color,
-    blooms: List<androidx.compose.ui.graphics.Color>,
-    progress: androidx.compose.runtime.State<Float>,
+    colours: List<androidx.compose.ui.graphics.Color>,
+    seconds: androidx.compose.runtime.State<Float>,
+    visible: androidx.compose.runtime.State<Float>,
 ): Modifier =
     this.then(
-        Modifier.drawBehind {
+        Modifier.clipToBounds().drawBehind {
             drawRect(base)
-            // Where each bloom sits in the slot (share of width, height).
-            val spots = listOf(0.30f to 0.40f, 0.72f to 0.62f, 0.55f to 0.25f)
-            blooms.forEachIndexed { i, color ->
-                val phase = (progress.value + i / 3f) % 1f
-                val wave = 0.5f - 0.5f * kotlin.math.cos(2f * Math.PI.toFloat() * phase) // 0 → 1 → 0
-                val radius = kotlin.math.hypot(size.width, size.height) * 0.4f * (0.8f + 0.35f * wave)
-                val centre = androidx.compose.ui.geometry.Offset(size.width * spots[i].first, size.height * spots[i].second)
-                drawCircle(
-                    brush =
-                        androidx.compose.ui.graphics.Brush.radialGradient(
-                            colors = listOf(color.copy(alpha = 0.55f * wave), color.copy(alpha = 0f)),
-                            center = centre,
-                            radius = radius,
-                        ),
-                    radius = radius,
-                    center = centre,
-                )
+            val t = seconds.value
+            val on = visible.value
+            val unit = size.minDimension / 190f
+            val round = androidx.compose.ui.graphics.StrokeJoin.Round
+            fun stroke(width: Float) = androidx.compose.ui.graphics.drawscope.Stroke(width = width * unit, join = round, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            colours.forEachIndexed { k, colour ->
+                val c = ((t / 2.6f) + k / 3f) % 1f
+                val grow = 1f - (1f - c) * (1f - c) * (1f - c) // fast out, slow in
+                val radius = (18f + 110f * grow) * unit
+                val alpha = (1f - c) * (c / 0.15f).coerceAtMost(1f) * on
+                val path = outline(morphed(t * 0.45f + k, 1.3f, intArrayOf(1, 0, 2, 1)), radius, t * 0.3f + k * 1.7f)
+                // The glow: two wider, fainter strokes under the crisp line.
+                drawPath(path, colour.copy(alpha = alpha * 0.16f), style = stroke(8.5f - 5f * c))
+                drawPath(path, colour.copy(alpha = alpha * 0.28f), style = stroke(5f - 2.8f * c))
+                drawPath(path, colour.copy(alpha = alpha * 0.9f), style = stroke(2.4f - 1f * c))
             }
+            val core = morphed(t, 1f, intArrayOf(0, 1, 2, 3))
+            drawPath(outline(core, 13f * unit * (1f + 0.06f * kotlin.math.sin(5f * t)), t * 1.1f), colours[0].copy(alpha = on))
         }
     )
