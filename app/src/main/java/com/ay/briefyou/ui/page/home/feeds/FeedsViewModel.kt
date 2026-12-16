@@ -164,13 +164,6 @@ class FeedsViewModel @Inject constructor(
         }
     }
 
-    private val newSince = MutableStateFlow(0L)
-
-    /** Brief You: how many unread articles came out after [since] (milliseconds); the hero card's "new since you last opened". */
-    fun setNewSince(since: Long) {
-        newSince.value = since
-    }
-
     private val todayStart = MutableStateFlow(startOfToday())
 
     private fun startOfToday(): Long =
@@ -198,14 +191,6 @@ class FeedsViewModel @Inject constructor(
             .combine(todayStart) { account, since -> (account.id ?: -1) to since }
             .flatMapLatest { (id, since) -> articleDao.countSincePerFeed(id, since).debounce(500) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    @OptIn(kotlinx.coroutines.FlowPreview::class)
-    val newSinceOpen: StateFlow<Int> =
-        accountFlow
-            .filterNotNull()
-            .combine(newSince) { account, since -> (account.id ?: -1) to since }
-            .flatMapLatest { (id, since) -> if (since <= 0L) kotlinx.coroutines.flow.flowOf(0) else articleDao.countUnreadSince(id, since).debounce(500) }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     init {
         viewModelScope.launch {
@@ -280,62 +265,6 @@ class FeedsViewModel @Inject constructor(
                 }
         }
     }
-
-//    @OptIn(ExperimentalCoroutinesApi::class)
-//    fun pullFeeds(filterState: FilterState, hideEmptyGroups: Boolean) {
-//        val isStarred = filterState.filter.isStarred()
-//        val isUnread = filterState.filter.isUnread()
-//        _feedsUiState.update {
-//            val important = rssService.get().pullImportant(isStarred, isUnread)
-//            it.copy(
-////                importantSum = important
-////                    .mapLatest {
-////                        (it["sum"] ?: 0).run {
-////                            androidStringsHelper.getQuantityString(
-////                                when {
-////                                    isStarred -> R.plurals.starred_desc
-////                                    isUnread -> R.plurals.unread_desc
-////                                    else -> R.plurals.all_desc
-////                                },
-////                                this,
-////                                this
-////                            )
-////                        }
-////                    }.flowOn(defaultDispatcher),
-//                groupWithFeedList = combine(
-//                    important,
-//                    rssService.get().pullFeeds()
-//                ) { importantMap, groupWithFeedList ->
-//                    val groupIterator = groupWithFeedList.iterator()
-//                    while (groupIterator.hasNext()) {
-//                        val groupWithFeed = groupIterator.next()
-//                        val groupImportant = importantMap[groupWithFeed.group.id] ?: 0
-//                        if (hideEmptyGroups && (isStarred || isUnread) && groupImportant == 0) {
-//                            groupIterator.remove()
-//                            continue
-//                        }
-//                        groupWithFeed.group.important = groupImportant
-//                        val feedIterator = groupWithFeed.feeds.iterator()
-//                        while (feedIterator.hasNext()) {
-//                            val feed = feedIterator.next()
-//                            val feedImportant = importantMap[feed.id] ?: 0
-//                            groupWithFeed.group.feeds++
-//                            if (hideEmptyGroups && (isStarred || isUnread) && feedImportant == 0) {
-//                                feedIterator.remove()
-//                                continue
-//                            }
-//                            feed.important = feedImportant
-//                        }
-//                    }
-//                    groupWithFeedList
-//                }.mapLatest { list ->
-//                    list.filter { (group, feeds) ->
-//                        group.id != feedsUiState.value.account?.id?.getDefaultGroupId() || feeds.isNotEmpty()
-//                    }
-//                }.flowOn(defaultDispatcher),
-//            )
-//        }
-//    }
 }
 
 data class FeedsUiState(

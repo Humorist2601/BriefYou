@@ -7,7 +7,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -67,8 +67,8 @@ fun BriefReadingTheme(viewModel: ArticleListReaderViewModel, content: @Composabl
     val context = LocalContext.current
     // Read on the main thread (collectAsStateValue reads on a background thread, so a new article
     // reached the colours a frame or more after the page).
-    val readingUiState by viewModel.readingUiState.collectAsState()
-    val readerState by viewModel.readerStateStateFlow.collectAsState()
+    val readingUiState by viewModel.readingUiState.collectAsStateWithLifecycle()
+    val readerState by viewModel.readerStateStateFlow.collectAsStateWithLifecycle()
     val article = readingUiState.articleWithFeed?.article
     val html = readerState.content.text
     val pictureUrl =

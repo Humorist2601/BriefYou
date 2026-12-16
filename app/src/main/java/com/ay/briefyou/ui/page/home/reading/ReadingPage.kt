@@ -34,7 +34,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState // Brief You
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -85,8 +85,8 @@ fun ReadingPage(
     val isPullToSwitchArticleEnabled = LocalPullToSwitchArticle.current.value
     // Brief You: read on the main thread, so a new article is on the page in the frame it is set
     // (collectAsStateValue reads on a background thread: a frame or more later).
-    val readingUiState = viewModel.readingUiState.collectAsState().value // Brief You
-    val readerState = viewModel.readerStateStateFlow.collectAsState().value // Brief You
+    val readingUiState = viewModel.readingUiState.collectAsStateWithLifecycle().value // Brief You
+    val readerState = viewModel.readerStateStateFlow.collectAsStateWithLifecycle().value // Brief You
     val boldCharacters = LocalReadingBoldCharacters.current
     val coroutineScope = rememberCoroutineScope()
 
@@ -328,9 +328,7 @@ fun ReadingPage(
                     it,
                     onSuccess = { context.showToast(context.getString(R.string.image_saved)) },
                     onFailure = {
-                        // FIXME: crash the app for error report
-                        th ->
-                        throw th
+                        context.showToast(context.getString(R.string.image_save_failed))
                     },
                 )
             },

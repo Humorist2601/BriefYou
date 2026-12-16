@@ -62,13 +62,15 @@ constructor(
 
     suspend fun getAccountById(accountId: Int): Account? = accountDao.queryById(accountId)
 
-    fun getCurrentAccount(): Account = runBlocking {
-        currentAccountFlow.first { it != null } as Account
-    }
+    // The values are kept in memory by the two flows above; only the very first call at start-up,
+    // before they have loaded, has to wait.
+    fun getCurrentAccount(): Account =
+        currentAccountFlow.value
+            ?: runBlocking { currentAccountFlow.first { it != null } as Account }
 
-    fun getCurrentAccountId(): Int = runBlocking {
-        currentAccountIdFlow.first { it != null } as Int
-    }
+    fun getCurrentAccountId(): Int =
+        currentAccountIdFlow.value
+            ?: runBlocking { currentAccountIdFlow.first { it != null } as Int }
 
     /** Whether an account's server, or one of its feeds, is on the home network (Android 17 asks first). */
     suspend fun usesLocalNetwork(): Boolean =

@@ -6,6 +6,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -30,12 +31,25 @@ constructor(
         val deferredList =
             withContext(Dispatchers.IO) {
                 val rssService = rssService.get()
-                val articleList = rssService.queryUnreadFullContentArticles()
-                articleList.map {
-                    async { semaphore.withPermit { cacheHelper.checkOrFetchFullContent(it) } }
+                // 50 articles at a time, so a large backlog is never held in memory at once
+                val results = mutableListOf<Deferred<Boolean>>()
+                var offset = 0
+                while (true) {
+                    val batch = rssService.queryUnreadFullContentArticles(BATCH_SIZE, offset)
+                    if (batch.isEmpty()) break
+                    batch.mapTo(results) {
+                        async { semaphore.withPermit { cacheHelper.checkOrFetchFullContent(it) } }
+                    }
+                    results.awaitAll()
+                    offset += BATCH_SIZE
                 }
+                results
             }
 
         return if (deferredList.awaitAll().any { !it }) Result.retry() else Result.success()
+    }
+
+    private companion object {
+        const val BATCH_SIZE = 50
     }
 }

@@ -4,14 +4,17 @@ import androidx.annotation.DrawableRes
 import com.ay.briefyou.brief.reading.extractReferer // Brief You
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.DefaultAlpha
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -31,6 +34,7 @@ import com.ay.briefyou.ui.ext.extractDomain
 
 val SIZE_1000 = Size(1000, 1000)
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun BYAsyncImage(
     modifier: Modifier = Modifier,
@@ -49,7 +53,7 @@ fun BYAsyncImage(
     val context = LocalContext.current // Brief You
     // Brief You: the request is made once per picture, not again on every recomposition of a row.
     val request =
-        androidx.compose.runtime.remember(context, data, placeholder, error, scale, precision, size) { // Brief You
+        androidx.compose.runtime.remember(context, data, placeholder, error, scale, precision, size, pulseWhileLoading) { // Brief You
                 ImageRequest.Builder(context) // Brief You
                     .apply {
                         // Brief You: a real address, not the bare host 
@@ -59,7 +63,7 @@ fun BYAsyncImage(
                     .apply {
                         if (placeholder != null) placeholder(placeholder)
                         if (error != null) error(error)
-                        crossfade(true)
+                        crossfade(if (pulseWhileLoading) 400 else 100)
                         scale(scale)
                         precision(precision)
                         size(size)
@@ -67,38 +71,52 @@ fun BYAsyncImage(
                     .build()
         } // Brief You
     val painter = rememberAsyncImagePainter(model = request, imageLoader = imageLoader ?: coil3.SingletonImageLoader.get(context)) // Brief You
-    val loaded by painter.state.collectAsState() // Brief You
+    val loaded by painter.state.collectAsStateWithLifecycle() // Brief You
     if (fallback != null && loaded !is coil3.compose.AsyncImagePainter.State.Success) { // Brief You: the letter circle until the icon is there
         fallback()
     } else {
-        // Brief You: while it loads, the slot's colour breathes between two tones; the picture then fades in over it.
+        // Brief You: while it loads, the app's shape-morphing loading indicator sits in the middle of the slot; the picture then fades in over it.
         val resting = MaterialTheme.colorScheme.surfaceContainer
-        val raised = MaterialTheme.colorScheme.surfaceContainerHighest
-        val pulse =
-            // Only while it is loading (a picture that failed stays still), and not with animations off or battery saver on.
-            if (pulseWhileLoading && pulseMotionAllowed() &&
+        // Only while it is loading (a picture that failed stays still), and not with animations off or battery saver on.
+        val waiting =
+            pulseWhileLoading && pulseMotionAllowed() &&
                 (loaded is coil3.compose.AsyncImagePainter.State.Loading || loaded is coil3.compose.AsyncImagePainter.State.Empty)
-            ) {
-                androidx.compose.animation.core.rememberInfiniteTransition(label = "picture pulse").animateFloat(
-                    initialValue = 0f,
-                    targetValue = 1f,
-                    animationSpec =
-                        androidx.compose.animation.core.infiniteRepeatable(
-                            androidx.compose.animation.core.tween(1100, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-                            androidx.compose.animation.core.RepeatMode.Reverse,
-                        ),
-                    label = "picture pulse",
+        // Nothing shows for the first 0.4 s, so a picture that arrives quickly never flashes the indicator; it fades away as the picture arrives.
+        val visible =
+            androidx.compose.animation.core.animateFloatAsState(
+                targetValue = if (waiting) 1f else 0f,
+                animationSpec =
+                    if (waiting) androidx.compose.animation.core.tween(400, delayMillis = 400)
+                    else androidx.compose.animation.core.tween(250),
+                label = "indicator visibility",
+            )
+        if (pulseWhileLoading) {
+            androidx.compose.foundation.layout.Box(modifier.background(resting)) {
+                Image(
+                    painter = painter,
+                    contentDescription = contentDescription,
+                    contentScale = contentScale,
+                    modifier = Modifier.fillMaxSize(),
                 )
-            } else null
-        Image(
-            painter = painter,
-            contentDescription = contentDescription,
-            contentScale = contentScale,
-            modifier =
-                if (pulse != null) {
-                    modifier.breathingBackground(resting, raised, pulse)
-                } else modifier.background(resting),
-        )
+                if (waiting || visible.value > 0.001f) {
+                    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.matchParentSize()) {
+                        // 46 dp, or less in a small slot.
+                        val side = minOf(46.dp, minOf(maxWidth, maxHeight) * 0.6f)
+                        androidx.compose.material3.LoadingIndicator(
+                            modifier =
+                                Modifier.align(Alignment.Center).size(side).graphicsLayer { alpha = visible.value },
+                        )
+                    }
+                }
+            }
+        } else {
+            Image(
+                painter = painter,
+                contentDescription = contentDescription,
+                contentScale = contentScale,
+                modifier = modifier.background(resting),
+            )
+        }
     }
 
     //    coil.compose.AsyncImage(
@@ -195,7 +213,7 @@ private val DefaultOnDraw: DrawScope.(ForwardingDrawInfo) -> Unit = { info ->
     }
 }
 
-/** False with animations switched off or battery saver on: the breathing then stays still. */
+/** False with animations switched off or battery saver on: the slot then stays a still colour. */
 @Composable
 private fun pulseMotionAllowed(): Boolean {
     val context = LocalContext.current
@@ -205,13 +223,3 @@ private fun pulseMotionAllowed(): Boolean {
         scale > 0f && !saving
     }
 }
-
-/** The slot's colour between [from] and [to] as [progress] moves; read while drawing, so only the drawing is redone. */
-private fun Modifier.breathingBackground(
-    from: androidx.compose.ui.graphics.Color,
-    to: androidx.compose.ui.graphics.Color,
-    progress: androidx.compose.runtime.State<Float>,
-): Modifier =
-    this.then(
-        Modifier.drawBehind { drawRect(androidx.compose.ui.graphics.lerp(from, to, progress.value)) }
-    )

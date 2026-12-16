@@ -119,6 +119,8 @@ class AndroidApp : Application(), Configuration.Provider {
         // Brief You: AI summaries are no longer saved; remove any an older version saved.
         applicationScope.launch(ioDispatcher) {
             runCatching { java.io.File(filesDir, "ai_cache").deleteRecursively() }
+            // Brief You: Home's "when you last left" (the removed "new since you last opened" state) is no longer kept.
+            runCatching { deleteSharedPreferences("brief_home") }
         }
         SingletonImageLoader.setSafe { imageLoader } // Brief You: Coil 3 (the app's loader, made by Hilt)
         // Brief You: offline copies of starred articles follow the stars (from anywhere: a tap,

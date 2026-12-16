@@ -12,20 +12,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 
-/** Small readings for the Home hero card. */
-object HeroSignals {
-    private const val FILE = "brief_home"
-    private const val KEY = "last_seen"
-
-    /** When Home was last left (milliseconds), 0 before the first time. */
-    fun lastSeen(context: Context): Long =
-        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getLong(KEY, 0L)
-
-    fun markSeen(context: Context) {
-        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putLong(KEY, System.currentTimeMillis()).apply()
-    }
-}
-
 /** Whether the phone has a working internet connection, kept up to date while shown. */
 @Composable
 fun rememberOnline(): Boolean {

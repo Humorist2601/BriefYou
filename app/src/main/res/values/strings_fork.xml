@@ -705,12 +705,6 @@
     </plurals>
     <string name="hero_first_sync">first sync</string>
     <string name="hero_first_sync_desc">getting your articles…</string>
-    <string name="hero_new">new</string>
-    <string name="hero_new_desc">since you last opened</string>
-    <string name="hero_new_overnight">overnight</string>
-    <string name="hero_new_morning">since this morning</string>
-    <string name="hero_new_yesterday">since yesterday</string>
-    <string name="hero_new_since_day">since %1$s</string>
     <string name="hero_watched_more">%1$s +%2$d</string>
     <plurals name="hero_failed_feeds">
         <item quantity="one">%1$s couldn’t update</item>
@@ -982,4 +976,5 @@
     <string name="triage_signoff_afternoon">Keep the good day going</string>
     <string name="triage_signoff_evening">Nice work today</string>
     <string name="triage_signoff_night">Done for tonight</string>
+    <string name="image_save_failed">Couldn\'t save the picture</string>
 </resources>

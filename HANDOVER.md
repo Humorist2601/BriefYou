@@ -555,6 +555,7 @@ together as one batch (with the log additions below). Tick off here as done.
   redesign.
 - P11. **Home groups:** an expanded group composes all its feeds at once; `itemsIndexed` has no key.
   Fixing means flat lazy rows instead of the joined card (changes its structure).
+- **Resolved 13 December 2026: the hero's "new since you last opened" state was removed, so the two counts can no longer differ. The note below is history.**
 - **Hero "New" count and the notification count differ** (30 November 2026; agreed to fix, as its own
   item, not in the P1–P7 batch because it changes what the hero shows). Today the hero counts
   unread articles whose *published date* is after the last time Home was left (all feeds, drops an

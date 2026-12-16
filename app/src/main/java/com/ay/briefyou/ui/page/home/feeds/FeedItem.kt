@@ -18,7 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -136,7 +136,7 @@ fun FeedItem(
     onLongClick: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
-    val failures by com.ay.briefyou.brief.feeds.FeedFailures.flagged.collectAsState() // Brief You
+    val failures by com.ay.briefyou.brief.feeds.FeedFailures.flagged.collectAsStateWithLifecycle() // Brief You
     BYExtensibleVisibility(visible = isExpanded()) {
         FeedItemImpl(
             feed = feed,

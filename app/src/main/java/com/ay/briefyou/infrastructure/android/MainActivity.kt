@@ -7,7 +7,6 @@ import android.Manifest
 import androidx.lifecycle.lifecycleScope
 import com.ay.briefyou.brief.app.LocalNetwork
 import android.content.Intent
-import android.database.CursorWindow
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
@@ -29,7 +28,6 @@ import androidx.profileinstaller.ProfileInstallerInitializer
 import androidx.work.WorkManager
 import coil3.ImageLoader // Brief You: Coil 3
 import dagger.hilt.android.AndroidEntryPoint
-import java.lang.reflect.Field
 import javax.inject.Inject
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -77,15 +75,6 @@ class MainActivity : AppCompatActivity() {
         // Set the language
         if (Build.VERSION.SDK_INT < 33) {
             LanguagesPreference.fromValue(languages).let { LanguagesPreference.setLocale(it) }
-        }
-
-        // Workaround: increase the cursor window size
-        try {
-            val field: Field = CursorWindow::class.java.getDeclaredField("sCursorWindowSize")
-            field.isAccessible = true
-            field.set(null, 100 * 1024 * 1024) // 100MB is the new cursor window size
-        } catch (e: Exception) {
-            Log.e("RLog", "Unable to increase cursor window size: ${e.printStackTrace()}")
         }
 
         val requestPermissionLauncher =

@@ -64,7 +64,7 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.Text
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
@@ -100,7 +100,7 @@ fun SettingsPage(
     val skipVersion = LocalSkipVersionNumber.current
     val currentVersion by remember { mutableStateOf(context.getCurrentVersion()) }
     val updateAvailable = newVersion.whetherNeedUpdate(currentVersion, skipVersion)
-    val modelState by aiViewModel.modelState.collectAsState()
+    val modelState by aiViewModel.modelState.collectAsStateWithLifecycle()
     val modelMissing = modelState is ModelState.Missing || modelState is ModelState.ImportFailed
     val notificationsBlocked = !NotificationManagerCompat.from(context).areNotificationsEnabled()
     val darkTheme = LocalDarkTheme.current
@@ -116,10 +116,10 @@ fun SettingsPage(
                 }
             )
 
-    val counts by liveViewModel.feedCounts.collectAsState()
-    val accountCount by liveViewModel.accountCount.collectAsState()
-    val muted by liveViewModel.filters.mutedKeywords.collectAsState()
-    val hideDupes by liveViewModel.filters.hideDuplicates.collectAsState()
+    val counts by liveViewModel.feedCounts.collectAsStateWithLifecycle()
+    val accountCount by liveViewModel.accountCount.collectAsStateWithLifecycle()
+    val muted by liveViewModel.filters.mutedKeywords.collectAsStateWithLifecycle()
+    val hideDupes by liveViewModel.filters.hideDuplicates.collectAsStateWithLifecycle()
     val statsData = com.ay.briefyou.brief.stats.ReadingStats.data
     LaunchedEffect(Unit) { com.ay.briefyou.brief.stats.ReadingStats.load(context) }
     val weekMinutes = run {

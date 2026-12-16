@@ -69,12 +69,17 @@ object ImagePlaceholders {
     position: absolute;
     left: 50%;
     top: 50%;
-    width: 44px;
-    height: 44px;
-    margin: -22px 0 0 -22px;
+    width: 40px;
+    height: 40px;
+    margin: -20px 0 0 -20px;
     transform-origin: 50% 50%;
-    animation: brief-turn $duration cubic-bezier(0.3, 0, 0, 1) infinite;
+    /* Hidden for the first 0.4 s, so a picture that arrives quickly never flashes the indicator. */
+    animation: brief-turn $duration cubic-bezier(0.3, 0, 0, 1) infinite, brief-appear 0.4s ease 0.4s backwards;
     transition: opacity 0.2s ease;
+}
+@keyframes brief-appear {
+    from { opacity: 0; }
+    to { opacity: 1; }
 }
 .brief-spin path {
     fill: $indicator;
@@ -96,27 +101,8 @@ $keyframes
 .brief-box.brief-loaded > .brief-spin {
     opacity: 0;
 }
-/* Pictures breathe softly while they load, like the app's other pictures (the turning shape is not shown). */
-.brief-spin {
-    display: none !important;
-}
-.brief-box:not(.brief-loaded)::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: $indicator;
-    opacity: 0.06;
-    animation: brief-breathe 2.2s ease-in-out infinite alternate;
-}
-.brief-scrolling .brief-box::before {
-    animation-play-state: paused;
-}
 @media (prefers-reduced-motion: reduce) {
-    .brief-box:not(.brief-loaded)::before { animation: none; opacity: 0.1; }
-}
-@keyframes brief-breathe {
-    from { opacity: 0.05; }
-    to { opacity: 0.16; }
+    .brief-spin, .brief-spin path { animation: none; }
 }
 .brief-box > img {
     display: block !important;

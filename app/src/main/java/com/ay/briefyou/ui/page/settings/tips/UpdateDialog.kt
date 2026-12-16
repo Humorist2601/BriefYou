@@ -23,7 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -67,7 +67,7 @@ fun UpdateDialog(
 
     // Brief You: the update downloads in the background, like the AI model; then Install.
     val newVersionDownloadUrl = LocalNewVersionDownloadUrl.current // Brief You
-    val downloadingState = androidx.compose.runtime.remember(context) { com.ay.briefyou.brief.update.UpdateDownload.state(context) }.collectAsState(initial = com.ay.briefyou.brief.update.UpdateDownload.State.Idle).value // Brief You
+    val downloadingState = androidx.compose.runtime.remember(context) { com.ay.briefyou.brief.update.UpdateDownload.state(context) }.collectAsStateWithLifecycle(initialValue = com.ay.briefyou.brief.update.UpdateDownload.State.Idle).value // Brief You
 
     BYDialog(
         visible = updateUiState.updateDialogVisible,

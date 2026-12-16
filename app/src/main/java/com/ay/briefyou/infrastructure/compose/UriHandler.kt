@@ -42,6 +42,8 @@ internal class AppUriHandler(
         with(context) {
             if (url.isNotBlank()) {
                 val uri = url.trim { it.isWhitespace() || it == '\n' }.toUri()
+                // Only web, mail, phone and message links are opened; anything else (intent:, file:, app schemes) is ignored.
+                if (uri.scheme?.lowercase() !in setOf("http", "https", "mailto", "tel", "sms")) return
                 val intent = Intent(Intent.ACTION_VIEW, uri)
                 val customTabsIntent = CustomTabsIntent.Builder().setShowTitle(true).build()
                 try {

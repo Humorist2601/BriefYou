@@ -48,7 +48,7 @@ constructor(
                 val logFile = File(logDir, "$timestamp.log")
                 logFile.writeText(throwable.stackTraceToString())
             } catch (e: Exception) {
-                e.printStackTrace()
+                android.util.Log.e("SyncLogger", "Could not write the sync log", e)
             }
         }
     }

@@ -516,6 +516,6 @@ abstract class AbstractRssRepository(
         }
     }
 
-    suspend fun queryUnreadFullContentArticles() =
-        articleDao.queryUnreadFullContentArticles(accountService.getCurrentAccountId())
+    suspend fun queryUnreadFullContentArticles(limit: Int, offset: Int) =
+        articleDao.queryUnreadFullContentArticles(accountService.getCurrentAccountId(), limit, offset)
 }

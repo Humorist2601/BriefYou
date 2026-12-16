@@ -716,10 +716,14 @@ interface ArticleDao {
         WHERE f.accountId = :accountId
         AND f.isFullContent = 1
         AND a.isUnread = 1
+        ORDER BY a.date DESC
+        LIMIT :limit OFFSET :offset
         """
     )
     suspend fun queryUnreadFullContentArticles(
         accountId: Int,
+        limit: Int,
+        offset: Int,
     ): List<Article>
 
     @Transaction
@@ -1036,10 +1040,6 @@ interface ArticleDao {
         """
     )
     fun queryUnreadTotalOfGroup(groupId: String): kotlinx.coroutines.flow.Flow<Int>
-
-    /** Brief You: unread articles published after [since] (milliseconds): "new since you last opened". */
-    @Query("SELECT COUNT(*) FROM article WHERE accountId = :accountId AND isUnread = 1 AND date > :since")
-    fun countUnreadSince(accountId: Int, since: Long): kotlinx.coroutines.flow.Flow<Int>
 }
 
 /** The oldest unread article (see [ArticleDao.queryOldestUnread]). */

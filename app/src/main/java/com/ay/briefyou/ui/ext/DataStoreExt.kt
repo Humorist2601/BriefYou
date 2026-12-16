@@ -82,7 +82,6 @@ fun <T> DataStore<Preferences>.get(key: String): T? {
             .catch { exception ->
                 if (exception is IOException) {
                     Log.e("RLog", "Get data store error $exception")
-                    exception.printStackTrace()
                     emit(emptyPreferences())
                 } else {
                     throw exception

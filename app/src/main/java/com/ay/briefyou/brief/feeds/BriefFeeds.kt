@@ -19,7 +19,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -163,8 +163,8 @@ fun BriefFeedsPages(
             val pageFilter = filters[page]
             // Each page has its own list and count line, so a page never shows another filter's
             // groups, even for a moment while swiping.
-            val pageGroups by lists.groups(pageFilter).collectAsState()
-            val pageSum by lists.importantSum(pageFilter).collectAsState()
+            val pageGroups by lists.groups(pageFilter).collectAsStateWithLifecycle()
+            val pageSum by lists.importantSum(pageFilter).collectAsStateWithLifecycle()
             Box(
                 modifier =
                     Modifier.fillMaxSize().graphicsLayer {
