@@ -106,12 +106,6 @@ fun ReadingPage(
 
     var showTopDivider by remember { mutableStateOf(false) }
 
-    //    LaunchedEffect(readerState.listIndex) {
-    //        readerState.listIndex?.let {
-    //            navController.previousBackStackEntry?.savedStateHandle?.set("articleIndex", it)
-    //        }
-    //    }
-
     var bringToTop by remember { mutableStateOf(false) }
 
     Scaffold(

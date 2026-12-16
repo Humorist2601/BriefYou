@@ -179,26 +179,6 @@ fun AppEntry(backStack: NavBackStack<NavKey>) {
                             }
                         }
                     }
-                    //                    is Route.Reading -> {
-                    //                        NavEntry(key) {
-                    //                            val articleId = key.articleId
-                    //
-                    //                            val readingViewModel: ReadingViewModel =
-                    //                                hiltViewModel<
-                    //                                    ReadingViewModel,
-                    //                                    ReadingViewModel.ReadingViewModelFactory,
-                    //                                > { factory ->
-                    //                                    factory.create(articleId.toString(), null)
-                    //                                }
-                    //
-                    //                            ReadingPage(
-                    //                                readingViewModel = readingViewModel,
-                    //                                onBack = onBack,
-                    //                                onNavigateToStylePage = {
-                    // backStack.add(Route.ReadingPageStyle) },
-                    //                            )
-                    //                        }
-                    //                    }
                     Route.Startup -> {
                         NavEntry(key) {
                             // Brief You: the tour, with the original agreement on its last page

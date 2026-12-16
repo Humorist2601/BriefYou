@@ -165,7 +165,6 @@ constructor(
         // TODO: When users need to subscribe to multiple feeds continuously, this makes them
         // uncomfortable.
         //  It is necessary to make syncWork support synchronizing individual specified feeds.
-        // super.doSyncOneTime()
     }
 
     override suspend fun addGroup(destFeed: Feed?, newGroupName: String): String {
@@ -314,16 +313,6 @@ constructor(
 
             val localItemIds = localAllItems.map { it.id.dollarLast() }.toSet()
 
-            //            launch {
-            //                val toBeStarredRemote = localStarredIds - remoteStarredIds.await()
-            //                if (toBeStarredRemote.isNotEmpty()) {
-            //                    googleReaderAPI.editTag(
-            //                        itemIds = toBeStarredRemote.toList(),
-            //                        mark = GoogleReaderAPI.Stream.Starred.tag,
-            //                    )
-            //                }
-            //            }
-
             launch {
                 val toBeStarredLocal =
                     (localItemIds - localStarredIds)
@@ -378,16 +367,6 @@ constructor(
             }
 
             //
-            //            launch {
-            //                val toBeReadRemote = localReadIds.intersect(remoteUnreadIds.await())
-            //                if (toBeReadRemote.isNotEmpty()) {
-            //                    googleReaderAPI.editTag(
-            //                        itemIds = toBeReadRemote.toList(),
-            //                        mark = GoogleReaderAPI.Stream.Read.tag,
-            //                    )
-            //                }
-            //            }
-
             // 2. Fetch folder and subscription list
             val groupWithFeedsMap = async {
                 val subscriptionList = googleReaderAPI.getSubscriptionList()
@@ -520,7 +499,6 @@ constructor(
             //                    context.showToast(e.message) todo: find a good way to
             // notice user
             // the error
-            //                }
             ListenableWorker.Result.retry()
         }
     }
@@ -717,9 +695,6 @@ constructor(
                                 shortDescription =
                                     Readability.parseToText(it.summary?.content, findArticleURL(it))
                                         .take(280),
-                                //                        fullContent = it.summary?.content
-                                // ?:
-                                // "",
                                 img = rssHelper.findThumbnail(it.summary?.content),
                                 link = findArticleURL(it),
                                 feedId =

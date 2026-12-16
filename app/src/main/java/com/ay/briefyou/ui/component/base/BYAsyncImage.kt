@@ -118,35 +118,6 @@ fun BYAsyncImage(
             )
         }
     }
-
-    //    coil.compose.AsyncImage(
-    //        modifier = modifier,
-    //        model = ImageRequest
-    //            .Builder(LocalContext.current)
-    //            .data(data)
-    //            .crossfade(true)
-    //            .scale(scale)
-    //            .precision(precision)
-    //            .size(size)
-    //            .build(),
-    //        contentDescription = contentDescription,
-    //        contentScale = contentScale,
-    //        imageLoader = LocalImageLoader.current,
-    //        placeholder = placeholder?.run {
-    //            forwardingPainter(
-    //                painter = painterResource(this),
-    //                colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurfaceVariant),
-    //                alpha = 0.1f,
-    //            )
-    //        },
-    //        error = error?.run {
-    //            forwardingPainter(
-    //                painter = painterResource(this),
-    //                colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurfaceVariant),
-    //                alpha = 0.1f,
-    //            )
-    //        },
-    //    )
 }
 
 // From: https://gist.github.com/colinrtwhite/c2966e0b8584b4cdf0a5b05786b20ae1

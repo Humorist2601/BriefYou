@@ -61,7 +61,6 @@ class AppService @Inject constructor(
             // The Nightly release keeps one tag; its name and file carry the build number.
             val latestAssetName = latest.assets?.firstOrNull { it.name?.endsWith(".apk") == true }?.name
             val latestVersion = (if (nightly) (latest.name ?: latestAssetName) else latest.tag_name).toVersion()
-//            val latestVersion = "1.0.0".toVersion()
             val latestLog = latest.body ?: ""
             val latestPublishDate = latest.published_at ?: latest.created_at ?: ""
             val latestAsset = latest.assets?.firstOrNull { it.name?.endsWith(".apk") == true } ?: latest.assets?.firstOrNull() // Brief You: the APK, not just the first file

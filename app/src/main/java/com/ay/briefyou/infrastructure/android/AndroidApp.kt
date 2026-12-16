@@ -47,10 +47,6 @@ class AndroidApp : Application(), Configuration.Provider {
      *
      * Install Conscrypt to handle TLSv1.3 pre Android10.
      */
-    init {
-        // Cancel TLSv1.3 support pre Android10
-        // Security.insertProviderAt(Conscrypt.newProvider(), 1)
-    }
 
     @Inject lateinit var androidDatabase: AndroidDatabase
 

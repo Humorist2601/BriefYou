@@ -319,9 +319,6 @@ constructor(
             ListenableWorker.Result.success()
         } catch (e: Exception) {
             Log.e("RLog", "On sync exception: ${e.message}", e)
-            //                withContext(mainDispatcher) {
-            //                    context.showToast(e.message)
-            //                }
             ListenableWorker.Result.failure()
         }
     }

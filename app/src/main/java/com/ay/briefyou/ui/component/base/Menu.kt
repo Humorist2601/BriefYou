@@ -15,7 +15,6 @@ fun Menu(
 ) {
     Box {
         DropdownMenu(
-//        modifier = Modifier.offset(offset.x.dp, offset.y.dp),
             offset = offset,
             expanded = expanded,
             onDismissRequest = dismissFunction,

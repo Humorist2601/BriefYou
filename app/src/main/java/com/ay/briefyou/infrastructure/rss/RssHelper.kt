@@ -240,7 +240,6 @@ constructor(
             author = syndEntry.author,
             rawDescription = content ?: desc ?: "",
             shortDescription = Readability.parseToText(desc ?: content, itemLink).take(280),
-            //            fullContent = content,
             img = // Brief You
                 FeedContent.listImage(
                     findThumbnail(syndEntry) ?: findThumbnail(content ?: desc),
