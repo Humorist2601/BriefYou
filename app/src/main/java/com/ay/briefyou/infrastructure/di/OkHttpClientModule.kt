@@ -61,6 +61,7 @@ object OkHttpClientModule {
         context = context,
         cacheDirectory = context.cacheDir.resolve("http")
     ).newBuilder()
+        .addInterceptor(com.ay.briefyou.brief.net.BrowserRetryInterceptor) // Brief You
         .addNetworkInterceptor(UserAgentInterceptor)
         .build()
 }
@@ -148,6 +149,8 @@ fun OkHttpClient.Builder.setupSsl(
 object UserAgentInterceptor : Interceptor {
 
     override fun intercept(chain: Interceptor.Chain): Response {
+        // Brief You: the browser-style second try keeps its own.
+        if (chain.request().tag(com.ay.briefyou.brief.net.BrowserRetry::class.java) != null) return chain.proceed(chain.request())
         return chain.proceed(
             chain.request()
                 .newBuilder()

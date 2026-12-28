@@ -148,9 +148,11 @@ fun BYWebView(
                 // Quotes, lists, subheads, code, tables, captions and dividers in the accent colour.
                 ReadingElements.css(accent = linkTextColor, codeBackground = codeBgColor, subheadAlign = subheadAlign)
         }
+    val pictureFailed = androidx.compose.ui.res.stringResource(com.ay.briefyou.R.string.picture_failed)
+    val pictureRetry = androidx.compose.ui.res.stringResource(com.ay.briefyou.R.string.picture_retry)
     val script =
-        remember(boldCharacters.value) {
-            WebViewScript.get(boldCharacters.value) + YouTubeCards.SCRIPT + ImagePlaceholders.SCRIPT + ReadingElements.SCRIPT + PAGE_READY_SCRIPT +
+        remember(boldCharacters.value, pictureFailed, pictureRetry) {
+            WebViewScript.get(boldCharacters.value) + YouTubeCards.SCRIPT + ImagePlaceholders.script(pictureFailed, pictureRetry) + ReadingElements.SCRIPT + PAGE_READY_SCRIPT +
                 (if (com.ay.briefyou.brief.perf.PerfLog.enabled) PERF_SCRIPT else "")
         }
 

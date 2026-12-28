@@ -657,12 +657,20 @@ fun FlowPage(
                         shownItems = latestItems
                     }
                     val pagingItems = shownItems.also { pagingItems = it }
+                    // Brief You: matches in the article text, shown once all the other results are in.
+                    val allTextMatches = viewModel.textMatches.collectAsStateValue()
+                    val textMatches =
+                        allTextMatches
+                            ?.takeIf { it.filterState == filterState && pagingItems.loadState.append.endOfPaginationReached }
+                            ?.articles
+                            .orEmpty()
+                    val textMatchCount = androidx.compose.runtime.rememberUpdatedState(textMatches.size)
                     val searchTerm = androidx.compose.runtime.rememberUpdatedState(filterState.searchContent)
                     LaunchedEffect(pagingItems) { // Brief You: the result count under the title while searching
                         snapshotFlow {
                             if (searchTerm.value.isNullOrEmpty()) null
                             else
-                                (0 until pagingItems.itemCount).count { pagingItems.peek(it) is ArticleFlowItem.Article } to
+                                (0 until pagingItems.itemCount).count { pagingItems.peek(it) is ArticleFlowItem.Article } + textMatchCount.value to
                                     !pagingItems.loadState.append.endOfPaginationReached
                         }.collect { searchResults = it }
                     }
@@ -839,6 +847,8 @@ fun FlowPage(
                                 onMarkAboveAsRead = onMarkAboveAsRead,
                                 onMarkBelowAsRead = onMarkBelowAsRead,
                                 onShare = onShare,
+                                textMatches = textMatches,
+                                searchTerm = filterState.searchContent?.trim().orEmpty(),
                             )
                             item {
                                 Spacer(modifier = Modifier.height(128.dp))
@@ -863,7 +873,10 @@ fun FlowPage(
                             val pinnedDay by remember(pagingItems) {
                                 androidx.compose.runtime.derivedStateOf {
                                     val visible = listState.layoutInfo.visibleItemsInfo
-                                    if (visible.isEmpty() || !listState.canScrollBackward) null
+                                    // Brief You: the text matches have no day of their own.
+                                    val textChipAtTop = visible.any { it.key == TEXT_MATCHES_KEY && it.offset <= 0 }
+                                    val inTextMatches = visible.isNotEmpty() && visible.first().index > pagingItems.itemCount
+                                    if (visible.isEmpty() || !listState.canScrollBackward || textChipAtTop || inTextMatches) null
                                     else {
                                         var day: String? = null
                                         for (info in visible) {
@@ -885,6 +898,7 @@ fun FlowPage(
                                 androidx.compose.runtime.derivedStateOf {
                                     var top = Float.MAX_VALUE
                                     for (info in listState.layoutInfo.visibleItemsInfo) {
+                                        if (info.key == TEXT_MATCHES_KEY && info.offset > 0) { top = info.offset.toFloat(); break } // Brief You: it pushes the day away too
                                         val item = (if (info.index < pagingItems.itemCount) pagingItems.peek(info.index) else null) as? ArticleFlowItem.Date ?: continue // Brief You: the list may have shrunk since the last layout
                                         val t = info.offset + if (item.showSpacer) spacerPx else 0f
                                         if (t > 0f) { top = t; break }

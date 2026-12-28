@@ -156,7 +156,20 @@ fun ReadingStatsPage(onBack: () -> Unit) {
     val lastMonth = remember(data, month) { monthTotals(data, month.minusMonths(1), dayNow) }
     val lastMonthShort = month.minusMonths(1).month.getDisplayName(TextStyle.SHORT, Locale.getDefault())
     val lastMonthName = if (dayNow <= 1) "$lastMonthShort 1" else "$lastMonthShort 1\u2013$dayNow"
-    val topFeeds = remember(data) { data.feeds.entries.sortedByDescending { it.value }.take(5) }
+    // This month's only (counted per day), so the ranking starts again on the 1st.
+    val topFeeds =
+        remember(data, month) {
+            val prefix = "$month-"
+            data.days
+                .filterKeys { it.startsWith(prefix) }
+                .values
+                .flatMap { it.feeds.entries }
+                .groupingBy { it.key }
+                .fold(0) { total, feed -> total + feed.value }
+                .entries
+                .sortedByDescending { it.value }
+                .take(5)
+        }
     // The feeds' current icons (stats keep feed names; the icons are looked up when shown).
     val feedIcons by
         produceState(emptyMap<String, String?>(), topFeeds) {

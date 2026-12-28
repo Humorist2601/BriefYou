@@ -136,6 +136,10 @@ Chosen by the owner from mock-ups (A cards, B open rows): **B, no unread dots.**
 - Read-all bar: label plus joined buttons (7 days / 3 days / 1 day / Everything), 26 dp outer and 9 dp inner corners, last one `primary`. Results follow the typing after 250 ms; the list keeps its old results until the new ones are loaded (`shownItems` in `FlowPage`), and rows use `animateItem` only while searching.
 - Not built from the mock-up: the result count under the search field, and the card style A.
 
+- Search matches in the article text (owner's choice, 27 December 2026): after the other results, a 28 dp `primaryContainer` chip like `CountChip` ("2 more in the article text"; no divider), then ordinary rows without day labels, the description replaced by the words around the match, the match bold.
+- A failed picture (same day): the list thumbnail shows the feed's icon; large slots show "Picture didn't load" and a `primaryContainer` Retry pill (`PictureFailed`).
+- Add a feed: a closed "Latest · about N a day" row (24 dp; open: 24/6 joined rows, 3 dp gaps) between the address and the options (`FeedPreview`).
+
 ## 9b. Reading page (in progress)
 
 A bigger Newspaper look was tried and taken back; the reading page is redesigned again in smaller steps. What stays, in every look:

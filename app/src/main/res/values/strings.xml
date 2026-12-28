@@ -299,4 +299,28 @@
     <string name="parse_full_content_desc">Fetch full articles from webpages</string>
     <string name="enable">Enable</string>
     <string name="disable">Disable</string>
+    <plurals name="search_more_in_text">
+        <item quantity="one">%1$d more in the article text</item>
+        <item quantity="other">%1$d more in the article text</item>
+    </plurals>
+    <plurals name="search_in_text">
+        <item quantity="one">%1$d in the article text</item>
+        <item quantity="other">%1$d in the article text</item>
+    </plurals>
+    <string name="picture_failed">Picture didn\'t load</string>
+    <string name="picture_retry">Retry</string>
+    <string name="feed_preview_latest">Latest</string>
+    <string name="feed_preview_rarely">less than one a month</string>
+    <plurals name="feed_preview_per_day">
+        <item quantity="one">about %1$d a day</item>
+        <item quantity="other">about %1$d a day</item>
+    </plurals>
+    <plurals name="feed_preview_per_week">
+        <item quantity="one">about %1$d a week</item>
+        <item quantity="other">about %1$d a week</item>
+    </plurals>
+    <plurals name="feed_preview_per_month">
+        <item quantity="one">about %1$d a month</item>
+        <item quantity="other">about %1$d a month</item>
+    </plurals>
 </resources>

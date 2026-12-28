@@ -1,5 +1,8 @@
 package com.ay.briefyou.ui.page.home.flow
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -28,6 +31,8 @@ fun LazyListScope.ArticleList(
     onMarkAboveAsRead: ((ArticleWithFeed) -> Unit)? = null,
     onMarkBelowAsRead: ((ArticleWithFeed) -> Unit)? = null,
     onShare: ((ArticleWithFeed) -> Unit)? = null,
+    textMatches: List<ArticleWithFeed> = emptyList(), // Brief You: search results found only in the article text
+    searchTerm: String = "",
 ) {
     // Brief You: whenever the list changes (a search, an article unstarred or read and so leaving
     // the page), rows that stay glide to their new place, new ones fade in and the ones that go
@@ -85,7 +90,31 @@ fun LazyListScope.ArticleList(
                 else -> {}
             }
         }
-    
+
+    // Brief You: then the articles with the searched word only in their text, under their own chip.
+    if (textMatches.isNotEmpty()) {
+        val above = pagingItems.itemCount > 0
+        item(key = TEXT_MATCHES_KEY, contentType = TEXT_MATCHES_KEY) {
+            TextMatchesChip(textMatches.size, above, rowMotion())
+        }
+        items(count = textMatches.size, key = { "text:" + textMatches[it].article.id }, contentType = { TEXT_MATCHES_KEY }) { index ->
+            val articleWithFeed = textMatches[index]
+            val article = articleWithFeed.article
+            SwipeableArticleItem(
+                modifier = rowMotion(),
+                articleWithFeed = articleWithFeed,
+                isUnread = diffMap[article.id]?.isUnread ?: article.isUnread,
+                // Not one of the paged rows: no place in the list.
+                onClick = { onClick(it, -1) },
+                isSwipeEnabled = isSwipeEnabled,
+                isMenuEnabled = isMenuEnabled,
+                onToggleStarred = onToggleStarred,
+                onToggleRead = onToggleRead,
+                onShare = onShare,
+                highlight = searchTerm,
+            )
+        }
+    }
 
 }
 
@@ -105,3 +134,30 @@ private fun contentType(item: ArticleFlowItem): Int {
 
 const val CONTENT_TYPE_ARTICLE = 1
 const val CONTENT_TYPE_DATE_HEADER = 2
+const val TEXT_MATCHES_KEY = "brief:textMatches" // Brief You
+
+/** Brief You: the heading of the extra search results, a chip like the title bar's count chip. */
+@Composable
+private fun TextMatchesChip(count: Int, more: Boolean, modifier: Modifier = Modifier) {
+    val label =
+        androidx.compose.ui.res.pluralStringResource(
+            if (more) com.ay.briefyou.R.plurals.search_more_in_text else com.ay.briefyou.R.plurals.search_in_text,
+            count,
+            count,
+        )
+    androidx.compose.foundation.layout.Box(modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 4.dp)) {
+        androidx.compose.foundation.layout.Box(
+            modifier =
+                Modifier.height(28.dp)
+                    .background(MaterialTheme.colorScheme.primaryContainer, androidx.compose.foundation.shape.CircleShape)
+                    .padding(horizontal = 10.dp),
+            contentAlignment = androidx.compose.ui.Alignment.Center,
+        ) {
+            androidx.compose.material3.Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+        }
+    }
+}

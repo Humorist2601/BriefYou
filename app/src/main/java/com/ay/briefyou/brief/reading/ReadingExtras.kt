@@ -186,6 +186,7 @@ private fun NextArticle(next: ArticleWithFeed, onNext: () -> Unit) {
                     size = SIZE_1000,
                     contentScale = ContentScale.Crop,
                     pulseWhileLoading = true, // Brief You
+                    failed = { com.ay.briefyou.ui.component.FeedIcon(feedName = next.feed.name, iconUrl = next.feed.icon, size = 32.dp) },
                 )
             }
         }

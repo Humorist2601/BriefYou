@@ -393,7 +393,7 @@ constructor(
                     putExtra(ExtraName.ARTICLE_ID, entries.first().id)
                 }
             } else {
-                BriefShortcuts.intent(context, BriefShortcuts.Action.Unread)
+                BriefShortcuts.intent(context, BriefShortcuts.Action.Home)
             }
 
         // A digest with a watched word comes on the louder channel; moving between channels re-posts it, so it alerts.

@@ -12,6 +12,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.Date
 import javax.inject.Inject
 import kotlin.collections.any
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
@@ -324,6 +326,28 @@ constructor(
         if (content != filterStateUseCase.filterStateFlow.value.searchContent)
             filterStateUseCase.updateFilterState(searchContent = content)
     }
+
+    /** Brief You: while searching, the articles that have the word only in their text. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val textMatches: StateFlow<com.ay.briefyou.brief.list.TextMatches?> =
+        filterStateUseCase.filterStateFlow
+            .flatMapLatest { state ->
+                val term = state.searchContent?.trim()
+                if (term.isNullOrEmpty()) kotlinx.coroutines.flow.flowOf<com.ay.briefyou.brief.list.TextMatches?>(null)
+                else
+                    rssService
+                        .get()
+                        .searchArticleText(
+                            content = term,
+                            groupId = state.group?.id,
+                            feedId = state.feed?.id,
+                            isStarred = state.filter.isStarred(),
+                            isUnread = state.filter.isUnread(),
+                        )
+                        .map { com.ay.briefyou.brief.list.TextMatches(state, com.ay.briefyou.brief.list.textMatches(it, term)) }
+            }
+            .flowOn(ioDispatcher)
+            .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(), null)
 
     private val _readingUiState = MutableStateFlow(ReadingUiState())
     val readingUiState: StateFlow<ReadingUiState> = _readingUiState.asStateFlow()

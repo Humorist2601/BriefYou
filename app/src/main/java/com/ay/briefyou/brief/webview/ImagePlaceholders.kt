@@ -89,6 +89,34 @@ $keyframes
 .brief-box.brief-loaded {
     background-color: transparent;
 }
+.brief-box.brief-failed {
+    min-height: 120px;
+}
+.brief-box.brief-failed > .brief-spin, .brief-box.brief-failed > img {
+    display: none !important;
+}
+.brief-note {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    font-size: 14px;
+    text-indent: 0;
+    text-align: center;
+}
+.brief-note button {
+    border: 0;
+    border-radius: 20px;
+    height: 40px;
+    padding: 0 20px;
+    font: inherit;
+    font-weight: 700;
+    color: $indicator;
+    background: ${indicator}26;
+}
 /* While the page scrolls, each indicator is paused in the shape it has reached (CSS animations
    keep their place when paused): the web view repaints a moving shape on every frame, and with
    several of them it fell behind while scrolling (slow, blank frames). The shapes are CSS
@@ -137,13 +165,15 @@ img.brief-center {
     }
 
     /** The script: boxes the pictures still loading, and reveals each one when it arrives. */
-    val SCRIPT: String by lazy {
+    fun script(failed: String, retry: String): String =
         """
 // Brief You: picture placeholders (see ImagePlaceholders)
 (function () {
     var MIN = $MIN_SIZE;
     // The loading indicator: the morphing shape, as an inline SVG so it can be paused where it is.
     var SPIN = "${spinMarkup()}";
+    var FAILED = ${org.json.JSONObject.quote(failed)};
+    var RETRY = ${org.json.JSONObject.quote(retry)};
     // A picture (or its box) narrower than the text is centred; icons and emoji stay in the line.
     function centerIfSmall(el, width) {
         var column = el.parentElement;
@@ -218,17 +248,57 @@ img.brief-center {
             box.classList.add("brief-loaded");
         }
 
-        img.addEventListener("load", reveal);
+        // A picture that can't load is tried once more on its own; after that its box says so, with Retry.
+        var retried = false;
+        function reload() {
+            var src = img.getAttribute("src");
+            img.removeAttribute("srcset");
+            img.src = "";
+            img.src = src;
+        }
+        function fail() {
+            if (!box.parentNode || box.classList.contains("brief-failed")) return;
+            var note = document.createElement("span");
+            note.className = "brief-note";
+            var label = document.createElement("span");
+            label.textContent = FAILED;
+            var button = document.createElement("button");
+            button.type = "button";
+            button.textContent = RETRY;
+            button.addEventListener("click", function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                box.classList.remove("brief-failed");
+                note.remove();
+                reload();
+            });
+            note.appendChild(label);
+            note.appendChild(button);
+            box.appendChild(note);
+            box.classList.add("brief-failed");
+        }
+
+        img.addEventListener("load", function () {
+            box.classList.remove("brief-failed");
+            var note = box.querySelector(".brief-note");
+            if (note) note.remove();
+            reveal();
+        });
         img.addEventListener("error", function () {
-            // A picture with its own fallback tries that next (see FeedContent); others go.
-            if (img.dataset.retrying === "1") img.dataset.retrying = "2";
-            else unbox();
+            // Emptied on purpose, just before being asked for again.
+            if (!img.getAttribute("src")) return;
+            // A picture with its own fallback tries that first (see FeedContent).
+            if (img.dataset.retrying === "1") { img.dataset.retrying = "2"; return; }
+            if (retried) { fail(); return; }
+            retried = true;
+            setTimeout(function () { if (box.parentNode && img.complete && !img.naturalWidth) reload(); }, 1500);
         });
         if (img.complete && img.naturalWidth > 0) reveal();
+        // Had already failed before this script ran (no event is coming): ask again.
+        else if (img.complete && img.getAttribute("src") && !img.dataset.retrying) { retried = true; reload(); }
     });
 })();
 """
-    }
 
     private fun cssColor(argb: Int): String {
         val a = (argb ushr 24 and 0xFF) / 255f

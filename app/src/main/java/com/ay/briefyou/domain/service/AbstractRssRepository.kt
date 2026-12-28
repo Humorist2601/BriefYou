@@ -442,6 +442,23 @@ abstract class AbstractRssRepository(
         )
     }
 
+    /** Brief You: matches found only in the article text (see [ArticleDao.searchArticleTextOnly]). */
+    fun searchArticleText(
+        content: String,
+        groupId: String?,
+        feedId: String?,
+        isStarred: Boolean,
+        isUnread: Boolean,
+    ) =
+        articleDao.searchArticleTextOnly(
+            accountId = accountService.getCurrentAccountId(),
+            text = content,
+            groupId = groupId,
+            feedId = if (groupId != null) null else feedId,
+            onlyUnread = isUnread,
+            onlyStarred = isStarred,
+        )
+
     fun searchArticles(
         content: String,
         groupId: String?,

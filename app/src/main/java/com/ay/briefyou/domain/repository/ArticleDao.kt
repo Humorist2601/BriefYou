@@ -307,6 +307,38 @@ interface ArticleDao {
         accountId: Int, text: String, sortAscending: Boolean = false
     ): PagingSource<Int, ArticleWithFeed>
 
+    // Brief You: articles whose text (as the feed sent it) holds the word, and that the search above
+    // doesn't already find. The text is HTML, so the caller checks the words themselves.
+    @Transaction
+    @Query(
+        """
+        SELECT id, date, title, author, rawDescription, shortDescription, NULL AS fullContent, img, link, feedId, accountId, isUnread, isStarred, isReadLater, updateAt FROM article
+        WHERE accountId = :accountId
+        AND (:groupId IS NULL OR feedId IN (SELECT id FROM feed WHERE groupId = :groupId))
+        AND (:feedId IS NULL OR feedId = :feedId)
+        AND (:onlyUnread = 0 OR isUnread = 1)
+        AND (:onlyStarred = 0 OR isStarred = 1)
+        AND rawDescription LIKE '%' || :text || '%'
+        AND NOT (
+            title LIKE '%' || :text || '%'
+            OR shortDescription LIKE '%' || :text || '%'
+            OR IFNULL(fullContent, '') LIKE '%' || :text || '%'
+            OR IFNULL(author, '') LIKE '%' || :text || '%'
+            OR feedId IN (SELECT id FROM feed WHERE name LIKE '%' || :text || '%')
+        )
+        ORDER BY date DESC
+        LIMIT 300
+        """
+    )
+    fun searchArticleTextOnly(
+        accountId: Int,
+        text: String,
+        groupId: String?,
+        feedId: String?,
+        onlyUnread: Boolean,
+        onlyStarred: Boolean,
+    ): kotlinx.coroutines.flow.Flow<List<ArticleWithFeed>>
+
 
     @Query(
         """

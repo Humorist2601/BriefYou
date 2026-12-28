@@ -42,6 +42,8 @@ object BriefShortcuts {
         Sync("sync"),
         /** Only from the Shortcuts widget: the Starred list. */
         Starred("starred"),
+        /** Only from the new-articles notification: Home. */
+        Home("home"),
     }
 
     private const val ACTION_PREFIX = "com.ay.briefyou.brief.shortcut."
@@ -112,6 +114,16 @@ object BriefShortcuts {
                     Action.Sync -> {
                         deps.rssService().get().doSyncOneTime()
                         Toast.makeText(context, R.string.shortcut_syncing, Toast.LENGTH_SHORT).show()
+                    }
+                    Action.Home -> {
+                        // Home itself: close whatever is open on top of it.
+                        while (backStack.size > 1 && backStack.last() != Route.Feeds) {
+                            backStack.removeAt(backStack.lastIndex)
+                        }
+                        if (backStack.lastOrNull() != Route.Feeds) {
+                            backStack.clear()
+                            backStack.add(Route.Feeds)
+                        }
                     }
                     else -> {
                         if (action == Action.Starred) {

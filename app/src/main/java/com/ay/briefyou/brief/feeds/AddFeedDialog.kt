@@ -223,6 +223,7 @@ private fun AddFeedDialogContent(
                                     onFeedPictureFailed = { useFeedPicture = false },
                                 )
                             }
+                            FeedPreview(s.searchedFeed, s.feedLink)
                             Spacer(Modifier.height(18.dp))
                             FeedOptions(
                                 fullContent = s.fullContent,

@@ -1,5 +1,6 @@
 package com.ay.briefyou.ui.component.base
 
+import androidx.compose.runtime.setValue
 import androidx.annotation.DrawableRes
 import com.ay.briefyou.brief.reading.extractReferer // Brief You
 import androidx.compose.foundation.Image
@@ -49,6 +50,8 @@ fun BYAsyncImage(
     imageLoader: coil3.ImageLoader? = null, // Brief You: a loader of its own (the feed icons' store)
     fallback: (@Composable () -> Unit)? = null, // Brief You: drawn until the picture has loaded (a feed's letter)
     pulseWhileLoading: Boolean = false, // Brief You: the empty slot breathes softly until the picture is there (Triage's cards)
+    // Brief You: what a picture that can't be loaded shows (after one more try on its own); given a way to try again.
+    failed: (@Composable (retry: () -> Unit) -> Unit)? = null,
 ) {
     val context = LocalContext.current // Brief You
     // Brief You: the request is made once per picture, not again on every recomposition of a row.
@@ -90,7 +93,16 @@ fun BYAsyncImage(
                     else androidx.compose.animation.core.tween(250),
                 label = "indicator visibility",
             )
-        if (pulseWhileLoading) {
+        var retried by androidx.compose.runtime.remember(request) { androidx.compose.runtime.mutableStateOf(false) }
+        val error = loaded is coil3.compose.AsyncImagePainter.State.Error
+        if (failed != null && error && !retried) {
+            androidx.compose.runtime.LaunchedEffect(request) {
+                kotlinx.coroutines.delay(1_500)
+                retried = true
+                painter.restart()
+            }
+        }
+        if (pulseWhileLoading || failed != null) {
             androidx.compose.foundation.layout.Box(modifier.background(resting)) {
                 Image(
                     painter = painter,
@@ -106,6 +118,14 @@ fun BYAsyncImage(
                             modifier =
                                 Modifier.align(Alignment.Center).size(side).graphicsLayer { alpha = visible.value },
                         )
+                    }
+                }
+                if (failed != null && error && retried) {
+                    androidx.compose.foundation.layout.Box(
+                        Modifier.matchParentSize().background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        failed { painter.restart() }
                     }
                 }
             }

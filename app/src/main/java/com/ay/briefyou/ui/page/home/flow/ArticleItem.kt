@@ -114,6 +114,7 @@ fun ArticleItem(
     isUnread: Boolean = articleWithFeed.article.isUnread,
     onClick: (ArticleWithFeed) -> Unit = {},
     onLongClick: (() -> Unit)? = null,
+    highlight: String? = null, // Brief You: a searched word, bold in the description
 ) {
     val feed = articleWithFeed.feed
     val article = articleWithFeed.article
@@ -131,6 +132,7 @@ fun ArticleItem(
         readingMinutes = remember(article.id) { com.ay.briefyou.brief.reading.ListReadingTime.of(article.id) }, // Brief You: worked out in the background
         onClick = { onClick(articleWithFeed) },
         onLongClick = onLongClick,
+        highlight = highlight,
     )
 }
 
@@ -150,6 +152,7 @@ fun ArticleItem(
     imageContent: (@Composable () -> Unit)? = null, // Brief You: the Lists page's preview draws its own (animated) picture
     onClick: () -> Unit = {},
     onLongClick: (() -> Unit)? = null,
+    highlight: String? = null, // Brief You
 ) {
     if (com.ay.briefyou.brief.perf.PerfLog.enabled) androidx.compose.runtime.SideEffect { com.ay.briefyou.brief.perf.PerfLog.note("row built") } // Brief You: Nightly stutter log
     val articleListFeedIcon = LocalFlowArticleListFeedIcon.current
@@ -313,7 +316,7 @@ fun ArticleItem(
                 ) {
                     Text(
                         modifier = Modifier.padding(top = 4.dp),
-                        text = shortDescription,
+                        text = boldWord(shortDescription, highlight, MaterialTheme.colorScheme.onSurface), // Brief You
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style =
                             MaterialTheme.typography.bodySmall.applyTextDirection(
@@ -342,6 +345,7 @@ fun ArticleItem(
                     // more thumbnails in memory and decodes less
                     size = with(androidx.compose.ui.platform.LocalDensity.current) { 80.dp.roundToPx() }.let { coil3.size.Size(it, it) },
                     contentScale = ContentScale.Crop,
+                    failed = { FeedIcon(feedName = feedName, iconUrl = feedIconUrl, size = 36.dp) }, // Brief You
                 )
             }
         }
@@ -379,6 +383,7 @@ fun SwipeableArticleItem(
     onMarkAboveAsRead: ((ArticleWithFeed) -> Unit)? = null,
     onMarkBelowAsRead: ((ArticleWithFeed) -> Unit)? = null,
     onShare: ((ArticleWithFeed) -> Unit)? = null,
+    highlight: String? = null, // Brief You
 ) {
     var isMenuExpanded by remember { mutableStateOf(false) }
     val pressContext = androidx.compose.ui.platform.LocalContext.current // Brief You
@@ -437,6 +442,7 @@ fun SwipeableArticleItem(
                 isUnread = isUnread,
                 onClick = onClick,
                 onLongClick = onLongClick,
+                highlight = highlight,
             )
             with(articleWithFeed.article) {
                 if (isMenuEnabled && menuUsed) { // Brief You
@@ -446,7 +452,7 @@ fun SwipeableArticleItem(
                         onDismissRequest = { isMenuExpanded = false },
                         offset = menuOffset,
                         bare = true,
-                        highlight = { ArticleItem(articleWithFeed = articleWithFeed, isUnread = isUnread) },
+                        highlight = { ArticleItem(articleWithFeed = articleWithFeed, isUnread = isUnread, highlight = highlight) },
                         highlightBounds = rowBounds,
                     ) {
                         ArticleItemMenuContent(
@@ -467,6 +473,23 @@ fun SwipeableArticleItem(
         }
     }
 }
+
+/** Brief You: [text] with every [word] in bold (in [color]). */
+private fun boldWord(text: String, word: String?, color: androidx.compose.ui.graphics.Color): androidx.compose.ui.text.AnnotatedString =
+    androidx.compose.ui.text.buildAnnotatedString {
+        append(text)
+        if (!word.isNullOrBlank()) {
+            var at = text.indexOf(word, ignoreCase = true)
+            while (at >= 0) {
+                addStyle(
+                    androidx.compose.ui.text.SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = color),
+                    at,
+                    at + word.length,
+                )
+                at = text.indexOf(word, at + word.length, ignoreCase = true)
+            }
+        }
+    }
 
 private enum class SwipeDirection {
     StartToEnd,
