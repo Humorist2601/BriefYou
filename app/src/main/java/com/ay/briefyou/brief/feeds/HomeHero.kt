@@ -475,7 +475,7 @@ fun HomeHero(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                                 ) {
-                                Icon(chipIcon, contentDescription = null, tint = chipFg, modifier = Modifier.size(14.dp).graphicsLayer { rotationZ = if (syncing) spin else 0f })
+                                Icon(chipIcon, contentDescription = null, tint = chipFg, modifier = Modifier.size(14.dp).graphicsLayer { rotationZ = if (syncing) spin else 0f; if (chipIcon == Icons.Outlined.Sync) scaleX = -1f }) // mirrored: its arrows then point clockwise, the way it turns
                                 val chipStyle = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum") // digits all the same width
                                 Box(contentAlignment = Alignment.Center) {
                                     if (syncing && progressTotal > 0) {

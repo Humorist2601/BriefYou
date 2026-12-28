@@ -668,6 +668,10 @@ constructor(
                 "Group related stories together and reply with 4 to 8 bullet points starting " +
                 "with \"• \", most important first. Each bullet is one or two sentences and may " +
                 "combine several articles about the same story. Write in the language most " +
-                "articles use. Only use facts from the list and do not add any preamble."
+                "articles use. Only use facts from the list and do not add any preamble. " +
+                "Copy every number exactly as the list writes it, with its currency and unit " +
+                "(crore stays crore). Never round, convert, add up or work out a number. Keep " +
+                "each number with the story it came from. If a number is cut off or you are " +
+                "not sure of it, leave it out."
     }
 }
