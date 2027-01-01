@@ -56,7 +56,7 @@ The short version is in the [README](README.md). This page is the full reference
 - Searching articles also matches the feed's name and the article's author, not just its title and text.
 - Search also looks through the article's text as the feed sent it: those matches come after the others, under an "in the article text" chip, each showing the sentence with the word in bold.
 - A feed or picture refused by its site (403 or 406) is asked for once more the way a web browser would; a human check is left alone.
-- A picture that fails is tried once more; then the list shows the feed's icon, and an article or Triage card says "Picture didn't load" with Retry.
+- A picture that fails is tried once more; then the list shows the feed's icon, and an article says "Picture didn't load" with Retry; a Triage card shows a round retry button.
 - Add a feed shows a "Latest" row before you subscribe: about how often the feed posts, and on a tap its three newest headlines.
 - **Feed settings → Notification page**: choose whether a notification about several new articles opens the Feeds page (default) or the Flow page. A notification about one article still opens that article.
 - The "Feeds you read most" list in Reading stats counts this month only.

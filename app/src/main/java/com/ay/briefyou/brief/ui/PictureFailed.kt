@@ -3,6 +3,7 @@ package com.ay.briefyou.brief.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -49,5 +50,22 @@ fun PictureFailed(retry: () -> Unit) {
                 color = scheme.onPrimaryContainer,
             )
         }
+    }
+}
+
+/** The same on a Triage card, where space is tight: only a round retry button in the middle. */
+@Composable
+fun PictureRetry(retry: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier.size(50.dp).clip(CircleShape).background(scheme.primaryContainer).clickable(onClick = retry),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            Icons.Rounded.Refresh,
+            contentDescription = stringResource(R.string.picture_retry),
+            modifier = Modifier.size(24.dp),
+            tint = scheme.onPrimaryContainer,
+        )
     }
 }

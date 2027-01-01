@@ -1993,7 +1993,7 @@ private fun TriageCard(
                         size = SIZE_1000,
                         contentScale = ContentScale.Crop,
                         pulseWhileLoading = true,
-                        failed = { retry -> com.ay.briefyou.brief.ui.PictureFailed(retry) },
+                        failed = { retry -> com.ay.briefyou.brief.ui.PictureRetry(retry) },
                     )
                 }
 
