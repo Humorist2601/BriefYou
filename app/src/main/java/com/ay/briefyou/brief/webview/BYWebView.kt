@@ -94,6 +94,8 @@ fun BYWebView(
     val videoPadding: Int = LocalReadingVideoHorizontalPadding.current
     val videoMaximize: Boolean = LocalReadingVideoMaximize.current
     val codeTextColor: Int = colorScheme.tertiary.toArgb()
+    val retryColor: Int = colorScheme.primaryContainer.toArgb()
+    val retryIconColor: Int = colorScheme.onPrimaryContainer.toArgb()
     val codeBgColor: Int =
         colorScheme.surfaceColorAtElevation(6.dp).toArgb()
     val boldCharacters = LocalReadingBoldCharacters.current
@@ -142,7 +144,12 @@ fun BYWebView(
                 MediaStyle.css(imgMaximize, videoCorners, videoPadding, videoMaximize) +
                 // Boxes with a loading indicator for the pictures still loading (no jumping text).
                 // (the same tonal colour as code blocks, and the accent colour).
-                ImagePlaceholders.css(boxColor = codeBgColor, indicatorColor = linkTextColor) +
+                ImagePlaceholders.css(
+                    boxColor = codeBgColor,
+                    indicatorColor = linkTextColor,
+                    buttonColor = retryColor,
+                    buttonIconColor = retryIconColor,
+                ) +
                 // Softer links; hyphenated justified English text.
                 ReadingText.css(justified = textAlign == "justify") +
                 // Quotes, lists, subheads, code, tables, captions and dividers in the accent colour.

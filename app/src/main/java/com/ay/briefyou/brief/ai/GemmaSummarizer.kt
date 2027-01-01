@@ -97,6 +97,12 @@ constructor(
     /** An answer the model didn't stop in time; completes when it finally does. */
     @Volatile private var stuck: CompletableDeferred<Unit>? = null
 
+    /** The working limit the loaded model was given (see [PromptBudget]). */
+    @Volatile private var contextTokens = PromptBudget.CONTEXT_TOKENS
+
+    /** What the loaded model runs on, for the stutter log. */
+    @Volatile private var chip = ""
+
     private val _modelState = MutableStateFlow(currentFileState())
     val modelState: StateFlow<ModelState> = _modelState.asStateFlow()
 
@@ -254,26 +260,22 @@ constructor(
         }
     }
 
-    /** Streams a summary of one article. Each emission is the full text generated so far. */
-    fun summarize(title: String?, html: String): Flow<String> {
-        val prompt = buildString {
-            if (!title.isNullOrBlank()) append("Title: ").append(title).append("\n\n")
-            append(htmlToText(html).take(MAX_INPUT_CHARS))
-        }
-        return generate(articlePrompt.value, prompt)
+    /** An article's title and text within [tokens] (see [PromptBudget.trim]). */
+    private fun articleText(title: String?, html: String, tokens: Int): String {
+        val heading = if (title.isNullOrBlank()) "" else "Title: $title\n\n"
+        return heading + PromptBudget.trim(htmlToText(html), tokens - PromptBudget.estimate(heading))
     }
+
+    /** Streams a summary of one article. Each emission is the full text generated so far. */
+    fun summarize(title: String?, html: String): Flow<String> =
+        generate(articlePrompt.value) { articleText(title, html, it) }
 
     /**
      * Streams a very short summary for a Triage card: 3 bullet points of one short sentence each,
      * so it fits on the card. Each emission is the full text generated so far.
      */
-    fun summarizeForCard(title: String?, html: String): Flow<String> {
-        val prompt = buildString {
-            if (!title.isNullOrBlank()) append("Title: ").append(title).append("\n\n")
-            append(htmlToText(html).take(MAX_INPUT_CHARS))
-        }
-        return generate(cardPrompt.value, prompt)
-    }
+    fun summarizeForCard(title: String?, html: String): Flow<String> =
+        generate(cardPrompt.value) { articleText(title, html, it) }
 
     /**
      * Streams an answer to a question about one article, from the article only (with the last
@@ -285,16 +287,21 @@ constructor(
         history: List<Pair<String, String>>,
         question: String,
     ): Flow<String> {
-        val prompt = buildString {
-            if (!title.isNullOrBlank()) append("Title: ").append(title).append("\n\n")
-            append("Article:\n").append(htmlToText(html).take(MAX_INPUT_CHARS - 2_000)).append("\n\n")
-            for ((q, a) in history.takeLast(3)) {
-                append("Question: ").append(q.take(300)).append('\n')
-                append("Answer: ").append(a.take(600)).append("\n\n")
-            }
-            append("Question: ").append(question.take(500))
+        val asked = conversationSoFar(history, question)
+        return generate(ASK_PROMPT) { room ->
+            val heading = if (title.isNullOrBlank()) "" else "Title: $title\n\n"
+            val left = room - PromptBudget.estimate(heading + asked) - 8
+            heading + "Article:\n" + PromptBudget.trim(htmlToText(html), left) + "\n\n" + asked
         }
-        return generate(ASK_PROMPT, prompt)
+    }
+
+    /** The last few questions and answers, then the new question. */
+    private fun conversationSoFar(history: List<Pair<String, String>>, question: String): String = buildString {
+        for ((q, a) in history.takeLast(3)) {
+            append("Question: ").append(q.take(300)).append('\n')
+            append("Answer: ").append(a.take(600)).append("\n\n")
+        }
+        append("Question: ").append(question.take(500))
     }
 
     /** Streams an answer to a question about a list's articles (the gist sheet). */
@@ -304,16 +311,16 @@ constructor(
         history: List<Pair<String, String>>,
         question: String,
     ): Flow<String> {
-        val prompt = buildString {
-            append("Articles:\n").append(buildGistPrompt(groupName, items).take(MAX_INPUT_CHARS - 2_000))
-            append("\n\n")
-            for ((q, a) in history.takeLast(3)) {
-                append("Question: ").append(q.take(300)).append('\n')
-                append("Answer: ").append(a.take(600)).append("\n\n")
-            }
-            append("Question: ").append(question.take(500))
+        val asked = conversationSoFar(history, question)
+        return generate(ASK_GIST_PROMPT) { room ->
+            val list =
+                PromptBudget.gist(
+                    "Articles:\n" + gistHeading(groupName),
+                    items,
+                    room - PromptBudget.estimate(asked) - 8,
+                )
+            list.text + "\n\n" + asked
         }
-        return generate(ASK_GIST_PROMPT, prompt)
     }
 
     /**
@@ -329,42 +336,43 @@ constructor(
                 "$language, repeat it as it is. Some paragraphs contain numbered tags such as <1>words</1>. " +
                 "Keep every tag pair exactly as written, around the words that translate the tagged " +
                 "words, and never explain the tags. Do not add notes, explanations or anything else.",
-            numbered,
-        )
-
-    /** Streams a gist of many articles (for example everything in a group). */
-    fun gist(groupName: String?, items: List<GistItem>): Flow<String> {
-        return generate(gistPrompt.value, buildGistPrompt(groupName, items))
-    }
-
-    private fun buildGistPrompt(groupName: String?, items: List<GistItem>): String = buildString {
-        if (!groupName.isNullOrBlank()) append("Group: ").append(groupName).append("\n\n")
-        for ((i, item) in items.withIndex()) {
-            val line = buildString {
-                append(i + 1).append(". [").append(item.feedName).append("] ").append(item.title)
-                val desc = item.description.trim().take(MAX_GIST_DESC_CHARS)
-                if (desc.isNotEmpty()) append(" — ").append(desc)
-                append('\n')
-            }
-            if (length + line.length > MAX_INPUT_CHARS) break
-            append(line)
+        ) {
+            numbered // translated text is never shortened (it comes in small batches)
         }
-    }
+
+    /**
+     * Streams a gist of many articles (for example everything in a group). [onFit] is told which
+     * of [items] the model is given, before it starts.
+     */
+    fun gist(groupName: String?, items: List<GistItem>, onFit: (List<GistItem>) -> Unit): Flow<String> =
+        generate(gistPrompt.value) { room ->
+            val list = PromptBudget.gist(gistHeading(groupName), items, room)
+            onFit(list.items)
+            list.text
+        }
+
+    private fun gistHeading(groupName: String?): String =
+        if (groupName.isNullOrBlank()) "" else "Group: $groupName\n\n"
 
     /**
      * For the stutter log (Nightly): how long an answer took — the wait for its first words (the
      * model reading the text in, plus loading it when it wasn't loaded) and how fast it then wrote
      * — so speeds can be compared, for example with and without speculative decoding.
      */
-    private fun logTiming(startedAt: Long, firstAt: Long, chars: Int) {
+    private fun logTiming(startedAt: Long, firstAt: Long, chars: Int, estimated: Int, used: Int?) {
         if (firstAt == 0L) return
         val now = android.os.SystemClock.elapsedRealtime()
         val writing = (now - firstAt).coerceAtLeast(1)
         val line =
             "AI answer: first words after ${firstAt - startedAt} ms, then ${chars * 1000 / writing} characters/s " +
-                "($chars characters in ${writing} ms)"
+                "($chars characters in ${writing} ms); tokens: input estimated $estimated, " +
+                "in context with the answer ${used ?: "unknown"}, limit $contextTokens, on the $chip"
         android.os.Handler(android.os.Looper.getMainLooper()).post { com.ay.briefyou.brief.perf.PerfLog.action(line) }
     }
+
+    /** The library's two ways of saying the text doesn't fit. */
+    private fun isTooLong(t: Throwable): Boolean =
+        t.message.orEmpty().let { "too long" in it || "Not enough space" in it }
 
     /**
      * Runs one request. Requests run one at a time (the engine has one conversation at a time).
@@ -372,8 +380,11 @@ constructor(
      * Stopping it (cancelling the collector) is done carefully: the model keeps working on its own
      * thread, so the conversation is first told to stop, and only deleted once the model says it
      * has stopped. Deleting it while the model still works on it crashes the app.
+     *
+     * [userText] builds the request's text for the room there is. Should the model still find it
+     * too long (the estimate was off), it is built again smaller.
      */
-    private fun generate(systemPrompt: String, userText: String): Flow<String> =
+    private fun generate(systemPrompt: String, userText: (room: Int) -> String): Flow<String> =
         flow {
                 generationLock.withLock {
                     // An earlier answer the model didn't stop in time: wait (a little) for it to
@@ -393,79 +404,96 @@ constructor(
                     try {
                         // Stopped while the model was loading: don't start.
                         currentCoroutineContext().ensureActive()
-                        val conversation =
-                            engine.createConversation(
-                                ConversationConfig(
-                                    systemInstruction = Contents.of(systemPrompt),
-                                    samplerConfig =
-                                        SamplerConfig(topK = 40, topP = 0.95, temperature = 0.3),
+                        val shares = listOf(1.0, 0.7, 0.4)
+                        for ((attempt, share) in shares.withIndex()) {
+                            val text = userText((PromptBudget.room(contextTokens, systemPrompt) * share).toInt())
+                            var tooLong = false
+                            val conversation =
+                                engine.createConversation(
+                                    ConversationConfig(
+                                        systemInstruction = Contents.of(systemPrompt),
+                                        samplerConfig =
+                                            SamplerConfig(topK = 40, topP = 0.95, temperature = 0.3),
+                                    )
                                 )
-                            )
-                        val chunks = Channel<String>(Channel.UNLIMITED)
-                        val finished = CompletableDeferred<Unit>()
-                        try {
-                            conversation.sendMessageAsync(
-                                Contents.of(userText),
-                                object : MessageCallback {
-                                    override fun onMessage(message: Message) {
-                                        chunks.trySend(message.toString())
-                                    }
+                            val chunks = Channel<String>(Channel.UNLIMITED)
+                            val finished = CompletableDeferred<Unit>()
+                            try {
+                                conversation.sendMessageAsync(
+                                    Contents.of(text),
+                                    object : MessageCallback {
+                                        override fun onMessage(message: Message) {
+                                            chunks.trySend(message.toString())
+                                        }
 
-                                    override fun onDone() {
-                                        chunks.close()
-                                        finished.complete(Unit)
-                                    }
+                                        override fun onDone() {
+                                            chunks.close()
+                                            finished.complete(Unit)
+                                        }
 
-                                    override fun onError(throwable: Throwable) {
-                                        chunks.close(throwable)
-                                        finished.complete(Unit)
+                                        override fun onError(throwable: Throwable) {
+                                            chunks.close(throwable)
+                                            finished.complete(Unit)
+                                        }
+                                    },
+                                )
+                                // Never waits forever: if the model goes quiet (nothing at all, or
+                                // nothing more for a while), the request ends with an error and a
+                                // chance to try again, instead of a spinner that never stops.
+                                var first = true
+                                while (true) {
+                                    val next =
+                                        withTimeoutOrNull(if (first) FIRST_CHUNK_TIMEOUT_MS else NEXT_CHUNK_TIMEOUT_MS) {
+                                            chunks.receiveCatching()
+                                        } ?: throw IllegalStateException("The model stopped answering. Try again.")
+                                    if (next.isClosed) {
+                                        next.exceptionOrNull()?.let { throw it }
+                                        break
                                     }
-                                },
-                            )
-                            // Never waits forever: if the model goes quiet (nothing at all, or
-                            // nothing more for a while), the request ends with an error and a
-                            // chance to try again, instead of a spinner that never stops.
-                            var first = true
-                            while (true) {
-                                val next =
-                                    withTimeoutOrNull(if (first) FIRST_CHUNK_TIMEOUT_MS else NEXT_CHUNK_TIMEOUT_MS) {
-                                        chunks.receiveCatching()
-                                    } ?: throw IllegalStateException("The model stopped answering. Try again.")
-                                if (next.isClosed) {
-                                    next.exceptionOrNull()?.let { throw it }
-                                    break
+                                    if (first) firstAt = android.os.SystemClock.elapsedRealtime()
+                                    first = false
+                                    sb.append(next.getOrThrow())
+                                    emit(sb.toString().trim())
                                 }
-                                if (first) firstAt = android.os.SystemClock.elapsedRealtime()
-                                first = false
-                                sb.append(next.getOrThrow())
-                                emit(sb.toString().trim())
-                            }
-                            logTiming(startedAt, firstAt, sb.length)
-                        } finally {
-                            if (!finished.isCompleted) {
-                                runCatching { conversation.cancelProcess() }
-                                    .onFailure { Timber.w(it, "could not stop the model") }
-                                withContext(NonCancellable) {
-                                    withTimeoutOrNull(STOP_TIMEOUT_MS) { finished.await() }
+                                logTiming(
+                                    startedAt,
+                                    firstAt,
+                                    sb.length,
+                                    PromptBudget.estimate(systemPrompt) + PromptBudget.estimate(text),
+                                    runCatching { conversation.getTokenCount() }.getOrNull(),
+                                )
+                            } catch (t: Throwable) {
+                                if (t is CancellationException || sb.isNotEmpty() || attempt == shares.lastIndex || !isTooLong(t)) throw t
+                                Timber.w(t, "text too long for the model, trying a shorter one")
+                                tooLong = true
+                                finished.complete(Unit) // refused outright: nothing is left running
+                            } finally {
+                                if (!finished.isCompleted) {
+                                    runCatching { conversation.cancelProcess() }
+                                        .onFailure { Timber.w(it, "could not stop the model") }
+                                    withContext(NonCancellable) {
+                                        withTimeoutOrNull(STOP_TIMEOUT_MS) { finished.await() }
+                                    }
                                 }
-                            }
-                            if (finished.isCompleted) {
-                                runCatching { conversation.close() }
-                            } else {
-                                // The model never said it stopped. Leaving the conversation (and
-                                // the engine) alone is better than crashing; it's closed, and the
-                                // engine released, once the model does say so. Until then the next
-                                // request waits for it (see above).
-                                Timber.w("model did not stop in time; keeping the engine loaded")
-                                stillRunning = true
-                                stuck = finished
-                                appScope.launch {
-                                    finished.await()
+                                if (finished.isCompleted) {
                                     runCatching { conversation.close() }
-                                    if (stuck === finished) stuck = null
-                                    if (activeUses.decrementAndGet() == 0) scheduleUnload()
+                                } else {
+                                    // The model never said it stopped. Leaving the conversation (and
+                                    // the engine) alone is better than crashing; it's closed, and the
+                                    // engine released, once the model does say so. Until then the next
+                                    // request waits for it (see above).
+                                    Timber.w("model did not stop in time; keeping the engine loaded")
+                                    stillRunning = true
+                                    stuck = finished
+                                    appScope.launch {
+                                        finished.await()
+                                        runCatching { conversation.close() }
+                                        if (stuck === finished) stuck = null
+                                        if (activeUses.decrementAndGet() == 0) scheduleUnload()
+                                    }
                                 }
                             }
+                            if (!tooLong || stillRunning) break
                         }
                     } finally {
                         if (!stillRunning && activeUses.decrementAndGet() == 0) scheduleUnload()
@@ -533,12 +561,13 @@ constructor(
             }
             check(hasModel()) { "No model imported. Add one in Settings → AI model." }
             val cacheDir = File(context.cacheDir, "litertlm").apply { mkdirs() }.absolutePath
-            fun loadWith(backend: Backend, speculative: Boolean) =
+            fun loadWith(backend: Backend, speculative: Boolean, limit: Int) =
                 Engine(
                         EngineConfig(
                             modelPath = modelFile.absolutePath,
                             backend = backend,
                             cacheDir = cacheDir,
+                            maxNumTokens = limit,
                             // Speculative decoding: the model file's small draft model guesses a
                             // few words ahead and the model checks them together, so answers are
                             // written faster (Google: ~1.2× on the CPU, ~1.8× on the GPU for
@@ -552,12 +581,25 @@ constructor(
 
             // With speculative decoding when the model file has a draft model; without when it
             // can't (an older file), rather than not loading at all.
-            fun load(backend: Backend): Engine =
+            fun load(backend: Backend, limit: Int): Engine {
+                val loaded =
+                    try {
+                        loadWith(backend, speculative = true, limit)
+                    } catch (t: Throwable) {
+                        Timber.w(t, "speculative decoding unavailable, loading without it")
+                        loadWith(backend, speculative = false, limit)
+                    }
+                contextTokens = limit
+                chip = if (backend is Backend.GPU) "graphics chip" else "processor"
+                return loaded
+            }
+            // The larger limit first; a phone that can't take it gets the smaller one.
+            fun loadSized(backend: Backend): Engine =
                 try {
-                    loadWith(backend, speculative = true)
+                    load(backend, PromptBudget.CONTEXT_TOKENS)
                 } catch (t: Throwable) {
-                    Timber.w(t, "speculative decoding unavailable, loading without it")
-                    loadWith(backend, speculative = false)
+                    Timber.w(t, "could not load with the larger limit")
+                    load(backend, PromptBudget.SMALL_CONTEXT_TOKENS)
                 }
             // When the GPU failed before, go straight to the CPU instead of trying the GPU again
             // first, which takes a while to fail (Pixels' Tensor chips have no OpenCL, which
@@ -567,14 +609,14 @@ constructor(
             val gpuFailed = failedAt > 0 && System.currentTimeMillis() - failedAt < GPU_RETRY_AFTER_MS
             val created =
                 if (gpuFailed) {
-                    load(Backend.CPU())
+                    loadSized(Backend.CPU())
                 } else {
                     try {
-                        load(Backend.GPU())
+                        loadSized(Backend.GPU())
                     } catch (t: Throwable) {
                         Timber.w(t, "GPU backend failed, falling back to CPU")
                         prefs.edit { putLong(KEY_GPU_FAILED_AT, System.currentTimeMillis()) }
-                        load(Backend.CPU())
+                        loadSized(Backend.CPU())
                     }
                 }
             engine = created
@@ -626,9 +668,6 @@ constructor(
         private const val KEY_GIST_PROMPT = "gist_prompt"
         /** The app version in which the GPU failed to load the model. */
         private const val KEY_GPU_FAILED_AT = "gpu_failed_at"
-        // Roughly 2.5k tokens of input, leaving room for the instruction and the answer.
-        private const val MAX_INPUT_CHARS = 10_000
-        private const val MAX_GIST_DESC_CHARS = 220
         private const val IDLE_UNLOAD_MS = 3 * 60 * 1000L
         private const val STOP_TIMEOUT_MS = 15_000L
         /** How long the model may think before its first word (a long article on a slow phone). */

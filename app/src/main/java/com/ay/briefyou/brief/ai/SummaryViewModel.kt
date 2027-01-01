@@ -174,29 +174,35 @@ constructor(
                                 ?: articleText.best(req.articleId, req.html).also {
                                     articleHtml = req.articleId to it
                                 }
-                        collect(summarizer.summarize(req.title, html), null)
+                        collect(summarizer.summarize(req.title, html)) { null }
                     }
             }
             is SummaryRequest.Gist -> {
                 _state.value = SummaryUiState.Thinking()
                 job =
                     viewModelScope.launch {
-                        val items = loadGistItems(req.filterState)
-                        gistItems = items
-                        if (items.isEmpty()) {
+                        val name = req.filterState.group?.name ?: req.filterState.feed?.name
+                        val loaded = loadGistItems(req.filterState)
+                        gistItems = emptyList()
+                        if (loaded.isEmpty()) {
                             _state.value = SummaryUiState.Error("There are no articles in this list.")
                             return@launch
                         }
-                        _state.value = SummaryUiState.Thinking(items.size)
-                        val name = req.filterState.group?.name ?: req.filterState.feed?.name
-                        collect(summarizer.gist(name, items), articleCount = items.size)
+                        _state.value = SummaryUiState.Thinking(loaded.size)
+                        // The count and Mark as read follow what the model is actually given.
+                        val gist =
+                            summarizer.gist(name, loaded) { fitted ->
+                                gistItems = fitted
+                                _state.value = SummaryUiState.Thinking(fitted.size)
+                            }
+                        collect(gist) { gistItems.size }
                     }
             }
         }
     }
 
     /** Streams [flow] into the UI state. Returns the final text, or null if it failed. */
-    private suspend fun collect(flow: Flow<String>, articleCount: Int?): String? {
+    private suspend fun collect(flow: Flow<String>, articleCount: () -> Int?): String? {
         var latest = ""
         var failed = false
         flow
@@ -206,10 +212,10 @@ constructor(
             }
             .collect {
                 latest = it
-                _state.value = SummaryUiState.Streaming(it, done = false, articleCount)
+                _state.value = SummaryUiState.Streaming(it, done = false, articleCount())
             }
         if (failed) return null
-        _state.value = SummaryUiState.Streaming(latest, done = true, articleCount)
+        _state.value = SummaryUiState.Streaming(latest, done = true, articleCount())
         return latest
     }
 

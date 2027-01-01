@@ -25,21 +25,22 @@ object ImagePlaceholders {
     private const val MIN_SIZE = 120
 
     /** The last styles made, by their two colours: the reading page asks again on every redraw. */
-    private var lastCss: Triple<Int, Int, String>? = null
+    private var lastCss: Pair<List<Int>, String>? = null
 
-    /** The styles, in the page's colours: the box's tonal colour and the indicator's. */
-    fun css(boxColor: Int, indicatorColor: Int): String {
+    /** The styles, in the page's colours: the box's tonal colour, the indicator's and the retry button's. */
+    fun css(boxColor: Int, indicatorColor: Int, buttonColor: Int, buttonIconColor: Int): String {
         // Building the animated indicator takes a few milliseconds, too long to repeat while the
         // article opens; it only changes with the colours.
-        lastCss?.let { (box, indicator, css) ->
-            if (box == boxColor && indicator == indicatorColor) return css
-        }
-        return buildCss(boxColor, indicatorColor).also {
-            lastCss = Triple(boxColor, indicatorColor, it)
+        val colours = listOf(boxColor, indicatorColor, buttonColor, buttonIconColor)
+        lastCss?.let { (last, css) -> if (last == colours) return css }
+        return buildCss(boxColor, indicatorColor, buttonColor, buttonIconColor).also {
+            lastCss = colours to it
         }
     }
 
-    private fun buildCss(boxColor: Int, indicatorColor: Int): String {
+    private fun buildCss(boxColor: Int, indicatorColor: Int, buttonColor: Int, buttonIconColor: Int): String {
+        val button = cssColor(buttonColor)
+        val buttonIcon = cssColor(buttonIconColor)
         val box = cssColor(boxColor)
         val indicator = "#%06X".format(indicatorColor and 0xFFFFFF)
         val n = PATHS.size
@@ -95,27 +96,26 @@ $keyframes
 .brief-box.brief-failed > .brief-spin, .brief-box.brief-failed > img {
     display: none !important;
 }
-.brief-note {
+.brief-retry {
     position: absolute;
-    inset: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 12px;
-    font-size: 14px;
-    text-indent: 0;
-    text-align: center;
-}
-.brief-note button {
+    left: 50%;
+    top: 50%;
+    width: 50px;
+    height: 50px;
+    margin: -25px 0 0 -25px;
+    padding: 13px;
     border: 0;
-    border-radius: 20px;
-    height: 40px;
-    padding: 0 20px;
-    font: inherit;
-    font-weight: 700;
-    color: $indicator;
-    background: ${indicator}26;
+    border-radius: 25px;
+    color: $buttonIcon;
+    background: $button;
+    -webkit-tap-highlight-color: transparent;
+    animation: brief-appear 0.3s ease;
+}
+.brief-retry svg {
+    display: block;
+    width: 24px;
+    height: 24px;
+    fill: currentColor;
 }
 /* While the page scrolls, each indicator is paused in the shape it has reached (CSS animations
    keep their place when paused): the web view repaints a moving shape on every frame, and with
@@ -248,7 +248,7 @@ img.brief-center {
             box.classList.add("brief-loaded");
         }
 
-        // A picture that can't load is tried once more on its own; after that its box says so, with Retry.
+        // A picture that can't load is tried once more on its own; after that its box shows a retry button.
         var retried = false;
         function reload() {
             var src = img.getAttribute("src");
@@ -258,30 +258,26 @@ img.brief-center {
         }
         function fail() {
             if (!box.parentNode || box.classList.contains("brief-failed")) return;
-            var note = document.createElement("span");
-            note.className = "brief-note";
-            var label = document.createElement("span");
-            label.textContent = FAILED;
             var button = document.createElement("button");
             button.type = "button";
-            button.textContent = RETRY;
+            button.className = "brief-retry";
+            button.setAttribute("aria-label", FAILED + ". " + RETRY);
+            button.innerHTML = '<svg viewBox="0 0 24 24"><path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>';
             button.addEventListener("click", function (e) {
                 e.preventDefault();
                 e.stopPropagation();
                 box.classList.remove("brief-failed");
-                note.remove();
+                button.remove();
                 reload();
             });
-            note.appendChild(label);
-            note.appendChild(button);
-            box.appendChild(note);
+            box.appendChild(button);
             box.classList.add("brief-failed");
         }
 
         img.addEventListener("load", function () {
             box.classList.remove("brief-failed");
-            var note = box.querySelector(".brief-note");
-            if (note) note.remove();
+            var button = box.querySelector(".brief-retry");
+            if (button) button.remove();
             reveal();
         });
         img.addEventListener("error", function () {

@@ -12,7 +12,7 @@ The short version is in the [README](README.md). This page is the full reference
 <summary>More details</summary>
 
 - When a feed only sends a teaser, the summary, Ask and Triage's card summary fetch the full article first (and keep it, so opening the article is instant), so there's enough to summarise.
-- Gists cover the newest 40 unread articles in a group, feed or everything.
+- Gists cover the newest 40 unread articles in a group, feed or everything: every one goes in (long descriptions are shortened when room is tight), and the count and Mark as read match. Long articles are summarised from their beginning and end.
 - Your instructions cover article summaries, gists and Triage card summaries.
 - Runs Google's Gemma model through [LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM). Nothing is sent to a server, and summaries are never saved.
 - The model loads in the background a moment after you open the app, so AI answers without waiting (Google's advice for LiteRT-LM, whose loading can take up to 10 seconds):
@@ -56,7 +56,7 @@ The short version is in the [README](README.md). This page is the full reference
 - Searching articles also matches the feed's name and the article's author, not just its title and text.
 - Search also looks through the article's text as the feed sent it: those matches come after the others, under an "in the article text" chip, each showing the sentence with the word in bold.
 - A feed or picture refused by its site (403 or 406) is asked for once more the way a web browser would; a human check is left alone.
-- A picture that fails is tried once more; then the list shows the feed's icon, and an article says "Picture didn't load" with Retry; a Triage card shows a round retry button.
+- A picture that fails is tried once more; then the list shows the feed's icon, and an article or Triage card shows a round retry button.
 - Add a feed shows a "Latest" row before you subscribe: about how often the feed posts, and on a tap its three newest headlines.
 - **Feed settings → Notification page**: choose whether a notification about several new articles opens the Feeds page (default) or the Flow page. A notification about one article still opens that article.
 - The "Feeds you read most" list in Reading stats counts this month only.

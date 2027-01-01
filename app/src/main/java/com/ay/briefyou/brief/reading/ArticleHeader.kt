@@ -76,7 +76,7 @@ fun BriefArticleHero(
         contentScale = ContentScale.Crop,
         contentDescription = title,
         pulseWhileLoading = true, // Brief You: breathes while the picture loads
-        failed = { retry -> com.ay.briefyou.brief.ui.PictureFailed(retry) },
+        failed = { retry -> com.ay.briefyou.brief.ui.PictureRetry(retry) },
     )
 }
 
