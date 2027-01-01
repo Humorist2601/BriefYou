@@ -120,12 +120,20 @@ fun BYAsyncImage(
                         )
                     }
                 }
-                if (failed != null && error && retried) {
-                    androidx.compose.foundation.layout.Box(
-                        Modifier.matchParentSize().background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                        contentAlignment = Alignment.Center,
+                if (failed != null) {
+                    // The same box as while loading, so it stays put; the message fades in over it.
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = error && retried,
+                        modifier = Modifier.matchParentSize(),
+                        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(300)),
+                        exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)),
                     ) {
-                        failed { painter.restart() }
+                        androidx.compose.foundation.layout.Box(
+                            Modifier.fillMaxSize().background(resting),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            failed { painter.restart() }
+                        }
                     }
                 }
             }

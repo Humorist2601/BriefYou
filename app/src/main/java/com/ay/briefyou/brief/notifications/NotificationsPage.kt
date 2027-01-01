@@ -165,6 +165,8 @@ fun NotificationsPage(onBack: () -> Unit, viewModel: NotificationsViewModel = hi
     val feedSheet = com.ay.briefyou.brief.ui.rememberSheetSwitch()
     val feedOptionViewModel: com.ay.briefyou.ui.page.home.feeds.drawer.feed.FeedOptionViewModel = hiltViewModel()
     val followsBrowser = com.ay.briefyou.infrastructure.preference.BriefSwitch.NotifyFollowsBrowser.isOn()
+    val opensFlow = com.ay.briefyou.infrastructure.preference.BriefSwitch.NotifyOpensFlow.isOn()
+    var pageDialog by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val rows = viewModel.rows.collectAsStateValue()
     // The feeds that had each setting when the page opened, kept in the list while it is open (so a feed you
@@ -228,6 +230,11 @@ fun NotificationsPage(onBack: () -> Unit, viewModel: NotificationsViewModel = hi
                         }
                     }
                     com.ay.briefyou.brief.ui.SettingGroup {
+                        SettingItem(
+                            title = stringResource(R.string.notification_page),
+                            desc = stringResource(if (opensFlow) R.string.flow_page else R.string.feeds_page),
+                            onClick = { pageDialog = true },
+                        ) {}
                         SettingItem(
                             title = stringResource(R.string.notify_follows_browser),
                             desc = stringResource(R.string.notify_follows_browser_desc),
@@ -340,6 +347,21 @@ fun NotificationsPage(onBack: () -> Unit, viewModel: NotificationsViewModel = hi
         },
     )
     com.ay.briefyou.ui.page.home.feeds.drawer.feed.FeedOptionDrawer(drawerState = feedSheet)
+
+    com.ay.briefyou.ui.component.base.RadioDialog(
+        visible = pageDialog,
+        title = stringResource(R.string.notification_page),
+        icon = com.ay.briefyou.brief.ui.SettingIcons.InitialPage,
+        options = listOf(false, true).map { flow ->
+            com.ay.briefyou.ui.component.base.RadioDialogOption(
+                text = stringResource(if (flow) R.string.flow_page else R.string.feeds_page),
+                selected = flow == opensFlow,
+            ) {
+                com.ay.briefyou.infrastructure.preference.BriefSwitch.NotifyOpensFlow.put(context, scope, flow)
+            }
+        },
+        onDismissRequest = { pageDialog = false },
+    )
 }
 
 /** One joined card of the feed list (its corners follow its place in the list). */

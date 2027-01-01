@@ -932,6 +932,7 @@
     <string name="text_and_headings">Text and headings</string>
     <string name="text_and_headings_desc">Size, spacing, titles, subheads, alignment</string>
     <string name="videos_same_as_images">Same corners and padding as images</string>
+    <string name="notification_page">Notification page</string>
     <string name="notify_follows_browser">Open in browser from a notification</string>
     <string name="notify_follows_browser_desc">When one new article arrives from a feed set to open In browser, tapping the notification opens it there. Off: always in the reader.</string>
     <string name="feed_line_full">Full content</string>

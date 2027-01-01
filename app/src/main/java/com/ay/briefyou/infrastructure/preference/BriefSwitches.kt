@@ -35,7 +35,10 @@ enum class BriefSwitch(val key: String, val default: Boolean) {
     ListReadingTime("listReadingTime", true),
 
     /** A tap on a notification for one new article opens it the way the feed is set to (In browser), not always in the reader. */
-    NotifyFollowsBrowser("notifyFollowsBrowser", true);
+    NotifyFollowsBrowser("notifyFollowsBrowser", true),
+
+    /** A tap on a notification for several new articles opens the Flow page (the Unread list), not the Feeds page. */
+    NotifyOpensFlow("notifyOpensFlow", false);
 
     fun put(context: Context, scope: CoroutineScope, value: Boolean) {
         scope.launch { context.dataStore.put(key, value) }

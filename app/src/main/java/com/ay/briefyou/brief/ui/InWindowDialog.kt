@@ -331,6 +331,20 @@ private fun DialogScaffold(
             }
         }
     }
+    // Once the keyboard has gone (a search was sent, or back closed it) the dialog returns to the centre,
+    // and lifts again if the keyboard comes back. One that never got its keyboard centres too.
+    var keyboardSeen by remember { mutableStateOf(false) }
+    val keyboardShown = imeBottom > 0
+    LaunchedEffect(keyboardShown) {
+        if (exit.closing) return@LaunchedEffect
+        if (keyboardShown) {
+            keyboardSeen = true
+            fieldFocused = true
+        } else if (fieldFocused) {
+            kotlinx.coroutines.delay(if (keyboardSeen) 100L else 1_200L)
+            if (!exit.closing) fieldFocused = false
+        }
+    }
     val reserve = if (settledIme > 0) settledIme else if (KeyboardMemory.px > 0) KeyboardMemory.px else with(density) { 380.dp.roundToPx() }
     val bottomTarget = if (fieldFocused) maxOf(reserve, if (settledIme > 0) 0 else imeBottom, navBottom) else maxOf(imeBottom, navBottom)
     val bottomPx by androidx.compose.animation.core.animateIntAsState(

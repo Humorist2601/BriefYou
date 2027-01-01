@@ -215,6 +215,7 @@ fun SettingsPage(
             SettingHit(R.string.initial_open_app, R.string.interaction, Route.Interaction),
             SettingHit(R.string.open_link_specific_browser, R.string.interaction, Route.Interaction),
             SettingHit(R.string.shared_content, R.string.interaction, Route.Interaction),
+            SettingHit(R.string.notification_page, R.string.feed_settings, Route.Notifications),
             SettingHit(R.string.notify_follows_browser, R.string.feed_settings, Route.Notifications),
             SettingHit(R.string.notifications_android, R.string.feed_settings, Route.Notifications),
             SettingHit(R.string.notifications_test, R.string.feed_settings, Route.Notifications),

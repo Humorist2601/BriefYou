@@ -376,7 +376,7 @@ constructor(
                 else -> countsLine(bundles)
             }
 
-        // A single new article opens directly; otherwise the Unread list of everything.
+        // A single new article opens directly; otherwise the Feeds page or the Flow page, as chosen in Feed settings.
         // Brief You: for a feed set to open In browser, the tap opens the article's page there (Feed settings can turn this off).
         val browserLink =
             if (total == 1 && context.dataStore.data.first().let { BriefSwitch.fromPreferences(it)[BriefSwitch.NotifyFollowsBrowser] != false }) {
@@ -393,7 +393,8 @@ constructor(
                     putExtra(ExtraName.ARTICLE_ID, entries.first().id)
                 }
             } else {
-                BriefShortcuts.intent(context, BriefShortcuts.Action.Home)
+                val toFlow = context.dataStore.data.first().let { BriefSwitch.fromPreferences(it)[BriefSwitch.NotifyOpensFlow] == true }
+                BriefShortcuts.intent(context, if (toFlow) BriefShortcuts.Action.Unread else BriefShortcuts.Action.Home)
             }
 
         // A digest with a watched word comes on the louder channel; moving between channels re-posts it, so it alerts.

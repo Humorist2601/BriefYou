@@ -42,7 +42,7 @@ object BriefShortcuts {
         Sync("sync"),
         /** Only from the Shortcuts widget: the Starred list. */
         Starred("starred"),
-        /** Only from the new-articles notification: Home. */
+        /** Only from the new-articles notification: Home (the Feeds page). */
         Home("home"),
     }
 
