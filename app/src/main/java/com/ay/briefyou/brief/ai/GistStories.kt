@@ -121,28 +121,80 @@ object GistStories {
             }
     }
 
-    private val Label = Regex("""^([^:.;\n]{2,32}):\s+""")
-    private val LoneLabel = Regex("""(?m)^([^:.;\n]{2,32}:)[ \t]*\n+(?=\S)""")
+    private val Label = Regex("""^([^:.;\n]{2,40}):\s+""")
+    private val LoneLabel = Regex("""^([^:.;\n]{2,40}):$""")
+    private val Bullet = Regex("""^([•\-–*]|\d{1,2}[.)])\s""")
+    private val Heading = Regex("""^#+\s*""")
+    private val Stars = Regex("""\*\*|(?<=\S)\*""")
     private val NextSentence = Regex(""";\s+(\p{L})""")
+    private val InnerLabel = Regex("""(?<=[.!?]\s)([^:.;!?\n]{2,40}):\s+(?=(\p{Lu}[^.;\n]*))""")
+
+    /** A short line with no full stop: a theme the model put on a line of its own. */
+    private fun isHeading(line: String) =
+        line.length in 2..40 && line.last() !in ".!?…;,。۔" && ':' !in line && !Bullet.containsMatchIn(line)
 
     /**
-     * Small habits of the model put right: a second label after a paragraph's theme ("Economy:
-     * Recovery at risk: …") goes, and a theme's sentences end in full stops. Works on text that is
-     * still being written.
+     * The model's layouts put right, whichever it chose: each theme with its sentences on one line,
+     * as "Theme: sentences". A theme on a line of its own is joined to what follows; a second label
+     * ("Economy: Recovery at risk: …") goes, and so does a story's own label when its sentence says
+     * the same; a theme's sentences end in full stops. Works on text still being written; until it
+     * is [done], words that may turn out to be a label are held back.
      */
-    fun tidy(gist: String): String =
-        gist.replace("**", "").replace(LoneLabel, "$1 ").lines().filter { it.isNotBlank() }
-            .mapIndexed { i, line ->
-                val theme = Label.find(line)?.value ?: return@mapIndexed line
-                var rest = line.substring(theme.length)
-                Label.find(rest)?.value?.takeIf { label -> label.none { it.isDigit() } }?.let {
-                    rest = rest.substring(it.length)
+    fun tidy(gist: String, done: Boolean = true): String {
+        class Part(val theme: String?, val body: StringBuilder)
+        val lines =
+            gist.replace(Stars, "").lines().map { it.trim().replace(Heading, "") }.filter { it.isNotEmpty() }
+        val lineOpen = !done && !gist.endsWith("\n")
+        // Nothing but a label so far: it may go once its sentence starts.
+        fun onlyLabel(text: String) = LoneLabel.matches(text) || (text.length <= 40 && text.none { it in ":.;" })
+        val parts = ArrayList<Part>()
+        lines.forEachIndexed { i, line ->
+            val current = parts.lastOrNull()
+            val label = Label.find(line)
+            fun add(part: Part, text: String) {
+                if (part.body.isNotEmpty()) part.body.append(if (part.theme == "Also") "; " else " ")
+                part.body.append(if (part.theme == "Also") text.trimEnd(';') else text)
+            }
+            val lone = LoneLabel.find(line)?.groupValues?.get(1) ?: line.takeIf { isHeading(it) && (i < lines.lastIndex || !done) }
+            when {
+                // A line just begun could still become a theme, a sentence or a point: wait for it.
+                lineOpen && i == lines.lastIndex && label == null && current?.theme != "Also" &&
+                    (isHeading(line) || line.length < 3 || (current != null && current.body.isEmpty() && onlyLabel(line))) ->
+                    if (current?.theme != null && current.body.isEmpty()) add(current, line)
+                Bullet.containsMatchIn(line) -> parts += Part(null, StringBuilder(line))
+                // The "Also" stories, each on its own line.
+                current?.theme == "Also" -> add(current, line)
+                lone != null -> parts += Part(lone, StringBuilder())
+                label?.groupValues?.get(1) == "Also" ->
+                    parts += Part("Also", StringBuilder(line.substring(label.value.length)))
+                // The first line under a theme on a line of its own.
+                current?.theme != null && current.body.isEmpty() -> add(current, line)
+                label != null -> parts += Part(label.groupValues[1], StringBuilder(line.substring(label.value.length)))
+                current?.theme != null -> add(current, line)
+                else -> parts += Part(null, StringBuilder(line))
+            }
+        }
+        // A theme with nothing under it is never shown.
+        if (done) parts.removeAll { it.theme != null && it.body.isBlank() }
+        return parts.mapIndexed { i, part ->
+                val theme = part.theme ?: return@mapIndexed part.body.toString()
+                var body = part.body.toString()
+                if (!done && i == parts.lastIndex && theme != "Also" && onlyLabel(body)) body = ""
+                Label.find(body)?.value?.takeIf { label -> label.none { it.isDigit() } }?.let {
+                    body = body.substring(it.length)
                 }
-                // The last paragraph is a list of short items; the themes before it are sentences.
-                if (i < 3 && !theme.startsWith("Also")) {
-                    rest = rest.replace(NextSentence) { ". " + it.groupValues[1].uppercase() }
+                if (theme != "Also") {
+                    body = body.replace(NextSentence) { ". " + it.groupValues[1].uppercase() }
+                    body = body.replace(InnerLabel) { if (repeats(it.groupValues[1], it.groupValues[2])) "" else it.value }
                 }
-                theme + rest.replaceFirstChar(Char::uppercase)
+                "$theme: ${body.replaceFirstChar(Char::uppercase)}".trimEnd()
             }
             .joinToString("\n\n")
+    }
+
+    /** Whether a [sentence] says what its [label] does ("Cuba/China ties: Cuba …"), not who it is about. */
+    private fun repeats(label: String, sentence: String): Boolean {
+        val said = Regex("""[\p{L}\p{N}]{2,}""").findAll(sentence.lowercase()).map { it.value.take(5) }.toSet()
+        return Regex("""[\p{L}\p{N}]{2,}""").findAll(label.lowercase()).any { it.value.take(5) in said }
+    }
 }

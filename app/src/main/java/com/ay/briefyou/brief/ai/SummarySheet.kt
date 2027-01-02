@@ -722,7 +722,7 @@ private class GistBounce(private val scope: kotlinx.coroutines.CoroutineScope) :
 }
 
 private val BulletLine = Regex("""^([•\-–*]|\d{1,2}[.)])\s+(.*)$""")
-private val ThemeLine = Regex("""^([^:.]{2,32}):\s+(.+)$""")
+private val ThemeLine = Regex("""^([^:.]{2,40}):\s+(.+)$""")
 private val WhyItMatters = Regex("""^\**\s*why it matters\s*\**\s*:\s*\**\s*(.*)$""", RegexOption.IGNORE_CASE)
 
 /** One piece of a summary: a key point or a gist's theme, a closing line, or a plain paragraph. */
@@ -756,7 +756,7 @@ private fun themePart(line: String, streaming: Boolean): SummaryPart? {
     val written = ThemeLine.matchEntire(line)
     val name = written?.groupValues?.get(1)?.trim() ?: line.trimEnd(':', ' ')
     // Its first words, before the colon is written: already a heading.
-    if (written == null && !(streaming && name.length in 1..32 && '.' !in name)) return null
+    if (written == null && !(streaming && name.length in 1..40 && '.' !in name)) return null
     val text = written?.groupValues?.get(2).orEmpty()
     return if (name == "Also") SummaryPart.Also(text) else SummaryPart.Theme(name, text)
 }

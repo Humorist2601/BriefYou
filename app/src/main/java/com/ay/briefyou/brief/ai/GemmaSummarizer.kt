@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -375,12 +376,16 @@ constructor(
             sentCount = sent.size
             list.text + also?.text.orEmpty() + "\n" + instructions
         }
-            .map { GistStories.tidy(it).also { text -> last = text } }
+            .map { text ->
+                last = text
+                GistStories.tidy(text, done = false)
+            }
+            .filter { it.isNotEmpty() }
             .onCompletion { failed ->
                 if (failed != null || last.isEmpty()) return@onCompletion
                 // An "Also" story a theme already told goes once the gist is written.
-                val single = GistStories.withoutRepeats(last, stories)
-                if (single != last) emit(single)
+                val single = GistStories.withoutRepeats(GistStories.tidy(last), stories)
+                emit(single)
                 if (com.ay.briefyou.brief.perf.PerfLog.enabled) {
                     log(
                         "AI gist: $sentCount of ${items.size} articles sent, as ${stories.size} stories; " +
@@ -388,6 +393,7 @@ constructor(
                     )
                 }
             }
+            .flowOn(Dispatchers.Default) // none of this on the thread that draws
     }
 
     private fun gistHeading(groupName: String?): String =
