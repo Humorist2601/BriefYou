@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -346,22 +347,48 @@ constructor(
      * Streams a gist of many articles (for example everything in a group). [onFit] is told which
      * of [items] the model is given, before it starts.
      */
-    fun gist(groupName: String?, items: List<GistItem>, onFit: (List<GistItem>) -> Unit): Flow<String> =
-        generate(GIST_ROLE, checkNumbers = true) { room ->
+    fun gist(groupName: String?, items: List<GistItem>, onFit: (List<GistItem>) -> Unit): Flow<String> {
+        // Kept for the stutter log.
+        var stories: List<List<GistItem>> = emptyList()
+        var sentCount = 0
+        var last = ""
+        return generate(GIST_ROLE, checkNumbers = true) { room ->
             // The instructions go after the list: a small model loses track of them when a long
             // text stands between them and its answer.
             val own = gistPrompt.value
             val instructions =
                 if (own == DEFAULT_GIST_PROMPT && items.size < SHORT_LIST) SHORT_GIST_PROMPT else own
+            val left = room - PromptBudget.estimate(instructions) - 8
+            val ordered = GistStories.order(items)
+            val split =
+                if (ALSO_LIST in instructions) GistStories.split(ordered) else GistStories.Split(ordered, emptyList())
+            val also = if (split.also.isEmpty()) null else PromptBudget.stories("\n$ALSO_LIST:\n", split.also, left / 4)
             val list =
                 PromptBudget.stories(
                     "Articles:\n" + gistHeading(groupName),
-                    GistStories.order(items),
-                    room - PromptBudget.estimate(instructions) - 8,
+                    split.main,
+                    left - (also?.let { PromptBudget.estimate(it.text) } ?: 0),
                 )
-            onFit(list.items)
-            list.text + "\n" + instructions
-        }.map { GistStories.tidy(it) }
+            val sent = list.items + also?.items.orEmpty()
+            onFit(sent)
+            stories = ordered
+            sentCount = sent.size
+            list.text + also?.text.orEmpty() + "\n" + instructions
+        }
+            .map { GistStories.tidy(it).also { text -> last = text } }
+            .onCompletion { failed ->
+                if (failed != null || last.isEmpty()) return@onCompletion
+                // An "Also" story a theme already told goes once the gist is written.
+                val single = GistStories.withoutRepeats(last, stories)
+                if (single != last) emit(single)
+                if (com.ay.briefyou.brief.perf.PerfLog.enabled) {
+                    log(
+                        "AI gist: $sentCount of ${items.size} articles sent, as ${stories.size} stories; " +
+                            "it tells of numbers ${GistStories.told(single, stories).joinToString()} in the list (roughly)"
+                    )
+                }
+            }
+    }
 
     private fun gistHeading(groupName: String?): String =
         if (groupName.isNullOrBlank()) "" else "Group: $groupName\n\n"
@@ -791,6 +818,9 @@ constructor(
                 "with \"Why it matters:\". Write in the same language as the article. Do not " +
                 "add facts that are not in the article and do not add any preamble."
 
+        /** The heading of the stories the app picks for the "Also" line; the instructions name it. */
+        private const val ALSO_LIST = "Also list"
+
         private const val GIST_ROLE = "You write short gists for a news reader app."
 
         /** Fewer articles than this get the shorter gist. */
@@ -800,10 +830,10 @@ constructor(
             "Write the gist of these articles in at most 110 words: 4 paragraphs with an " +
                 "empty line between them.\n" +
                 "Paragraphs 1 to 3, biggest news first: a theme of one or two words, a colon, " +
-                "then 2 sentences. Each sentence reports one article from the list: who did " +
-                "what, and where.\n" +
-                "Paragraph 4: the word \"Also\", a colon, then 4 other stories from the second " +
-                "half of the list in a few words each, separated by semicolons.\n" +
+                "then 2 sentences. Each sentence reports a different article from the list: " +
+                "who did what, and where.\n" +
+                "Paragraph 4: the word \"Also\", a colon, then each of the 4 stories under " +
+                "\"Also list\" in at most 9 words each, separated by semicolons.\n" +
                 "The first sentence after the colon is already news, never a remark about the " +
                 "theme. Keep who did it and to whom as the article has it, and keep plans and " +
                 "forecasts as plans and forecasts. Only use facts from the list, copy numbers " +

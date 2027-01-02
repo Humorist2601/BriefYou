@@ -63,6 +63,64 @@ object GistStories {
         return (top + turns).map { story -> story.map { items[it] } }
     }
 
+    /** A gist's stories: those for its themes, and the few its "Also" line tells. */
+    class Split(val main: List<List<GistItem>>, val also: List<List<GistItem>>)
+
+    /**
+     * Picks the "Also" stories here instead of leaving it to the model, which keeps to the top of
+     * the list even when asked not to: the second half is cut into [count] stretches and each
+     * gives its fullest story, so the end of the list is always in the gist.
+     */
+    fun split(stories: List<List<GistItem>>, count: Int = 4): Split {
+        val from = stories.size / 2
+        val rest = stories.size - from
+        if (rest < count * 2) return Split(stories, emptyList())
+        val picked =
+            (0 until count).map { i ->
+                (from + rest * i / count until from + rest * (i + 1) / count).maxByOrNull { at ->
+                    // More articles first, then more said about it (a bare "The Weather" says little).
+                    val story = stories[at]
+                    story.size * 1_000 + words(story.first().title).size * 20 + story.first().description.length.coerceAtMost(200)
+                }!!
+            }
+        return Split(stories.filterIndexed { i, _ -> i !in picked }, picked.map { stories[it] })
+    }
+
+    /**
+     * For the stutter log: the places in [stories] (from 1) that [gist] tells of, judged by the
+     * rare words they share, so roughly.
+     */
+    fun told(gist: String, stories: List<List<GistItem>>): List<Int> =
+        toldBy(gist.split(Regex("""(?<=[.;])\s+|\n+""")), stories).filterNotNull().distinct().sorted()
+
+    /** [gist] without the "Also" items whose story one of its themes tells. */
+    fun withoutRepeats(gist: String, stories: List<List<GistItem>>): String {
+        val at = gist.lastIndexOf("\nAlso: ") + 1
+        if (at == 0) return gist
+        val items = gist.substring(at + "Also: ".length).split(Regex(""";\s+"""))
+        val before = told(gist.substring(0, at), stories)
+        val kept = items.zip(toldBy(items, stories)).filter { it.second == null || it.second !in before }.map { it.first }
+        if (kept.size == items.size || kept.isEmpty()) return gist
+        val also = kept.joinToString("; ").replaceFirstChar(Char::uppercase)
+        return gist.substring(0, at) + "Also: " + if (also.last() in ".!?") also else "$also."
+    }
+
+    /** For each sentence, the place of the story it tells, or null when none fits. */
+    private fun toldBy(sentences: List<String>, stories: List<List<GistItem>>): List<Int?> {
+        val all = stories.map { story -> words(story.joinToString(" ") { it.title + " " + it.description }) }
+        val seenIn = HashMap<String, Int>()
+        for (set in all) for (w in set) seenIn.merge(w, 1, Int::plus)
+        return sentences
+            .map { sentence ->
+                val said = words(sentence.replace(Label, ""))
+                all.indices
+                    .map { i -> i + 1 to (said intersect all[i]).sumOf { ln(stories.size.toDouble() / seenIn.getValue(it)) } }
+                    .maxByOrNull { it.second }
+                    ?.takeIf { it.second >= 5.0 }
+                    ?.first
+            }
+    }
+
     private val Label = Regex("""^([^:.;\n]{2,32}):\s+""")
     private val LoneLabel = Regex("""(?m)^([^:.;\n]{2,32}:)[ \t]*\n+(?=\S)""")
     private val NextSentence = Regex(""";\s+(\p{L})""")
