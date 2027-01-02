@@ -1,5 +1,10 @@
 package com.ay.briefyou.brief.ai
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.focus.onFocusChanged
+import com.ay.briefyou.brief.ui.fadingText
+import com.ay.briefyou.brief.ui.cursorIn
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.animateContentSize
@@ -31,10 +36,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.clickable
 import com.ay.briefyou.brief.readaloud.openTtsSettings // Brief You
@@ -164,7 +167,10 @@ fun SummarySheet(
     val sheetState = com.ay.briefyou.brief.ui.rememberFullSheetState()
     val isArticle = request is SummaryRequest.Article
     val asks = viewModel.asks.collectAsStateValue()
-    var question by rememberSaveable(requestKey) { mutableStateOf("") }
+    val question =
+        rememberSaveable(requestKey, saver = androidx.compose.foundation.text.input.TextFieldState.Saver) {
+            androidx.compose.foundation.text.input.TextFieldState()
+        }
     var showSpeedSheet by remember { mutableStateOf(false) }
     var askOpen by rememberSaveable(requestKey) { mutableStateOf(false) }
     // The media notification takes the colour of the page the sheet is on (the article's, from its
@@ -419,42 +425,20 @@ fun SummarySheet(
                 ) { Column {
                     val asking = asks.lastOrNull()?.done == false
                     val send = {
-                        if (question.isNotBlank() && !asking) {
-                            viewModel.ask(question)
-                            question = ""
+                        if (question.text.isNotBlank() && !asking) {
+                            viewModel.ask(question.text.toString())
+                            question.setTextAndPlaceCursorAtEnd("")
                         }
                     }
                     val focus = remember { FocusRequester() }
                     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-                    androidx.compose.material3.TextField(
-                        colors = androidx.compose.material3.TextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                            unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                        ),
-                        value = question,
-                        onValueChange = { question = it },
+                    AskField(
+                        state = question,
+                        hint =
+                            stringResource(if (isArticle) R.string.ai_ask_hint else R.string.ai_ask_hint_gist),
+                        canSend = question.text.isNotBlank() && !asking,
+                        onSend = { send() },
                         modifier = Modifier.fillMaxWidth().focusRequester(focus),
-                        placeholder = {
-                            Text(
-                                stringResource(
-                                    if (isArticle) R.string.ai_ask_hint else R.string.ai_ask_hint_gist
-                                )
-                            )
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(28.dp),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(onSend = { send() }),
-                        trailingIcon = {
-                            IconButton(onClick = send, enabled = question.isNotBlank() && !asking) {
-                                Icon(
-                                    Icons.AutoMirrored.Rounded.Send,
-                                    contentDescription = stringResource(R.string.ai_ask_send),
-                                )
-                            }
-                        },
                     )
                     Spacer(Modifier.height(10.dp))
                 } }
@@ -963,6 +947,71 @@ private fun ClosingCard(
             Text(text = text, style = MaterialTheme.typography.bodyLarge)
         }
     }
+}
+
+/** The box a question is typed in: a long one fades at its edges, like every text field. */
+@Composable
+private fun AskField(
+    state: androidx.compose.foundation.text.input.TextFieldState,
+    hint: String,
+    canSend: Boolean,
+    onSend: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val textStyle = MaterialTheme.typography.bodyLarge
+    val scroll = rememberScrollState()
+    val textLayout = remember { arrayOfNulls<() -> androidx.compose.ui.text.TextLayoutResult?>(1) }
+    var focused by remember { mutableStateOf(false) }
+    androidx.compose.foundation.text.BasicTextField(
+        state = state,
+        modifier = modifier.onFocusChanged { focused = it.isFocused },
+        textStyle = textStyle.copy(color = scheme.onSurface),
+        cursorBrush = androidx.compose.ui.graphics.SolidColor(scheme.primary),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+        onKeyboardAction = { onSend() },
+        lineLimits = androidx.compose.foundation.text.input.TextFieldLineLimits.SingleLine,
+        scrollState = scroll,
+        onTextLayout = { textLayout[0] = it },
+        decorator = { innerTextField ->
+            Row(
+                Modifier.fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .background(scheme.surfaceContainerHighest, RoundedCornerShape(28.dp))
+                    .padding(start = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.weight(1f).padding(end = 4.dp), contentAlignment = Alignment.CenterStart) {
+                    if (state.text.isEmpty()) {
+                        Text(
+                            hint,
+                            style = textStyle,
+                            color = scheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Box(
+                        Modifier.fillMaxWidth()
+                            .fadingText(scroll, vertical = false) {
+                                cursorIn(state, textLayout[0]?.invoke()).takeIf { focused }
+                            },
+                        propagateMinConstraints = true,
+                    ) {
+                        innerTextField()
+                    }
+                }
+                IconButton(onClick = onSend, enabled = canSend) {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.Send,
+                        contentDescription = stringResource(R.string.ai_ask_send),
+                        // As in the field before: quiet, fainter while there is nothing to send.
+                        tint = scheme.onSurfaceVariant.copy(alpha = if (canSend) 1f else 0.38f),
+                    )
+                }
+            }
+        },
+    )
 }
 
 /** Ask this article: each question on the right, its answer on the left as it is written. */

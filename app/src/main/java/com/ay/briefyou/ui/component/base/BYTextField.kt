@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.mutableIntStateOf
@@ -64,12 +65,15 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.room.util.copy
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.ay.briefyou.R
+import com.ay.briefyou.brief.ui.cursorIn
+import com.ay.briefyou.brief.ui.fadingText
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -314,10 +318,19 @@ private fun ChipLabelField(
                             .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier)
                             .focusRequester(focusRequester)
                             .onFocusChanged { focused = it.isFocused }
+                    // Long text fades out at an edge while more is hidden that way, like the lists.
+                    val scroll = rememberScrollState()
+                    val textLayout = remember { arrayOfNulls<() -> TextLayoutResult?>(1) }
+                    val fadingModifier =
+                        fieldModifier.fadingText(scroll, vertical = !singleLine && !isPassword) {
+                            cursorIn(state, textLayout[0]?.invoke()).takeIf { focused }
+                        }
                     if (isPassword) {
                         BasicSecureTextField(
                             state = state,
-                            modifier = fieldModifier,
+                            modifier = fadingModifier,
+                            scrollState = scroll,
+                            onTextLayout = { textLayout[0] = it },
                             readOnly = readOnly,
                             textStyle = textStyle,
                             cursorBrush = SolidColor(scheme.primary),
@@ -329,7 +342,9 @@ private fun ChipLabelField(
                     } else {
                         BasicTextField(
                             state = state,
-                            modifier = fieldModifier,
+                            modifier = fadingModifier,
+                            scrollState = scroll,
+                            onTextLayout = { textLayout[0] = it },
                             readOnly = readOnly,
                             textStyle = textStyle,
                             cursorBrush = SolidColor(scheme.primary),
