@@ -77,6 +77,7 @@ import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material.icons.outlined.Newspaper
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.LocalContentColor
@@ -343,7 +344,7 @@ fun SummarySheet(
                     }
 
                     is SummaryUiState.Streaming -> {
-                        SummaryCards(text = shown.text, streaming = !shown.done)
+                        SummaryCards(text = shown.text, streaming = !shown.done, themes = !isArticle)
                         // Ask this article: the questions and answers, under the summary.
                         if (asks.isNotEmpty()) {
                             Spacer(Modifier.height(16.dp))
@@ -721,26 +722,44 @@ private class GistBounce(private val scope: kotlinx.coroutines.CoroutineScope) :
 }
 
 private val BulletLine = Regex("""^([•\-–*]|\d{1,2}[.)])\s+(.*)$""")
+private val ThemeLine = Regex("""^([^:.]{2,32}):\s+(.+)$""")
 private val WhyItMatters = Regex("""^\**\s*why it matters\s*\**\s*:\s*\**\s*(.*)$""", RegexOption.IGNORE_CASE)
 
-/** One piece of a summary: a key point, the "why it matters" line, or a plain paragraph. */
+/** One piece of a summary: a key point or a gist's theme, a closing line, or a plain paragraph. */
 private sealed interface SummaryPart {
     data class Point(val text: String) : SummaryPart
+
+    data class Theme(val name: String, val text: String) : SummaryPart
+
+    data class Also(val text: String) : SummaryPart
 
     data class Why(val text: String) : SummaryPart
 
     data class Paragraph(val text: String) : SummaryPart
 }
 
-private fun parseSummary(text: String): List<SummaryPart> =
+/** [themes]: a gist, whose paragraphs each start with a theme and a colon. */
+private fun parseSummary(text: String, streaming: Boolean, themes: Boolean): List<SummaryPart> =
     text.lines()
         .map { it.trim() }
         .filter { it.isNotEmpty() }
+        // "Al…": wait for the rest, or the closing card would start out as a theme's.
+        .filterNot { streaming && themes && it.length < 4 && "Also".startsWith(it) }
         .map { line ->
             WhyItMatters.matchEntire(line)?.let { SummaryPart.Why(it.groupValues[1]) }
                 ?: BulletLine.matchEntire(line)?.let { SummaryPart.Point(it.groupValues[2]) }
+                ?: (if (themes) themePart(line, streaming) else null)
                 ?: SummaryPart.Paragraph(line)
         }
+
+private fun themePart(line: String, streaming: Boolean): SummaryPart? {
+    val written = ThemeLine.matchEntire(line)
+    val name = written?.groupValues?.get(1)?.trim() ?: line.trimEnd(':', ' ')
+    // Its first words, before the colon is written: already a heading.
+    if (written == null && !(streaming && name.length in 1..32 && '.' !in name)) return null
+    val text = written?.groupValues?.get(2).orEmpty()
+    return if (name == "Also") SummaryPart.Also(text) else SummaryPart.Theme(name, text)
+}
 
 /**
  * The summary as cards. Key points in a row form one group of tonal cards (big outer corners, small
@@ -748,8 +767,8 @@ private fun parseSummary(text: String): List<SummaryPart> =
  * slides in as it is written; a cursor marks the end while text is still coming.
  */
 @Composable
-private fun SummaryCards(text: String, streaming: Boolean) {
-    val parts = remember(text) { parseSummary(text) }
+private fun SummaryCards(text: String, streaming: Boolean, themes: Boolean) {
+    val parts = remember(text, streaming, themes) { parseSummary(text, streaming, themes) }
     // Split into runs, so a run of points becomes one connected group.
     val runs =
         remember(parts) {
@@ -757,7 +776,8 @@ private fun SummaryCards(text: String, streaming: Boolean) {
                 var current = mutableListOf<Pair<Int, SummaryPart>>()
                 parts.forEachIndexed { index, part ->
                     val joinsRun =
-                        part is SummaryPart.Point && current.lastOrNull()?.second is SummaryPart.Point
+                        (part is SummaryPart.Point && current.lastOrNull()?.second is SummaryPart.Point) ||
+                            (part is SummaryPart.Theme && current.lastOrNull()?.second is SummaryPart.Theme)
                     if (!joinsRun && current.isNotEmpty()) {
                         add(current)
                         current = mutableListOf()
@@ -778,12 +798,27 @@ private fun SummaryCards(text: String, streaming: Boolean) {
                             when (part) {
                                 is SummaryPart.Point ->
                                     PointCard(
-                                        number = position + 1,
                                         text = writingText(part.text, writing, MaterialTheme.colorScheme.onSurface),
                                         shape = groupShape(position, run.size),
                                     )
+                                is SummaryPart.Theme ->
+                                    PointCard(
+                                        heading = part.name,
+                                        text = writingText(part.text, writing, MaterialTheme.colorScheme.onSurface),
+                                        shape = groupShape(position, run.size),
+                                    )
+                                is SummaryPart.Also ->
+                                    ClosingCard(
+                                        heading = stringResource(R.string.ai_gist_also),
+                                        icon = Icons.Outlined.Newspaper,
+                                        text = writingText(part.text, writing, MaterialTheme.colorScheme.onTertiaryContainer),
+                                    )
                                 is SummaryPart.Why ->
-                                    WhyCard(text = writingText(part.text, writing, MaterialTheme.colorScheme.onTertiaryContainer))
+                                    ClosingCard(
+                                        heading = stringResource(R.string.ai_why_it_matters),
+                                        icon = Icons.Outlined.Lightbulb,
+                                        text = writingText(part.text, writing, MaterialTheme.colorScheme.onTertiaryContainer),
+                                    )
                                 is SummaryPart.Paragraph ->
                                     Text(
                                         text = writingText(part.text, writing, MaterialTheme.colorScheme.onSurface),
@@ -852,10 +887,13 @@ private fun groupShape(position: Int, size: Int): RoundedCornerShape {
     return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
 }
 
-/** A key point, numbered on a small Expressive shape. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/** A key point, or a gist's theme under its [heading]. */
 @Composable
-private fun PointCard(number: Int, text: androidx.compose.ui.text.AnnotatedString, shape: RoundedCornerShape) {
+private fun PointCard(
+    text: androidx.compose.ui.text.AnnotatedString,
+    shape: RoundedCornerShape,
+    heading: String? = null,
+) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = shape,
@@ -863,35 +901,34 @@ private fun PointCard(number: Int, text: androidx.compose.ui.text.AnnotatedStrin
     ) {
         // The growth is animated inside the card, so its rounded shape grows with it (animating
         // the card itself clipped it to a square box while a paragraph was written).
-        Row(modifier = Modifier.animateContentSize().padding(horizontal = 16.dp, vertical = 14.dp)) {
-            Box(
-                modifier =
-                    Modifier.size(30.dp)
-                        .clip(MaterialShapes.Cookie9Sided.toShape())
-                        .background(MaterialTheme.colorScheme.secondaryContainer),
-                contentAlignment = Alignment.Center,
-            ) {
+        Column(modifier = Modifier.animateContentSize().padding(horizontal = 16.dp, vertical = 14.dp)) {
+            if (heading != null) {
+                // The same heading as the closing card's and a Triage card's summary.
                 Text(
-                    text = number.toString(),
+                    text = heading,
                     style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
                 )
+                Spacer(Modifier.height(4.dp))
             }
-            Spacer(Modifier.width(14.dp))
             Text(
                 text = text,
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
             )
         }
     }
 }
 
+/** The last card of a summary: an accent of its own, with its icon on a cookie beside the heading. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun WhyCard(text: androidx.compose.ui.text.AnnotatedString) {
+private fun ClosingCard(
+    heading: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    text: androidx.compose.ui.text.AnnotatedString,
+) {
     Surface(
         // Tertiary, so it stands apart from the key points.
         color = MaterialTheme.colorScheme.tertiaryContainer,
@@ -899,32 +936,31 @@ private fun WhyCard(text: androidx.compose.ui.text.AnnotatedString) {
         shape = RoundedCornerShape(28.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(modifier = Modifier.animateContentSize().padding(16.dp)) {
-            // The bulb on a cookie shape, like a badge.
-            Box(
-                modifier =
-                    Modifier.size(40.dp)
-                        .clip(MaterialShapes.Cookie9Sided.toShape())
-                        .background(MaterialTheme.colorScheme.tertiary),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Outlined.Lightbulb,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onTertiary,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            Spacer(Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.animateContentSize().padding(horizontal = 16.dp, vertical = 14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier =
+                        Modifier.size(24.dp)
+                            .clip(MaterialShapes.Cookie9Sided.toShape())
+                            .background(MaterialTheme.colorScheme.tertiary),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onTertiary,
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
                 Text(
-                    text = stringResource(R.string.ai_why_it_matters),
+                    text = heading,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                 )
-                Spacer(Modifier.height(4.dp))
-                Text(text = text, style = MaterialTheme.typography.bodyLarge)
             }
+            Spacer(Modifier.height(6.dp))
+            Text(text = text, style = MaterialTheme.typography.bodyLarge)
         }
     }
 }

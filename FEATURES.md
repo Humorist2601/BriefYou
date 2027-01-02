@@ -12,7 +12,7 @@ The short version is in the [README](README.md). This page is the full reference
 <summary>More details</summary>
 
 - When a feed only sends a teaser, the summary, Ask and Triage's card summary fetch the full article first (and keep it, so opening the article is instant), so there's enough to summarise.
-- Gists cover the newest 40 unread articles in a group, feed or everything: every one goes in (long descriptions are shortened when room is tight), and the count and Mark as read match. Long articles are summarised from their beginning and end.
+- Gists cover the newest 50 unread articles in a group, feed or everything, as a 20-second read: three short paragraphs by theme and an "Also" line. The app puts the list in order first (stories several feeds tell on top, then the feeds take turns), so the gist isn't only about the first few. Mark as read covers every article it read. A sentence with a number that isn't in the articles is left out of summaries and gists. Long articles are summarised from their beginning and end.
 - Your instructions cover article summaries, gists and Triage card summaries.
 - Runs Google's Gemma model through [LiteRT-LM](https://github.com/google-ai-edge/LiteRT-LM). Nothing is sent to a server, and summaries are never saved.
 - The model loads in the background a moment after you open the app, so AI answers without waiting (Google's advice for LiteRT-LM, whose loading can take up to 10 seconds):

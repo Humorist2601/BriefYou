@@ -330,6 +330,6 @@ constructor(
     }
 
     private companion object {
-        const val GIST_LIMIT = 40
+        const val GIST_LIMIT = 50
     }
 }

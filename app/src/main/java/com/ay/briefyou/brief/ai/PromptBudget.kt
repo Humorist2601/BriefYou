@@ -28,6 +28,12 @@ object PromptBudget {
     /** The longest description a gist line carries (the most a feed article keeps). */
     private const val MAX_DESC_CHARS = 280
 
+    /**
+     * The longest description used when a gist is written: what happened is in its first words, and
+     * a shorter list is read sooner and copied from more reliably.
+     */
+    const val GIST_DESC_CHARS = 110
+
     private fun weight(c: Char): Double =
         when {
             // Fitted against the Gemma 4 tokenizer: never more than a tenth under its count.
@@ -96,9 +102,23 @@ object PromptBudget {
      * room is short the longest descriptions are shortened first, all to one length. Only when the
      * titles alone don't fit are the last (oldest) articles left out.
      */
-    fun gist(heading: String, items: List<GistItem>, tokens: Int): GistText {
+    fun gist(heading: String, items: List<GistItem>, tokens: Int): GistText =
+        stories(heading, items.map { listOf(it) }, tokens, MAX_DESC_CHARS, feeds = true)
+
+    /**
+     * The same for a list in stories (see [GistStories]): one line for each, with the titles of all
+     * its articles and the first one's description, up to [maxDesc] characters.
+     */
+    fun stories(
+        heading: String,
+        items: List<List<GistItem>>,
+        tokens: Int,
+        maxDesc: Int = GIST_DESC_CHARS,
+        feeds: Boolean = false,
+    ): GistText {
+        fun line(index: Int, story: List<GistItem>, cap: Int) = line(index, story, cap, feeds)
         var left = tokens - estimate(heading)
-        val kept = ArrayList<GistItem>()
+        val kept = ArrayList<List<GistItem>>()
         for (item in items) {
             val cost = estimate(line(kept.size, item, 0))
             if (cost > left) break
@@ -108,7 +128,7 @@ object PromptBudget {
         val bare = kept.indices.sumOf { estimate(line(it, kept[it], 0)) }
         val forDescriptions = tokens - estimate(heading) - bare
         var low = 0
-        var high = MAX_DESC_CHARS
+        var high = maxDesc
         while (low < high) {
             val cap = (low + high + 1) / 2
             val cost = kept.indices.sumOf { estimate(line(it, kept[it], cap)) } - bare
@@ -118,18 +138,23 @@ object PromptBudget {
             append(heading)
             kept.forEachIndexed { i, item -> append(line(i, item, low)) }
         }
-        return GistText(text, kept)
+        return GistText(text, kept.flatten())
     }
 
-    private fun line(index: Int, item: GistItem, cap: Int): String = buildString {
-        append(index + 1).append(". [").append(item.feedName).append("] ").append(item.title)
-        var desc = item.description.trim()
+    private fun line(index: Int, story: List<GistItem>, cap: Int, feeds: Boolean): String = buildString {
+        val item = story.first()
+        append(index + 1).append(". ")
+        if (feeds) append('[').append(item.feedName).append("] ")
+        append(story.joinToString(" / ") { it.title })
+        val whole = item.description.trim()
+        var desc = whole
         if (desc.length > cap) {
             // Between words, so a number is never cut in half.
             val cut = desc.take(cap + 1)
             desc = if (' ' in cut) cut.substringBeforeLast(' ') else desc.take(cap) // no spaces: Chinese and the like
         }
-        if (desc.isNotEmpty()) append(" — ").append(desc)
+        // The dots tell the model it was cut, or it copies the half sentence as if it were whole.
+        if (desc.isNotEmpty()) append(" — ").append(desc).append(if (desc.length < whole.length) "…" else "")
         append('\n')
     }
 }

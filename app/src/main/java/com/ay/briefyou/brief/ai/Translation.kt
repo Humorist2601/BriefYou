@@ -328,6 +328,7 @@ class TranslationState {
 private val INLINE = setOf("a", "b", "strong", "i", "em")
 private val TAG = Regex("""<(/?)(\d+)>""")
 private val SPACES = Regex("\\s+")
+private val BROKEN_CLOSE = Regex("""</(\d+)]""")
 
 /** A block's text, with its links and bold/italic words wrapped in numbered tags, and those words' elements. */
 private class Tagged(val text: String, val marks: List<Element>)
@@ -360,17 +361,47 @@ private fun openTag(e: Element): String {
 }
 
 /**
+ * Puts back tags the model dropped, where the linked words came through unchanged (names,
+ * mostly), so the link isn't lost.
+ */
+private fun relink(translated: String, marks: List<Element>): String {
+    var text = translated
+    marks.forEachIndexed { i, mark ->
+        val id = i + 1
+        if ("<$id>" in text || "</$id>" in text) return@forEachIndexed
+        val words = mark.text().trim()
+        if (words.length < 3 || words.none { it.isLetter() }) return@forEachIndexed
+        // Whole words only ("art" is not a link inside "party").
+        var at = text.indexOf(words)
+        while (at >= 0) {
+            val end = at + words.length
+            if (!joins(text.getOrNull(at - 1), words.first()) && !joins(words.last(), text.getOrNull(end))) {
+                text = text.substring(0, at) + "<$id>" + words + "</$id>" + text.substring(end)
+                break
+            }
+            at = text.indexOf(words, at + 1)
+        }
+    }
+    return text
+}
+
+/** Whether two neighbouring characters belong to one word (scripts that space their words). */
+private fun joins(a: Char?, b: Char?): Boolean =
+    a != null && b != null && a.isLetterOrDigit() && b.isLetterOrDigit() && a.code < 0x2E80 && b.code < 0x2E80
+
+/**
  * The translated text with its tags turned back into the original links and bold/italic elements,
  * as HTML; null when the model left the tags out or broke them (the caller then uses plain text).
  */
 private fun rebuild(translated: String, marks: List<Element>): String? {
     if (marks.isEmpty()) return null
+    val text = relink(translated.replace(BROKEN_CLOSE, "</$1>"), marks)
     val out = StringBuilder()
     val open = ArrayDeque<Int>()
     val seen = mutableSetOf<Int>()
     var pos = 0
-    for (m in TAG.findAll(translated)) {
-        out.append(org.jsoup.nodes.Entities.escape(translated.substring(pos, m.range.first)))
+    for (m in TAG.findAll(text)) {
+        out.append(org.jsoup.nodes.Entities.escape(text.substring(pos, m.range.first)))
         pos = m.range.last + 1
         val id = m.groupValues[2].toIntOrNull() ?: return null
         if (id < 1 || id > marks.size) return null
@@ -384,7 +415,7 @@ private fun rebuild(translated: String, marks: List<Element>): String? {
             out.append("</${marks[id - 1].tagName()}>")
         }
     }
-    out.append(org.jsoup.nodes.Entities.escape(translated.substring(pos)))
+    out.append(org.jsoup.nodes.Entities.escape(text.substring(pos)))
     return if (open.isEmpty()) out.toString() else null
 }
 

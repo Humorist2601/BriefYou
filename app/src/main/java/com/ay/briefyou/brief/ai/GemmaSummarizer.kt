@@ -4,6 +4,7 @@ import com.ay.briefyou.infrastructure.preference.isOn
 import android.content.Context
 import android.net.Uri
 import androidx.core.content.edit
+import com.google.ai.edge.litertlm.ActivationDataType
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.ConversationConfig
@@ -36,6 +37,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -268,14 +270,14 @@ constructor(
 
     /** Streams a summary of one article. Each emission is the full text generated so far. */
     fun summarize(title: String?, html: String): Flow<String> =
-        generate(articlePrompt.value) { articleText(title, html, it) }
+        generate(articlePrompt.value, checkNumbers = true) { articleText(title, html, it) }
 
     /**
      * Streams a very short summary for a Triage card: 3 bullet points of one short sentence each,
      * so it fits on the card. Each emission is the full text generated so far.
      */
     fun summarizeForCard(title: String?, html: String): Flow<String> =
-        generate(cardPrompt.value) { articleText(title, html, it) }
+        generate(cardPrompt.value, checkNumbers = true) { articleText(title, html, it) }
 
     /**
      * Streams an answer to a question about one article, from the article only (with the last
@@ -345,11 +347,21 @@ constructor(
      * of [items] the model is given, before it starts.
      */
     fun gist(groupName: String?, items: List<GistItem>, onFit: (List<GistItem>) -> Unit): Flow<String> =
-        generate(gistPrompt.value) { room ->
-            val list = PromptBudget.gist(gistHeading(groupName), items, room)
+        generate(GIST_ROLE, checkNumbers = true) { room ->
+            // The instructions go after the list: a small model loses track of them when a long
+            // text stands between them and its answer.
+            val own = gistPrompt.value
+            val instructions =
+                if (own == DEFAULT_GIST_PROMPT && items.size < SHORT_LIST) SHORT_GIST_PROMPT else own
+            val list =
+                PromptBudget.stories(
+                    "Articles:\n" + gistHeading(groupName),
+                    GistStories.order(items),
+                    room - PromptBudget.estimate(instructions) - 8,
+                )
             onFit(list.items)
-            list.text
-        }
+            list.text + "\n" + instructions
+        }.map { GistStories.tidy(it) }
 
     private fun gistHeading(groupName: String?): String =
         if (groupName.isNullOrBlank()) "" else "Group: $groupName\n\n"
@@ -359,16 +371,44 @@ constructor(
      * model reading the text in, plus loading it when it wasn't loaded) and how fast it then wrote
      * — so speeds can be compared, for example with and without speculative decoding.
      */
-    private fun logTiming(startedAt: Long, firstAt: Long, chars: Int, estimated: Int, used: Int?) {
-        if (firstAt == 0L) return
+    private fun logTiming(startedAt: Long, firstAt: Long, chars: Int, checked: NumberCheck.Result?, estimated: Int, used: Int?) {
+        if (firstAt == 0L || !com.ay.briefyou.brief.perf.PerfLog.enabled) return
         val now = android.os.SystemClock.elapsedRealtime()
         val writing = (now - firstAt).coerceAtLeast(1)
-        val line =
+        val numbers =
+            when {
+                checked == null -> ""
+                checked.suspect.isEmpty() -> "; every number found in the text"
+                else ->
+                    "; sentences removed for a wrong number: ${checked.removed}" +
+                        (if (checked.removed == 0) " (kept: nothing else was left)" else "") +
+                        checked.suspect.take(3).joinToString("") { " «" + it.take(160) + "»" }
+            }
+        log(
             "AI answer: first words after ${firstAt - startedAt} ms, then ${chars * 1000 / writing} characters/s " +
                 "($chars characters in ${writing} ms); tokens: input estimated $estimated, " +
-                "in context with the answer ${used ?: "unknown"}, limit $contextTokens, on the $chip"
+                "in context with the answer ${used ?: "unknown"}, limit $contextTokens, on the $chip" +
+                numbers + "; " + memory()
+        )
+    }
+
+    private fun log(line: String) {
         android.os.Handler(android.os.Looper.getMainLooper()).post { com.ay.briefyou.brief.perf.PerfLog.action(line) }
     }
+
+    /** For the stutter log: what the app uses (graphics memory apart) and what the phone has left. */
+    private fun memory(): String =
+        runCatching {
+                val app = android.os.Debug.MemoryInfo().also { android.os.Debug.getMemoryInfo(it) }
+                val phone =
+                    android.app.ActivityManager.MemoryInfo().also {
+                        context.getSystemService(android.app.ActivityManager::class.java)?.getMemoryInfo(it)
+                    }
+                val graphics = app.getMemoryStat("summary.graphics")?.toIntOrNull()?.let { it / 1024 }
+                "memory: app ${app.totalPss / 1024} MB (graphics ${graphics ?: "unknown"} MB), " +
+                    "phone has ${phone.availMem / 1_048_576} MB free" + if (phone.lowMemory) ", LOW" else ""
+            }
+            .getOrDefault("memory: unknown")
 
     /** The library's two ways of saying the text doesn't fit. */
     private fun isTooLong(t: Throwable): Boolean =
@@ -384,7 +424,11 @@ constructor(
      * [userText] builds the request's text for the room there is. Should the model still find it
      * too long (the estimate was off), it is built again smaller.
      */
-    private fun generate(systemPrompt: String, userText: (room: Int) -> String): Flow<String> =
+    private fun generate(
+        systemPrompt: String,
+        checkNumbers: Boolean = false,
+        userText: (room: Int) -> String,
+    ): Flow<String> =
         flow {
                 generationLock.withLock {
                     // An earlier answer the model didn't stop in time: wait (a little) for it to
@@ -406,7 +450,8 @@ constructor(
                         currentCoroutineContext().ensureActive()
                         val shares = listOf(1.0, 0.7, 0.4)
                         for ((attempt, share) in shares.withIndex()) {
-                            val text = userText((PromptBudget.room(contextTokens, systemPrompt) * share).toInt())
+                            val room = PromptBudget.room(contextTokens, systemPrompt)
+                            val text = userText((room * share).toInt())
                             var tooLong = false
                             val conversation =
                                 engine.createConversation(
@@ -455,10 +500,14 @@ constructor(
                                     sb.append(next.getOrThrow())
                                     emit(sb.toString().trim())
                                 }
+                                val checked =
+                                    if (checkNumbers) NumberCheck.clean(sb.toString().trim(), text) else null
+                                if (checked != null && checked.removed > 0) emit(checked.text)
                                 logTiming(
                                     startedAt,
                                     firstAt,
                                     sb.length,
+                                    checked,
                                     PromptBudget.estimate(systemPrompt) + PromptBudget.estimate(text),
                                     runCatching { conversation.getTokenCount() }.getOrNull(),
                                 )
@@ -561,13 +610,17 @@ constructor(
             }
             check(hasModel()) { "No model imported. Add one in Settings → AI model." }
             val cacheDir = File(context.cacheDir, "litertlm").apply { mkdirs() }.absolutePath
-            fun loadWith(backend: Backend, speculative: Boolean, limit: Int) =
+            fun loadWith(backend: Backend, speculative: Boolean, limit: Int, precise: Boolean) =
                 Engine(
                         EngineConfig(
                             modelPath = modelFile.absolutePath,
                             backend = backend,
                             cacheDir = cacheDir,
                             maxNumTokens = limit,
+                            // The GPU's usual 16-bit maths garbles copied numbers once a request
+                            // passes about 2,000 tokens (LiteRT-LM issues 2249, 3913, 4001);
+                            // 32-bit keeps them right, at some cost in speed and memory.
+                            activationDataType = if (precise) ActivationDataType.FLOAT32 else null,
                             // Speculative decoding: the model file's small draft model guesses a
                             // few words ahead and the model checks them together, so answers are
                             // written faster (Google: ~1.2× on the CPU, ~1.8× on the GPU for
@@ -581,44 +634,77 @@ constructor(
 
             // With speculative decoding when the model file has a draft model; without when it
             // can't (an older file), rather than not loading at all.
-            fun load(backend: Backend, limit: Int): Engine {
+            fun load(backend: Backend, limit: Int, precise: Boolean): Engine {
                 val loaded =
                     try {
-                        loadWith(backend, speculative = true, limit)
+                        loadWith(backend, speculative = true, limit, precise)
                     } catch (t: Throwable) {
                         Timber.w(t, "speculative decoding unavailable, loading without it")
-                        loadWith(backend, speculative = false, limit)
+                        loadWith(backend, speculative = false, limit, precise)
                     }
                 contextTokens = limit
-                chip = if (backend is Backend.GPU) "graphics chip" else "processor"
+                chip =
+                    when {
+                        backend !is Backend.GPU -> "processor"
+                        precise -> "graphics chip (32-bit)"
+                        else -> "graphics chip (16-bit)"
+                    }
                 return loaded
             }
             // The larger limit first; a phone that can't take it gets the smaller one.
-            fun loadSized(backend: Backend): Engine =
+            fun loadSized(backend: Backend, precise: Boolean = false): Engine =
                 try {
-                    load(backend, PromptBudget.CONTEXT_TOKENS)
+                    load(backend, PromptBudget.CONTEXT_TOKENS, precise)
                 } catch (t: Throwable) {
                     Timber.w(t, "could not load with the larger limit")
-                    load(backend, PromptBudget.SMALL_CONTEXT_TOKENS)
+                    load(backend, PromptBudget.SMALL_CONTEXT_TOKENS, precise)
                 }
+            // The GPU with 32-bit maths; as it was before on a phone that can't load it that way.
+            // A load that never came back (a crash inside the library, or the app closed while it
+            // loaded) leaves its mark. Once can be you leaving the app; after two in a row, 32-bit
+            // isn't tried again for a while.
+            fun loadGpu(): Engine {
+                val last = prefs.getLong(KEY_PRECISE_STARTED_AT, 0L)
+                val recent = last > 0 && System.currentTimeMillis() - last < GPU_RETRY_AFTER_MS
+                val unfinished = if (recent) prefs.getInt(KEY_PRECISE_UNFINISHED, 0) else 0
+                fun mark(count: Int) =
+                    prefs.edit(commit = true) {
+                        putLong(KEY_PRECISE_STARTED_AT, System.currentTimeMillis())
+                        putInt(KEY_PRECISE_UNFINISHED, count)
+                    }
+                if (unfinished < MAX_UNFINISHED) {
+                    mark(unfinished + 1)
+                    try {
+                        return loadSized(Backend.GPU(), precise = true).also { mark(0) }
+                    } catch (t: Throwable) {
+                        Timber.w(t, "could not load the GPU with 32-bit maths")
+                        mark(MAX_UNFINISHED) // it said no: don't ask at every load
+                    }
+                }
+                return loadSized(Backend.GPU())
+            }
             // When the GPU failed before, go straight to the CPU instead of trying the GPU again
-            // first, which takes a while to fail (Pixels' Tensor chips have no OpenCL, which
-            // LiteRT's GPU backend needs). The GPU is tried again after a month, in case an
+            // first, which takes a while to fail. The GPU is tried again after a month, in case an
             // update made it work.
             val failedAt = prefs.getLong(KEY_GPU_FAILED_AT, 0L)
             val gpuFailed = failedAt > 0 && System.currentTimeMillis() - failedAt < GPU_RETRY_AFTER_MS
+            val loadingFrom = android.os.SystemClock.elapsedRealtime()
             val created =
                 if (gpuFailed) {
                     loadSized(Backend.CPU())
                 } else {
                     try {
-                        loadSized(Backend.GPU())
+                        loadGpu()
                     } catch (t: Throwable) {
                         Timber.w(t, "GPU backend failed, falling back to CPU")
                         prefs.edit { putLong(KEY_GPU_FAILED_AT, System.currentTimeMillis()) }
                         loadSized(Backend.CPU())
                     }
                 }
+            if (com.ay.briefyou.brief.perf.PerfLog.enabled) {
+                val took = android.os.SystemClock.elapsedRealtime() - loadingFrom
+                log("AI model loaded in $took ms on the $chip, limit $contextTokens; ${memory()}")
+            }
             engine = created
             activeUses.incrementAndGet()
             return created
@@ -668,6 +754,10 @@ constructor(
         private const val KEY_GIST_PROMPT = "gist_prompt"
         /** The app version in which the GPU failed to load the model. */
         private const val KEY_GPU_FAILED_AT = "gpu_failed_at"
+        /** When the GPU last started loading with 32-bit maths, and how many loads in a row never finished. */
+        private const val KEY_PRECISE_STARTED_AT = "gpu_32bit_started_at"
+        private const val KEY_PRECISE_UNFINISHED = "gpu_32bit_unfinished"
+        private const val MAX_UNFINISHED = 2
         private const val IDLE_UNLOAD_MS = 3 * 60 * 1000L
         private const val STOP_TIMEOUT_MS = 15_000L
         /** How long the model may think before its first word (a long article on a slow phone). */
@@ -701,16 +791,33 @@ constructor(
                 "with \"Why it matters:\". Write in the same language as the article. Do not " +
                 "add facts that are not in the article and do not add any preamble."
 
+        private const val GIST_ROLE = "You write short gists for a news reader app."
+
+        /** Fewer articles than this get the shorter gist. */
+        private const val SHORT_LIST = 15
+
         const val DEFAULT_GIST_PROMPT =
-            "You write a briefing for a news reader app. You get a numbered list of recent " +
-                "articles, each with its source in brackets, a title and a short description. " +
-                "Group related stories together and reply with 4 to 8 bullet points starting " +
-                "with \"• \", most important first. Each bullet is one or two sentences and may " +
-                "combine several articles about the same story. Write in the language most " +
-                "articles use. Only use facts from the list and do not add any preamble. " +
-                "Copy every number exactly as the list writes it, with its currency and unit " +
-                "(crore stays crore). Never round, convert, add up or work out a number. Keep " +
-                "each number with the story it came from. If a number is cut off or you are " +
-                "not sure of it, leave it out."
+            "Write the gist of these articles in at most 110 words: 4 paragraphs with an " +
+                "empty line between them.\n" +
+                "Paragraphs 1 to 3, biggest news first: a theme of one or two words, a colon, " +
+                "then 2 sentences. Each sentence reports one article from the list: who did " +
+                "what, and where.\n" +
+                "Paragraph 4: the word \"Also\", a colon, then 4 other stories from the second " +
+                "half of the list in a few words each, separated by semicolons.\n" +
+                "The first sentence after the colon is already news, never a remark about the " +
+                "theme. Keep who did it and to whom as the article has it, and keep plans and " +
+                "forecasts as plans and forecasts. Only use facts from the list, copy numbers " +
+                "exactly, and write in the language the articles use. No preamble, no bold."
+
+        private const val SHORT_GIST_PROMPT =
+            "Write the gist of these articles in at most 60 words: 2 paragraphs with an " +
+                "empty line between them.\n" +
+                "Each paragraph, biggest news first: a theme of one or two words, a colon, then" +
+                " 2 sentences. Each sentence reports a different article from the list: who did" +
+                " what, and where.\n" +
+                "The first sentence after the colon is already news, never a remark about the " +
+                "theme. Keep who did it and to whom as the article has it, and keep plans and " +
+                "forecasts as plans and forecasts. Only use facts from the list, copy numbers " +
+                "exactly, and write in the language the articles use. No preamble, no bold."
     }
 }

@@ -152,7 +152,7 @@ A bigger Newspaper look was tried and taken back; the reading page is redesigned
 
 ## AI summary sheet
 
-Fixed 70% height (never jumps). Loading = one card where the first point appears (`LoadingIndicator` inside). States cross-fade (`AnimatedContent` keyed by state kind). New cards rise and fade in (`SlideIn`), cards grow with `animateContentSize`, and the newest 18 characters fade in from faint (`writingText`) instead of a cursor glyph. The view follows the newest line unless the user scrolled up.
+Fixed 70% height (never jumps). Loading = one card where the first point appears (`LoadingIndicator` inside). States cross-fade (`AnimatedContent` keyed by state kind). New cards rise and fade in (`SlideIn`), cards grow with `animateContentSize`, and the newest 18 characters fade in from faint (`writingText`) instead of a cursor glyph. An article summary and a gist are built the same: plain cards in one joined group, full-width text and no numbers (owner, 2 January 2027: they took room and said nothing; a gist's have their theme as a `labelLarge` SemiBold `primary` heading), then a `tertiaryContainer` closing card with its icon on a 24 dp cookie beside the heading ("Why it matters", "Also"). A Triage card has no cards inside it: the same label and text styles, with small dots in the colours of its glow. The view follows the newest line unless the user scrolled up.
 
 ## 9. The rest of the app: what is left to redesign
 
