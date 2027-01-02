@@ -28,6 +28,7 @@ import com.ay.briefyou.ui.component.reader.LocalTextContentWidth
 import com.ay.briefyou.brief.reading.BriefArticleHero
 import com.ay.briefyou.brief.reading.briefHeadlinePadding
 import com.ay.briefyou.brief.reading.rememberBriefArticle
+import com.ay.briefyou.brief.ui.longScreenshot
 import com.ay.briefyou.brief.webview.BYWebView
 import com.ay.briefyou.ui.ext.extractDomain
 import com.ay.briefyou.ui.ext.roundClick
@@ -87,7 +88,7 @@ fun Content(
                     .fillMaxSize() // Brief You: no scroll bar (progress is in the top bar)
         ) {
             Column(
-                modifier = Modifier.fillMaxSize().verticalScroll(scrollState),
+                modifier = Modifier.fillMaxSize().longScreenshot(scrollState).verticalScroll(scrollState),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Column(modifier = Modifier.then(maxWidthModifier)) {

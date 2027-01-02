@@ -5,6 +5,7 @@
 
 package com.ay.briefyou.brief.triage
 
+import com.ay.briefyou.brief.ui.longScreenshot
 import androidx.compose.foundation.lazy.itemsIndexed
 import com.ay.briefyou.brief.tour.rememberHasModel
 import com.ay.briefyou.brief.tour.hintText
@@ -3153,6 +3154,7 @@ private fun TriagePlacesSheet(
                 state = listState,
                 modifier =
                     Modifier.fillMaxWidth().weight(1f, fill = false)
+                    .longScreenshot(listState)
                     // The rows fade out at the top and bottom edge instead of being cut off.
                     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                     .drawWithContent {

@@ -1,5 +1,6 @@
 package com.ay.briefyou.brief.player
 
+import com.ay.briefyou.brief.ui.longScreenshot
 import androidx.compose.foundation.verticalScroll
 import com.ay.briefyou.brief.ui.sheetMaxHeight
 import androidx.compose.animation.AnimatedContent
@@ -419,7 +420,7 @@ fun NowPlayingSheet(onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = com.ay.briefyou.brief.ui.rememberFullSheetState()) {
         Column(
             // At most 70% of the screen; taller content scrolls inside.
-            modifier = Modifier.sheetMaxHeight().verticalScroll(androidx.compose.foundation.rememberScrollState()).fillMaxWidth().padding(horizontal = 24.dp).navigationBarsPadding().padding(bottom = 16.dp),
+            modifier = Modifier.sheetMaxHeight().then(androidx.compose.foundation.rememberScrollState().let { Modifier.longScreenshot(it).verticalScroll(it) }).fillMaxWidth().padding(horizontal = 24.dp).navigationBarsPadding().padding(bottom = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (now.isVideo) {

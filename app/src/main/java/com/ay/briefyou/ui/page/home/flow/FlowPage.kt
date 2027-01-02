@@ -8,6 +8,7 @@ import com.ay.briefyou.brief.list.briefPullToLoadPadding
 import com.ay.briefyou.brief.list.rememberBriefFlowState
 import com.ay.briefyou.brief.ui.GoogleSansWideFontFamily
 import com.ay.briefyou.brief.ui.SharedFilterBarSlot
+import com.ay.briefyou.brief.ui.longScreenshot
 import com.ay.briefyou.brief.ui.TonalCircleButton
 import com.ay.briefyou.brief.ui.TopBarAction
 import com.ay.briefyou.brief.ui.TopBarButtonGroup
@@ -833,6 +834,7 @@ fun FlowPage(
                                     )
                                     .nestedScroll(scrollBehavior.nestedScrollConnection)
                                     .fillMaxSize()
+                                    .longScreenshot(listState) // Brief You
                                     .drawVerticalScrollIndicator(listState),
                             state = listState,
                         ) {

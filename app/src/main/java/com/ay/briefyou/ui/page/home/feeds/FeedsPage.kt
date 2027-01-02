@@ -15,6 +15,7 @@ import com.ay.briefyou.brief.feeds.BriefFeedSortSheet
 import com.ay.briefyou.brief.feeds.BriefFeedsPages
 import com.ay.briefyou.brief.feeds.rememberBriefFeedsPager
 import com.ay.briefyou.brief.ui.SharedFilterBarSlot
+import com.ay.briefyou.brief.ui.longScreenshot
 import com.ay.briefyou.brief.ui.TopBarAction
 import com.ay.briefyou.brief.ui.TopBarButtonGroup
 
@@ -281,7 +282,7 @@ fun FeedsPage(
                 val pageCount =
                     if (importantSum.isEmpty()) null
                     else java.text.NumberFormat.getIntegerInstance().format(groupWithFeedList.sumOf { g -> g.feeds.sumOf { it.important } })
-                LazyColumn(modifier = Modifier.fillMaxSize().drawVerticalScrollIndicator(listState), state = listState) {
+                LazyColumn(modifier = Modifier.fillMaxSize().longScreenshot(listState).drawVerticalScrollIndicator(listState), state = listState) {
                     item {
                         DisplayText(text = feedsUiState.account?.name ?: "", desc = "", count = pageCount) {
                             hapticFeedback.performHapticFeedback(HapticFeedbackType.ContextClick)

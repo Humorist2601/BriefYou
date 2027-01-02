@@ -98,7 +98,8 @@ fun ReadingPage(
     var currentImageData by remember { mutableStateOf(ImageData()) }
 
     val isShowToolBar =
-        if (LocalReadingAutoHideToolbar.current.value) {
+        if (androidx.compose.ui.platform.LocalScrollCaptureInProgress.current) false // Brief You: not in a long screenshot
+        else if (LocalReadingAutoHideToolbar.current.value) {
             readerState.articleId != null && !isReaderScrollingDown
         } else {
             true

@@ -254,8 +254,11 @@ fun Modifier.sheetScrollFade(
     /** What the list fades into: the sheet's colour, or a dialog's own surface. */
     color: Color = MaterialTheme.colorScheme.surfaceContainerLow,
 ): Modifier {
-    return drawWithContent {
+    // A long screenshot shows the whole list, so nothing fades in it.
+    val capturing = androidx.compose.ui.platform.LocalScrollCaptureInProgress.current
+    return longScreenshot(state).drawWithContent {
         drawContent()
+        if (capturing) return@drawWithContent
         val h = height.toPx()
         if (state.canScrollBackward) {
             drawRect(edgeFadeBrush(color, solidAtBottom = false, height = h), size = Size(size.width, h))

@@ -417,6 +417,8 @@ them with an output folder, the Material Symbols rounded SVG folder (npm
 
 ---
 
+- **Long screenshots repeated the top of the page** (2 January 2027): Android's "Capture more" scrolls a Compose page through the `ScrollByOffset` action, which Compose sends as `NestedScrollSource.UserInput`, counting whatever nested scroll connections take as scrolled. Pull to switch article, pull to refresh, Material's sheets and the summary's bounce all take leftover scroll, so the picture repeated the top. Anything that scrolls inside one of those needs `Modifier.longScreenshot(state)` (`brief/ui/LongScreenshot.kt`) before its `verticalScroll`, which scrolls the list directly; `sheetScrollFade` already includes it.
+
 ## 7. How to investigate problems (techniques that worked)
 
 - **Picker icons** (`feeds/SymbolIcons.kt`) are Material Symbols (outlined, fill 0), stored as path data in `SymbolPaths.kt` and drawn with `ImageVector.Builder`; the stored `icon:<name>` keys did not change. (The "outlined" Material Icons have solid shapes, such as the paw, globe and note.) The picker has 60 icons, most common first (the order of `SYMBOL_PATHS`); all are Material Symbols. Material has no penguin or dog, so `terminal` stands in for Linux and `pet_supplies` (a bone) replaces the paw (`pets`, so an old `icon:pets` choice is dropped); outline icons from other sets (Phosphor, Tabler, Iconoir) were tried and did not match the line weight. New icons: take the path from the `symbols/android/<name>/materialsymbolsoutlined/<name>_24px.xml` file of google/material-design-icons.

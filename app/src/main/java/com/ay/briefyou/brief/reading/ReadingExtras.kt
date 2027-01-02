@@ -6,6 +6,7 @@
 
 package com.ay.briefyou.brief.reading
 
+import com.ay.briefyou.brief.ui.longScreenshot
 import com.ay.briefyou.brief.ui.sheetMaxHeight
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.foundation.layout.width
@@ -263,7 +264,7 @@ fun TextSettingsSheet(onDismiss: () -> Unit, onAllSettings: () -> Unit) {
                 Modifier.fillMaxWidth()
                     // At most 70% of the screen; what doesn't fit scrolls.
                     .sheetMaxHeight()
-                    .verticalScroll(rememberScrollState())
+                    .then(rememberScrollState().let { Modifier.longScreenshot(it).verticalScroll(it) })
                     .padding(horizontal = 16.dp)
                     .navigationBarsPadding()
                     .padding(bottom = 16.dp),

@@ -2,6 +2,7 @@
 
 package com.ay.briefyou.brief.feeds
 
+import com.ay.briefyou.brief.ui.longScreenshot
 import com.ay.briefyou.brief.ui.sheetMaxHeight
 import androidx.compose.material3.ripple
 import com.ay.briefyou.brief.ui.rememberPressFeel
@@ -128,7 +129,7 @@ fun FeedSortSheet(
             modifier =
                 Modifier.sheetMaxHeight().padding(horizontal = 16.dp)
                     .navigationBarsPadding()
-                    .verticalScroll(rememberScrollState())
+                    .then(rememberScrollState().let { Modifier.longScreenshot(it).verticalScroll(it) })
         ) {
             com.ay.briefyou.brief.ui.SheetTitle(
                 stringResource(R.string.sort_title),
