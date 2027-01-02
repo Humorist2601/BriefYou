@@ -5,10 +5,12 @@ package com.ay.briefyou.brief.kagi
  * ReadingElements (subhead bars, quotes).
  * - Highlights, perspectives and "More on this story": one joined group of cards (20 dp outside
  *   corners, 6 dp inside, 2 dp apart), 8 dp wider than the text on both sides.
- * - A row of "More on this story" grows open and closed, its arrow turns over and its text fades;
- *   "+N more" grows to all the publishers; "Show the story" shrinks the guard away while the
- *   story fades in and rises. All 300 ms on the app's emphasized curve, straight away when the
- *   phone's animations are off. Everything grows downwards, so what is being read stays put.
+ * - A row of "More on this story" uncovers its text while everything below slides along and its arrow
+ *   turns over; "+N more" does the same with all the publishers; "Show the story" fades the guard
+ *   while the story rises in its place. All 300 ms on the app's emphasized curve, straight away
+ *   when the phone's animations are off. Everything opens downwards, so what is being read stays put.
+ * - Only positions, clips and opacity move, never the layout: the page takes its new height once, and
+ *   the app slides what comes after the article by itself (PageGlide).
  */
 object KagiStyle {
     private fun hex(argb: Int) = String.format("#%06X", 0xFFFFFF and argb)
@@ -55,7 +57,19 @@ object KagiStyle {
     transition: transform 0.3s cubic-bezier(0.2, 0, 0, 1);
 }
 .bk-head[aria-expanded="true"]::after { transform: rotate(180deg); }
-.bk-head:active, .bk-chip:active { background: color-mix(in srgb, var(--text-color) 8%, transparent); }
+/* Pressed: a light tint that fades in and, slower, out (a quick tap would only flash it). */
+.bk-head, .bk-chips .bk-chip, .bk-show { position: relative; }
+.bk-head::before, .bk-chips .bk-chip::after, .bk-show::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: currentColor;
+    opacity: 0;
+    transition: opacity 0.35s ease-out;
+    pointer-events: none;
+}
+.bk-head:active::before, .bk-chips .bk-chip:active::after, .bk-show:active::after { opacity: 0.1; transition-duration: 0.12s; }
 .bk-body { display: none; }
 .bk-in { padding: 2px 16px 14px; }
 
@@ -141,7 +155,8 @@ object KagiStyle {
     outline: none;
 }
 .bk-show::before { content: attr(aria-label); }
-.bk-show:active { opacity: 0.85; }
+/* The story's pictures keep their place while they load. */
+.bk-shown img { display: block; width: calc(100% + 2 * var(--text-margin) - 2 * var(--img-margin)) !important; aspect-ratio: 16 / 9; object-fit: cover; background: ${hex(card)}; }
 """
     }
 
@@ -156,47 +171,81 @@ object KagiStyle {
         for (var i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
         return new TextDecoder().decode(b);
     }
-    function stop(el) { el.getAnimations().forEach(function (x) { x.cancel(); }); }
-    // From one height to another, cut at its edge meanwhile.
-    function grow(el, from, to, done) {
-        el.style.overflow = "hidden";
-        var move = el.animate([{ height: from + "px" }, { height: to + "px" }], { duration: MS, easing: EASE });
-        move.onfinish = function () { el.style.overflow = ""; if (done) done(); };
+    // Everything below [el] on the page, in the order it is drawn.
+    function below(el) {
+        var out = [];
+        for (; el && el.tagName !== "ARTICLE"; el = el.parentElement)
+            for (var n = el.nextElementSibling; n; n = n.nextElementSibling) out.push(n);
+        return out;
+    }
+    // The app moves what comes after the article by the same amount, in step (see PageGlide).
+    function glide(h) { try { BriefPage.glide(h); } catch (e) {} }
+    // Opens (or closes) [h] px at the bottom of [el], already laid out at its full height. Nothing is laid
+    // out while it moves: [el] is uncovered, and all that is below it slides along. Laying the
+    // article out again in every frame, with the web view growing each time, stuttered.
+    function unfold(el, h, open, fade, done) {
+        var c = getComputedStyle(el);
+        var round = " round " + [c.borderTopLeftRadius, c.borderTopRightRadius, c.borderBottomRightRadius, c.borderBottomLeftRadius].join(" ");
+        var timing = { duration: MS, easing: EASE, fill: "both" };
+        function ends(a, b) { return open ? [a, b] : [b, a]; }
+        var moves = [el.animate(ends({ clipPath: "inset(0 0 " + h + "px 0" + round + ")" }, { clipPath: "inset(0 0 0px 0" + round + ")" }), timing)];
+        below(el).forEach(function (n) {
+            // Added up, so two rows can move at once.
+            moves.push(n.animate(ends({ transform: "translateY(" + -h + "px)" }, { transform: "translateY(0px)" }), { duration: MS, easing: EASE, fill: "both", composite: "add" }));
+        });
+        if (fade) moves.push(fade.animate(ends({ opacity: 0 }, { opacity: 1 }), timing));
+        var run = { open: open };
+        run.turn = function () {
+            run.open = !run.open;
+            moves.forEach(function (m) { m.reverse(); });
+            glide(run.open ? h : -h);
+        };
+        glide(open ? h : -h);
+        moves[0].onfinish = function () {
+            if (done) done(run.open);
+            moves.forEach(function (m) { m.cancel(); });
+        };
+        return run;
     }
 
-    // What is still to come, by today's date ("2027-01-03", or only "2027-01" or "2027").
+    // What is still to come, by today's date ("2027-01-03", or only "2027-01" or "2027"). Where Kagi gives
+    // no such date, by the first month its words name ("February or March 2027").
+    var MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+    function dateOf(event) {
+        if (event.dataset.iso) return event.dataset.iso;
+        var words = (event.querySelector(".bk-date") || event).textContent.toLowerCase();
+        var year = words.match(/\b(20\d\d)\b/);
+        if (!year) return "";
+        var month = words.match(new RegExp("\\b(" + MONTHS.join("|") + ")\\b"));
+        return year[1] + (month ? "-" + ("0" + (MONTHS.indexOf(month[1]) + 1)).slice(-2) : "");
+    }
     function ahead(root) {
         var d = new Date();
         var today = d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
-        root.querySelectorAll(".bk-event[data-iso]").forEach(function (e) {
-            var iso = e.dataset.iso;
+        root.querySelectorAll(".bk-event").forEach(function (e) {
+            var iso = dateOf(e);
             if (iso) e.classList.toggle("bk-ahead", iso > today.slice(0, iso.length));
         });
     }
     ahead(document);
 
     function toggle(head) {
-        var body = head.nextElementSibling;
+        var row = head.parentElement, body = head.nextElementSibling;
         var open = head.getAttribute("aria-expanded") !== "true";
-        // Tapped again half-way: it turns back from where it is.
-        var from = body.offsetHeight;
-        stop(body);
         head.setAttribute("aria-expanded", open ? "true" : "false");
+        // Tapped again half-way: it turns back from where it is.
+        if (row.run) { row.run.turn(); return; }
         if (open) body.style.display = "block";
         if (still()) { if (!open) body.style.display = "none"; return; }
-        var inside = body.firstElementChild;
-        var now = getComputedStyle(inside).opacity;
-        stop(inside);
-        if (open) {
-            grow(body, from, body.scrollHeight);
-            inside.animate([{ opacity: from ? now : 0 }, { opacity: 1 }], { duration: MS, easing: "ease-out" });
-        } else {
-            inside.animate([{ opacity: now }, { opacity: 0 }], { duration: MS / 2, easing: "ease-in", fill: "forwards" });
-            grow(body, from, 0, function () { body.style.display = "none"; stop(inside); });
-        }
+        row.run = unfold(row, body.offsetHeight, open, body.firstElementChild, function (opened) {
+            if (!opened) body.style.display = "none";
+            row.run = null;
+        });
     }
 
     function more(chip) {
+        if (chip.dataset.open) return;
+        chip.dataset.open = "1";
         var box = chip.parentElement, list = JSON.parse(decode(chip.dataset.rest));
         function all() {
             var from = box.offsetHeight;
@@ -210,11 +259,10 @@ object KagiStyle {
                 return a;
             });
             if (still()) return;
-            grow(box, from, box.offsetHeight);
             added.forEach(function (a) { a.animate([{ opacity: 0 }, { opacity: 1 }], { duration: MS, easing: "ease-out" }); });
+            var grown = box.offsetHeight - from;
+            if (grown > 0) unfold(box, grown, true);
         }
-        if (chip.dataset.open) return;
-        chip.dataset.open = "1";
         if (still()) { all(); return; }
         chip.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: "ease-in", fill: "forwards" }).onfinish = all;
     }
@@ -223,7 +271,10 @@ object KagiStyle {
         var guard = button.closest(".bk-guard");
         if (guard.dataset.open) return;
         guard.dataset.open = "1";
+        var article = guard.closest("article"), from = article.offsetHeight;
+        var place = { top: guard.offsetTop, left: guard.offsetLeft, width: guard.offsetWidth };
         var story = document.createElement("div");
+        story.className = "bk-shown";
         story.innerHTML = decode(guard.dataset.story);
         story.querySelectorAll("img").forEach(function (img) {
             img.onclick = function (e) { e.preventDefault(); JavaScriptInterface.onImgTagClick(img.src, img.alt); };
@@ -233,21 +284,19 @@ object KagiStyle {
         if (document.body.getAttribute("br-mode") === "on") Array.from(story.childNodes).forEach(parseNode);
         try { BriefPage.storyShown(); } catch (e) {}
         if (still()) { guard.remove(); return; }
-        story.animate(
-            [{ opacity: 0, transform: "translateY(24px)" }, { opacity: 1, transform: "none" }],
-            { duration: 400, easing: EASE }
-        );
-        guard.animate([{ opacity: 1 }, { opacity: 0 }], { duration: MS / 2, easing: "ease-in", fill: "forwards" });
-        var style = getComputedStyle(guard);
-        guard.style.overflow = "hidden";
+        // The guard fades where it was, over the story that takes its place and rises in.
+        guard.style.position = "absolute";
         guard.style.boxSizing = "border-box";
-        guard.animate(
-            [
-                { height: guard.offsetHeight + "px", paddingTop: style.paddingTop, paddingBottom: style.paddingBottom },
-                { height: "0px", paddingTop: "0px", paddingBottom: "0px" },
-            ],
-            { duration: MS, easing: EASE, fill: "forwards" }
-        ).onfinish = function () { guard.remove(); };
+        guard.style.top = place.top + "px";
+        guard.style.left = place.left + "px";
+        guard.style.width = place.width + "px";
+        guard.style.setProperty("margin", "0", "important");
+        glide(article.offsetHeight - from);
+        below(story).concat(story).forEach(function (n) {
+            n.animate([{ opacity: 0, transform: "translateY(24px)" }, { opacity: 1, transform: "none" }], { duration: 400, easing: EASE });
+        });
+        guard.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(0.96)" }], { duration: MS / 2, easing: "ease-in", fill: "forwards" })
+            .onfinish = function () { guard.remove(); };
     }
 
     function act(target) {

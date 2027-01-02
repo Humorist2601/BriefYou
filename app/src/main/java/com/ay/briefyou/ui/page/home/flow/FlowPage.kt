@@ -834,7 +834,7 @@ fun FlowPage(
                                     )
                                     .nestedScroll(scrollBehavior.nestedScrollConnection)
                                     .fillMaxSize()
-                                    .longScreenshot(listState) // Brief You
+                                    .longScreenshot(listState, settleMs = 400) // Brief You
                                     .drawVerticalScrollIndicator(listState),
                             state = listState,
                         ) {

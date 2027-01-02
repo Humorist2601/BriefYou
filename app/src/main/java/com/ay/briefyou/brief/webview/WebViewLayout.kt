@@ -22,6 +22,8 @@ object WebViewLayout {
         onPageReady: () -> Unit = {},
         /** A Kagi News story behind the spoiler guard was shown (see KagiStyle); on the main thread. */
         onStoryShown: () -> Unit = {},
+        /** Something in the page opens (or closes) by this many CSS pixels (see PageGlide); on the main thread. */
+        onGlide: (Float) -> Unit = {},
     ) =
         // The spare one made ahead of time when there is one (see WebViewPool).
         WebViewPool.take(context).apply {
@@ -83,6 +85,11 @@ object WebViewLayout {
                         @JavascriptInterface
                         fun storyShown() {
                             android.os.Handler(android.os.Looper.getMainLooper()).post(onStoryShown)
+                        }
+
+                        @JavascriptInterface
+                        fun glide(by: Float) {
+                            android.os.Handler(android.os.Looper.getMainLooper()).post { onGlide(by) }
                         }
                     },
                     "BriefPage",

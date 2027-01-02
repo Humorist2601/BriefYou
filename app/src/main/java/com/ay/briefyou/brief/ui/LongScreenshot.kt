@@ -14,5 +14,15 @@ import androidx.compose.ui.semantics.semantics
  * top. Scrolled directly, nothing around it takes part. Goes before the `verticalScroll` (or in
  * the lazy list's modifier) of the same element, whose own action it replaces. Brief You.
  */
-fun Modifier.longScreenshot(state: ScrollableState): Modifier =
-    semantics { scrollByOffset { offset -> Offset(0f, state.scrollBy(offset.y)) } }
+fun Modifier.longScreenshot(
+    state: ScrollableState,
+    /** Waited after each step, for what is drawn a moment later: a web page, pictures in a list. */
+    settleMs: Long = 50,
+): Modifier =
+    semantics {
+        scrollByOffset { offset ->
+            val moved = state.scrollBy(offset.y)
+            kotlinx.coroutines.delay(settleMs)
+            Offset(0f, moved)
+        }
+    }

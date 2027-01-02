@@ -26,7 +26,11 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 private val ThumbColor
-    @Composable get() = MaterialTheme.colorScheme.outline.copy(alpha = .5f)
+    @Composable
+    get() =
+        // Brief You: not in a long screenshot.
+        if (androidx.compose.ui.platform.LocalScrollCaptureInProgress.current) Color.Transparent
+        else MaterialTheme.colorScheme.outline.copy(alpha = .5f)
 
 @Composable
 fun Modifier.drawVerticalScrollIndicator( // Brief You

@@ -88,7 +88,7 @@ fun Content(
                     .fillMaxSize() // Brief You: no scroll bar (progress is in the top bar)
         ) {
             Column(
-                modifier = Modifier.fillMaxSize().longScreenshot(scrollState).verticalScroll(scrollState),
+                modifier = Modifier.fillMaxSize().longScreenshot(scrollState, settleMs = 250).verticalScroll(scrollState),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Column(modifier = Modifier.then(maxWidthModifier)) {

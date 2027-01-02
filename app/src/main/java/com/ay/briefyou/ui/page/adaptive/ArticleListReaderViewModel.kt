@@ -439,25 +439,19 @@ constructor(
         viewModelScope.launch {
             val snapshotList = articleListUseCase.itemSnapshotList
 
-            val itemByIndex =
-                listIndex?.let { snapshotList.getOrNull(it) as? ArticleFlowItem.Article }
-
-            val itemFromList =
-                if (itemByIndex != null && itemByIndex.articleWithFeed.article.id != articleId) {
-                    itemByIndex
-                } else {
-                    snapshotList.find { item ->
-                        item is ArticleFlowItem.Article &&
-                            item.articleWithFeed.article.id == articleId
-                    } as? ArticleFlowItem.Article
-                }
+            // Brief You: always the article asked for. The place it had in the list only helps to find it: when
+            // the list has changed since (read articles leave Unread, a sync adds some), another article is
+            // there now, and that one was opened ("Up next", the next button and the pull).
+            fun ArticleFlowItem?.ifAsked() =
+                (this as? ArticleFlowItem.Article)?.articleWithFeed?.takeIf { it.article.id == articleId }
+            val listItem =
+                listIndex?.let { snapshotList.getOrNull(it).ifAsked() }
+                    ?: snapshotList.firstNotNullOfOrNull { it.ifAsked() }
 
             // Brief You: list rows leave out the article's text (so lists load quickly), so the
             // article is read here in full, by its id.
-            val listItem = itemByIndex?.articleWithFeed ?: itemFromList?.articleWithFeed
             // Brief You: read already when the row was pressed (see prepareArticle), else now.
-            val targetId = listItem?.article?.id ?: articleId // Brief You
-            val ready = preparedArticle?.takeIf { it.first == targetId }?.second // Brief You
+            val ready = preparedArticle?.takeIf { it.first == articleId }?.second // Brief You
             preparedArticle = null // Brief You
             val waitFrom = android.os.SystemClock.uptimeMillis() // Brief You: Nightly stutter log
             if (openNowAt > 0) com.ay.briefyou.brief.perf.PerfLog.note("open: started ${waitFrom - openNowAt} ms after the tap") // Brief You: Nightly stutter log
@@ -473,7 +467,7 @@ constructor(
             ) // Brief You
             val item =
                 readyArticle?.first // Brief You
-                    ?: rssService.get().findArticleById(targetId) ?: listItem!! // Brief You
+                    ?: rssService.get().findArticleById(articleId) ?: listItem ?: return@launch // Brief You
 
             markOpened(item) // Brief You: not an episode or video (see markOpened)
             item.run {

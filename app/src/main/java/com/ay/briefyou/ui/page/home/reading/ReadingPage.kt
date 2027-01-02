@@ -97,9 +97,10 @@ fun ReadingPage(
 
     var currentImageData by remember { mutableStateOf(ImageData()) }
 
+    // Brief You: the bars are left out of a long screenshot at once (sliding away, they were caught half-way).
+    val capturing = androidx.compose.ui.platform.LocalScrollCaptureInProgress.current
     val isShowToolBar =
-        if (androidx.compose.ui.platform.LocalScrollCaptureInProgress.current) false // Brief You: not in a long screenshot
-        else if (LocalReadingAutoHideToolbar.current.value) {
+        if (LocalReadingAutoHideToolbar.current.value) {
             readerState.articleId != null && !isReaderScrollingDown
         } else {
             true
@@ -113,7 +114,7 @@ fun ReadingPage(
         containerColor = MaterialTheme.colorScheme.surface,
         content = { paddings ->
             Box(modifier = Modifier.fillMaxSize()) {
-                if (readerState.articleId != null) {
+                if (readerState.articleId != null && !capturing) {
                     BriefTopBar( // Brief You: its own top bar
                         isShow = isShowToolBar,
                         isScrolled = showTopDivider,
@@ -306,7 +307,7 @@ fun ReadingPage(
                     }
                 }
                 // Bottom Bar
-                if (readerState.articleId != null) {
+                if (readerState.articleId != null && !capturing) {
                     // Brief You: Brief You's reading bar (star, AI, next, read aloud, full content).
                     BriefReadingBar(brief, viewModel, readingUiState, readerState, isShowToolBar, onLoadArticle, onNavigateToAiSettings)
                 }

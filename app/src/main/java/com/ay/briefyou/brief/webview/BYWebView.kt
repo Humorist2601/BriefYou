@@ -200,6 +200,7 @@ fun BYWebView(
         val pageIsReady = remember { booleanArrayOf(false) }
         val pageReady = remember { arrayOfNulls<() -> Unit>(1) }
         val scope = androidx.compose.runtime.rememberCoroutineScope()
+        val glide = remember { PageGlide(scope) }
         val webView = remember {
             WebViewLayout.get(
                 context = context,
@@ -216,6 +217,7 @@ fun BYWebView(
                     ),
                 onImageClick = onImageClick,
                 onPageReady = { pageReady[0]?.invoke() },
+                onGlide = { glide.start(it * context.resources.displayMetrics.density) },
                 onStoryShown = { scope.launch { com.ay.briefyou.brief.kagi.KagiStories.reveal(baseUrl, shown[0].orEmpty()) } },
             )
         }
@@ -289,7 +291,9 @@ fun BYWebView(
             modifier =
                 Modifier.layout { measurable, constraints ->
                     val placeable = measurable.measure(constraints)
-                    layout(placeable.width, placeable.height.coerceAtMost(MaxPageHeightPx)) { placeable.place(0, 0) }
+                    val height = placeable.height.coerceAtMost(MaxPageHeightPx)
+                    glide.real = height
+                    layout(placeable.width, glide.height?.toInt()?.coerceIn(0, MaxPageHeightPx) ?: height) { placeable.place(0, 0) }
                 },
             factory = { webView },
             // Freed after the closing animation, so closing the article doesn't stutter.
