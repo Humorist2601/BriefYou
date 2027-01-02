@@ -65,6 +65,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import kotlin.math.roundToInt
 
 /*
  * The app's dialogs, and a host for things drawn over the whole app window (ScreenOverlay).
@@ -268,6 +269,22 @@ private object KeyboardMemory {
     var px = 0
 }
 
+/**
+ * Where a dialog stands: [raised] from centred (0) to just above the keyboard (1), which takes [keyboard]
+ * pixels at the bottom; the navigation bar takes [nav].
+ */
+private data class DialogPlace(val raised: Float, val keyboard: Int, val nav: Int) {
+    /** The room kept free under the dialog, which also limits how tall it can be. */
+    fun room(gap: Int): Int = (nav + (keyboard + gap - nav) * raised).roundToInt().coerceAtLeast(0)
+
+    /** Its top edge, for a dialog [height] tall on a screen [full] tall. */
+    fun top(height: Int, full: Int, gap: Int): Int {
+        val centred = (full - nav - height) / 2f
+        val above = (full - keyboard - gap - height).toFloat()
+        return (centred + (above - centred) * raised).roundToInt().coerceAtLeast(0)
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun DialogScaffold(
@@ -346,30 +363,29 @@ private fun DialogScaffold(
         }
     }
     val reserve = if (settledIme > 0) settledIme else if (KeyboardMemory.px > 0) KeyboardMemory.px else with(density) { 380.dp.roundToPx() }
-    val bottomTarget = if (fieldFocused) maxOf(reserve, if (settledIme > 0) 0 else imeBottom, navBottom) else maxOf(imeBottom, navBottom)
-    val bottomPx by androidx.compose.animation.core.animateIntAsState(
-        bottomTarget,
+    val raisedTarget = maxOf(reserve, if (settledIme > 0) 0 else imeBottom, navBottom)
+    // The room under a raised dialog (the keyboard's height; it changes only when the keyboard does).
+    val raisedPx by androidx.compose.animation.core.animateIntAsState(
+        raisedTarget,
         androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 380f),
-        label = "dialogBottom",
+        label = "dialogRaised",
     )
-    // With the keyboard up the dialog settles just above it (centred, it floated far above the keys);
-    // without, it stays centred. The bias glides with the keyboard room.
-    val keyBias by androidx.compose.animation.core.animateFloatAsState(
+    // 0 = centred, 1 = just above the keyboard (centred over it, it floated far above the keys). This
+    // one value moves the dialog in a straight line between the two places: the room under it and its
+    // alignment used to move each on its own, which bent the way and dipped it past where it stops.
+    val raised by androidx.compose.animation.core.animateFloatAsState(
         if (fieldFocused) 1f else 0f,
         androidx.compose.animation.core.spring(dampingRatio = 0.9f, stiffness = 380f),
-        label = "dialogBias",
+        label = "dialogLift",
     )
-    var frozenBottom by remember { mutableStateOf<Int?>(null) }
-    var frozenBias by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    // Closing: it stays where it stands now, not where the keyboard is as it starts to leave (it would drop).
+    var frozen by remember { mutableStateOf<DialogPlace?>(null) }
     SideEffect {
-        // Freeze where the dialog stands now, not where the keyboard is as it starts to leave (it would drop).
-        if (exit.closing && frozenBottom == null) {
-            frozenBottom = bottomPx
-            frozenBias = keyBias
-        }
-        if (!exit.closing) frozenBottom = null
+        if (exit.closing && frozen == null) frozen = DialogPlace(raised, raisedPx, navBottom)
+        if (!exit.closing) frozen = null
     }
-    val bias = if (frozenBottom != null) frozenBias else keyBias
+    val place = frozen ?: DialogPlace(raised, raisedPx, navBottom)
+    val gapPx = with(density) { 12.dp.roundToPx() }
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     LaunchedEffect(exit.closing) {
@@ -414,20 +430,17 @@ private fun DialogScaffold(
         // Centred in the space the bars and the keyboard leave.
         Box(
             modifier =
-                Modifier.fillMaxSize().then(
-                    frozenBottom?.let { frozen ->
-                        Modifier.windowInsetsPadding(
-                                WindowInsets.safeDrawing.only(
-                                    WindowInsetsSides.Top + WindowInsetsSides.Horizontal
-                                )
-                            )
-                            .padding(bottom = with(density) { frozen.toDp() } + 12.dp * bias)
-                    } ?: Modifier.windowInsetsPadding(
-                            WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
-                        )
-                        .padding(bottom = with(density) { bottomPx.toDp() } + 12.dp * bias)
-                ),
-            contentAlignment = androidx.compose.ui.BiasAlignment(0f, bias),
+                Modifier.fillMaxSize()
+                    .windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                    )
+                    .padding(bottom = with(density) { place.room(gapPx).toDp() }),
+            contentAlignment = { size, space, _ ->
+                androidx.compose.ui.unit.IntOffset(
+                    (space.width - size.width) / 2,
+                    place.top(size.height, space.height + place.room(gapPx), gapPx),
+                )
+            },
         ) {
             val appear = remember { MutableTransitionState(false).apply { targetState = true } }
             AnimatedVisibility(
