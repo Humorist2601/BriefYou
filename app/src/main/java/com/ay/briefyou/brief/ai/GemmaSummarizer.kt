@@ -272,14 +272,14 @@ constructor(
 
     /** Streams a summary of one article. Each emission is the full text generated so far. */
     fun summarize(title: String?, html: String): Flow<String> =
-        generate(articlePrompt.value, checkNumbers = true) { articleText(title, html, it) }
+        generate(SUMMARY_ROLE, checkNumbers = true, after = articlePrompt.value) { articleText(title, html, it) }
 
     /**
      * Streams a very short summary for a Triage card: 3 bullet points of one short sentence each,
      * so it fits on the card. Each emission is the full text generated so far.
      */
     fun summarizeForCard(title: String?, html: String): Flow<String> =
-        generate(cardPrompt.value, checkNumbers = true) { articleText(title, html, it) }
+        generate(SUMMARY_ROLE, checkNumbers = true, after = cardPrompt.value) { articleText(title, html, it) }
 
     /**
      * Streams an answer to a question about one article, from the article only (with the last
@@ -353,28 +353,24 @@ constructor(
         var stories: List<List<GistItem>> = emptyList()
         var sentCount = 0
         var last = ""
-        return generate(GIST_ROLE, checkNumbers = true) { room ->
-            // The instructions go after the list: a small model loses track of them when a long
-            // text stands between them and its answer.
-            val own = gistPrompt.value
-            val instructions =
-                if (own == DEFAULT_GIST_PROMPT && items.size < SHORT_LIST) SHORT_GIST_PROMPT else own
-            val left = room - PromptBudget.estimate(instructions) - 8
+        val own = gistPrompt.value
+        val instructions = if (own == DEFAULT_GIST_PROMPT && items.size < SHORT_LIST) SHORT_GIST_PROMPT else own
+        return generate(GIST_ROLE, checkNumbers = true, after = instructions) { room ->
             val ordered = GistStories.order(items)
             val split =
                 if (ALSO_LIST in instructions) GistStories.split(ordered) else GistStories.Split(ordered, emptyList())
-            val also = if (split.also.isEmpty()) null else PromptBudget.stories("\n$ALSO_LIST:\n", split.also, left / 4)
+            val also = if (split.also.isEmpty()) null else PromptBudget.stories("\n$ALSO_LIST:\n", split.also, room / 4)
             val list =
                 PromptBudget.stories(
                     "Articles:\n" + gistHeading(groupName),
                     split.main,
-                    left - (also?.let { PromptBudget.estimate(it.text) } ?: 0),
+                    room - (also?.let { PromptBudget.estimate(it.text) } ?: 0),
                 )
             val sent = list.items + also?.items.orEmpty()
             onFit(sent)
             stories = ordered
             sentCount = sent.size
-            list.text + also?.text.orEmpty() + "\n" + instructions
+            list.text + also?.text.orEmpty()
         }
             .map { text ->
                 last = text
@@ -460,6 +456,11 @@ constructor(
     private fun generate(
         systemPrompt: String,
         checkNumbers: Boolean = false,
+        /**
+         * Instructions that go after the text: a small model loses track of them when a long text
+         * stands between them and its answer.
+         */
+        after: String = "",
         userText: (room: Int) -> String,
     ): Flow<String> =
         flow {
@@ -483,8 +484,9 @@ constructor(
                         currentCoroutineContext().ensureActive()
                         val shares = listOf(1.0, 0.7, 0.4)
                         for ((attempt, share) in shares.withIndex()) {
-                            val room = PromptBudget.room(contextTokens, systemPrompt)
-                            val text = userText((room * share).toInt())
+                            val room = PromptBudget.room(contextTokens, systemPrompt + after)
+                            val given = userText((room * share).toInt())
+                            val text = if (after.isEmpty()) given else given.trimEnd() + "\n\n" + after
                             var tooLong = false
                             val conversation =
                                 engine.createConversation(
@@ -534,7 +536,7 @@ constructor(
                                     emit(sb.toString().trim())
                                 }
                                 val checked =
-                                    if (checkNumbers) NumberCheck.clean(sb.toString().trim(), text) else null
+                                    if (checkNumbers) NumberCheck.clean(sb.toString().trim(), given) else null
                                 if (checked != null && checked.removed > 0) emit(checked.text)
                                 logTiming(
                                     startedAt,
@@ -812,20 +814,26 @@ constructor(
                 "as the question."
 
         const val DEFAULT_CARD_PROMPT =
-            "You summarize news articles for a small card in a news reader app. Reply with " +
-                "exactly 3 bullet points starting with \"• \", each one short sentence of at " +
-                "most 18 words with the key facts (what happened, who, the most important " +
-                "detail). Write in the same language as the article. Do not add facts that are " +
-                "not in the article and do not add any preamble or closing line."
+            "Reply with exactly 3 bullet points starting with \"• \", each one short " +
+                "sentence of at most 18 words with the key facts (what happened, who, the " +
+                "most important detail). Write in the same language as the article. Do not " +
+                "add facts that are not in the article and do not add any preamble or closing" +
+                " line. Keep who did it and to whom as the article has it, and keep plans, " +
+                "claims and forecasts as plans, claims and forecasts. Copy numbers exactly."
 
         const val DEFAULT_ARTICLE_PROMPT =
-            "You summarize articles for a news reader app. Reply with exactly 3 short " +
-                "bullet points starting with \"• \" that capture the key facts, then one line starting " +
-                "with \"Why it matters:\". Write in the same language as the article. Do not " +
-                "add facts that are not in the article and do not add any preamble."
+            "Reply with exactly 3 short bullet points starting with \"• \", each at most 22" +
+                " words, that capture the key facts, then one line starting with \"Why it " +
+                "matters:\" of at most 25 words. Keep who did it and to whom as the article " +
+                "has it, and keep plans, claims and forecasts as plans, claims and forecasts." +
+                " Copy numbers exactly, each with the date or year the article gives it. " +
+                "Write in the same language as the article. Do not add facts that are not in " +
+                "the article and do not add any preamble."
 
         /** The heading of the stories the app picks for the "Also" line; the instructions name it. */
         private const val ALSO_LIST = "Also list"
+
+        private const val SUMMARY_ROLE = "You summarize articles for a news reader app."
 
         private const val GIST_ROLE = "You write short gists for a news reader app."
 
