@@ -93,7 +93,7 @@ fun ReadingPage(
     var isReaderScrollingDown by remember { mutableStateOf(false) }
     var showFullScreenImageViewer by remember { mutableStateOf(false) }
     val brief = rememberBriefReadingState(viewModel, readerState) // Brief You
-    val translate = com.ay.briefyou.brief.ai.rememberTranslateController(brief.translation, { readerState.title }, { readerState.content.text }) // Brief You
+    val translate = com.ay.briefyou.brief.ai.rememberTranslateController(brief.translation, { readerState.title }, { readerState.content.text?.let { com.ay.briefyou.brief.kagi.KagiStory.current(it) } }) // Brief You
 
     var currentImageData by remember { mutableStateOf(ImageData()) }
 

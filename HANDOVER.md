@@ -782,6 +782,15 @@ Pitfalls from this round:
 
 Open: the three Dependabot branches (`androidx`, `everything-else`, `kotlin-and-compose`) are replaced by the all-dependencies merge; the clean workflow keeps them until they are closed or deleted.
 
+## Kagi News (2 January 2027; the owner wants this on nightlies, no merge until it is all built)
+Agreed order, each step its own nightly, mock-ups first: (1) **story view: built**; (2) one story across topics ("Also in Asia, USA", the API's `other_angles`/`main_story`) and the story so far (`/api/stories/{id}/thread`); (3) ready-made questions in Ask (`suggested_qna`) and source details (`/api/media/{host}`); (4) chaos gauge on the hero (design A, filled) with its drivers and 30-day chart, and the Kagi News settings page; (5) pinned groups, Today's edition card, group colours; (6) On This Day, and Coming Up on Mondays (followed topics only; first week by day, then months, undated events last: proposed, not confirmed). Only Kagi: the owner dropped the other ideas.
+- **How it works:** `LocalRssService` -> `RssHelper.fullKagiStories` -> `KagiStories.fill`: a feed item's link (`/world/2027010212/…` = topic, date, edition, story number) finds the story in Kagi's API; `KagiStory.build` writes it as the article's own HTML (starts with `KagiStory.MARK`), so everything that reads articles just works. Requests: one topic list per edition (10 KB, shared) and one per topic (7-120 KB), then never again for that edition; given up after 3 failed syncs. Articles already saved with the feed's text get their story at the next sync.
+- **What only the page shows** (publishers, button labels) is in attributes drawn with CSS `content`, so AI and read aloud don't read it.
+- **Spoilers:** the story, its picture and its preview are base64 in the guard card; `KagiStories.reveal` saves the article as the story when it is shown. `KagiStory.current(html)` gives the story when a text read before the reveal is used (read aloud, translate).
+- **Corrections were left out:** none in 1,033 stories over 16 editions, and checking means fetching a topic again.
+- **Licence:** Kagi's data is CC BY-NC 4.0: free with credit (the line at the end of each story), not for a paid app or one with ads.
+- **Testing:** `KagiStory` and `KagiStyle` have no Android in them, so they run on a computer with org.json and jsoup, and the page in Chromium. Checked with 208 stories of 27 topics. Not yet run on a phone.
+
 ## All dependencies updated (8 December 2026; merged to `main` from `deps/update-all`)
 
 **Done:** the owner installed the Nightly (1.0.132), checked everything and said it was fine, then asked for the merge; it is in a release. Dependabot pull requests 1, 2 and 5 were replaced by it and closed. The text below is how it was tried, and the rollback order if a later release misbehaves.

@@ -104,7 +104,7 @@ constructor(
                             val fetchedArticles =
                                 fetchedFeed.articles.filterNot {
                                     archivedArticles.contains(it.link)
-                                }
+                                }.let { rssHelper.fullKagiStories(currentFeed, it) } // Brief You: Kagi News's full stories
 
                             // Brief You: a feed's first sync is its whole backlog, not news: no notification for it.
                             val firstSyncOfFeed = articleDao.countAllByFeedId(currentFeed.id) == 0

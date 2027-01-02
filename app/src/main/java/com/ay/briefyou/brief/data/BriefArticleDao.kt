@@ -41,6 +41,18 @@ interface BriefArticleDao {
     @Query("SELECT rawDescription FROM article WHERE id = :id")
     suspend fun textOf(id: String): String?
 
+    /** Which of a Kagi News feed's articles are saved, and whether with their full story (see KagiStories). */
+    @Query("SELECT id, link, title, (rawDescription LIKE '<!--kagi-story-->%') AS hasStory FROM article WHERE feedId = :feedId AND link IN (:links)")
+    suspend fun storyRows(feedId: String, links: List<String>): List<com.ay.briefyou.brief.kagi.KagiStoryRow>
+
+    /** Gives a saved article its full Kagi News story. */
+    @Query("UPDATE article SET title = :title, rawDescription = :html, shortDescription = :short, img = :img WHERE id = :id")
+    suspend fun putStory(id: String, title: String, html: String, short: String, img: String?)
+
+    /** A story behind the spoiler guard was shown: it stays open. */
+    @Query("UPDATE article SET rawDescription = :html, shortDescription = :short, img = :img WHERE link = :link AND rawDescription LIKE '<!--kagi-story--><div class=\"bk-guard\"%'")
+    suspend fun showStory(link: String, html: String, short: String, img: String?)
+
     /** What Triage's "the batch" needs of each unread article of a feed: no text, so it is small. */
     @Query("SELECT id, date, (img IS NOT NULL AND img != '') AS hasPicture FROM article WHERE feedId = :feedId AND isUnread = 1")
     suspend fun queryBatchOfFeed(feedId: String): List<BatchRow>

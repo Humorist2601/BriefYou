@@ -83,7 +83,7 @@ object FeedContent {
         val started = android.os.SystemClock.uptimeMillis()
         var done = 0
         for (item in items) {
-            if (item.feed.isFullContent) continue // its full text is read from the cache on opening
+            if (item.feed.isFullContent && !com.ay.briefyou.brief.kagi.KagiStory.isStory(item.article.rawDescription)) continue // its full text is read from the cache on opening
             forReaderInBackground(item.article.rawDescription, item.article.link, item.article.title)
             done++
         }
@@ -110,6 +110,8 @@ object FeedContent {
     /** The article's HTML, tidied for the reader. [link] is the article's address. */
     fun forReader(html: String, link: String?, title: String? = null): String {
         if (html.isBlank()) return html
+        // A Kagi News story is written by the app itself: nothing to tidy.
+        if (com.ay.briefyou.brief.kagi.KagiStory.isStory(html)) return com.ay.briefyou.brief.kagi.KagiStory.current(html)
         return runCatching {
                 val doc = Jsoup.parseBodyFragment(html, link ?: "")
                 makeAddressesComplete(doc, link)

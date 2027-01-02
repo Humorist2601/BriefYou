@@ -312,7 +312,7 @@ fun BriefReadingBar(
     val startReadAloud: () -> Unit = {
         readerState.content.text?.let { html ->
             tts.readHtml(
-                html, readerState.title, readerState.articleId, pageAccent,
+                com.ay.briefyou.brief.kagi.KagiStory.current(html), // a story shown from behind the spoiler guard readerState.title, readerState.articleId, pageAccent,
                 feedName = readerState.feedName.takeIf { it.isNotBlank() },
                 feedIcon = readingUiState.articleWithFeed?.feed?.icon,
             )
@@ -408,7 +408,7 @@ fun BriefReadingSheets(
     }
     if (state.showTranslateSheet) {
         val translate =
-            com.ay.briefyou.brief.ai.rememberTranslateController(state.translation, { readerState.title }, { readerState.content.text })
+            com.ay.briefyou.brief.ai.rememberTranslateController(state.translation, { readerState.title }, { readerState.content.text?.let { com.ay.briefyou.brief.kagi.KagiStory.current(it) } })
         com.ay.briefyou.brief.ai.TranslateLanguageSheet(translate) { state.showTranslateSheet = false }
     }
     if (state.showSpeedSheet) {

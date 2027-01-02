@@ -314,6 +314,10 @@ constructor(
         }
     }
 
+    /** Brief You: a Kagi News topic's articles with their full stories (any other feed's as they are). */
+    suspend fun fullKagiStories(feed: Feed, articles: List<Article>): List<Article> =
+        com.ay.briefyou.brief.kagi.KagiStories.fill(context, okHttpClient, feed, articles)
+
     suspend fun saveRssIcon(feedDao: FeedDao, feed: Feed, iconLink: String) {
         feedDao.update(feed.copy(icon = iconLink))
     }

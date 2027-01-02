@@ -53,6 +53,10 @@ constructor(
     private suspend fun bestRaw(listArticle: Article, shown: String?): String =
         withContext(Dispatchers.IO) {
             val article = withText(listArticle)
+            // A Kagi News story is all there is (and one behind the spoiler guard isn't looked up elsewhere).
+            if (com.ay.briefyou.brief.kagi.KagiStory.isStory(article.rawDescription)) {
+                return@withContext com.ay.briefyou.brief.kagi.KagiStory.current(article.rawDescription)
+            }
             val candidates = listOfNotNull(shown, article.rawDescription).filter { it.isNotBlank() }
             // Each text is read once (it used to be read again for every comparison).
             val measured = candidates.map { it to textLength(it) }
@@ -69,7 +73,8 @@ constructor(
     suspend fun needsFullText(listArticle: Article, shown: String? = null): Boolean =
         withContext(Dispatchers.IO) {
             val article = withText(listArticle)
-            article.link.startsWith("http") &&
+            !com.ay.briefyou.brief.kagi.KagiStory.isStory(article.rawDescription) &&
+                article.link.startsWith("http") &&
                 listOfNotNull(shown, article.rawDescription).maxOfOrNull { textLength(it) }.let { (it ?: 0) < TEASER_CHARS }
         }
 

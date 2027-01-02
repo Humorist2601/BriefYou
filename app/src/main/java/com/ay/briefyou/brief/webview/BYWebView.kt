@@ -7,6 +7,8 @@ import com.ay.briefyou.brief.ui.LocalWebViewColorScheme
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.runtime.key
 import org.json.JSONObject
+import kotlinx.coroutines.launch
+import com.ay.briefyou.brief.kagi.KagiStyle
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.material3.MaterialTheme
@@ -96,6 +98,7 @@ fun BYWebView(
     val codeTextColor: Int = colorScheme.tertiary.toArgb()
     val retryColor: Int = colorScheme.primaryContainer.toArgb()
     val retryIconColor: Int = colorScheme.onPrimaryContainer.toArgb()
+    val onAccentColor: Int = colorScheme.onPrimary.toArgb()
     val codeBgColor: Int =
         colorScheme.surfaceColorAtElevation(6.dp).toArgb()
     val boldCharacters = LocalReadingBoldCharacters.current
@@ -117,6 +120,7 @@ fun BYWebView(
             textAlign, boldTextColor, subheadBold, subheadUpperCase, imgMargin, imgBorderRadius,
             linkTextColor, codeTextColor, codeBgColor, selectionTextColor, selectionBgColor,
             isDarkBackground, subheadAlign, imgMaximize, videoCorners, videoPadding, videoMaximize,
+            retryColor, retryIconColor, onAccentColor,
         ) {
             WebViewStyle.get(
                 fontSize = fontSize,
@@ -153,13 +157,15 @@ fun BYWebView(
                 // Softer links; hyphenated justified English text.
                 ReadingText.css(justified = textAlign == "justify") +
                 // Quotes, lists, subheads, code, tables, captions and dividers in the accent colour.
-                ReadingElements.css(accent = linkTextColor, codeBackground = codeBgColor, subheadAlign = subheadAlign)
+                ReadingElements.css(accent = linkTextColor, codeBackground = codeBgColor, subheadAlign = subheadAlign) +
+                // Kagi News's stories: cards, timeline, rows that open, chips, the spoiler guard.
+                KagiStyle.css(accent = linkTextColor, onAccent = onAccentColor, card = codeBgColor, container = retryColor, onContainer = retryIconColor)
         }
     val pictureFailed = androidx.compose.ui.res.stringResource(com.ay.briefyou.R.string.picture_failed)
     val pictureRetry = androidx.compose.ui.res.stringResource(com.ay.briefyou.R.string.picture_retry)
     val script =
         remember(boldCharacters.value, pictureFailed, pictureRetry) {
-            WebViewScript.get(boldCharacters.value) + YouTubeCards.SCRIPT + ImagePlaceholders.script(pictureFailed, pictureRetry) + ReadingElements.SCRIPT + PAGE_READY_SCRIPT +
+            WebViewScript.get(boldCharacters.value) + YouTubeCards.SCRIPT + ImagePlaceholders.script(pictureFailed, pictureRetry) + ReadingElements.SCRIPT + KagiStyle.SCRIPT + PAGE_READY_SCRIPT +
                 (if (com.ay.briefyou.brief.perf.PerfLog.enabled) PERF_SCRIPT else "")
         }
 
@@ -193,6 +199,7 @@ fun BYWebView(
         val wantedCss = remember { arrayOfNulls<String>(1) }
         val pageIsReady = remember { booleanArrayOf(false) }
         val pageReady = remember { arrayOfNulls<() -> Unit>(1) }
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
         val webView = remember {
             WebViewLayout.get(
                 context = context,
@@ -209,6 +216,7 @@ fun BYWebView(
                     ),
                 onImageClick = onImageClick,
                 onPageReady = { pageReady[0]?.invoke() },
+                onStoryShown = { scope.launch { com.ay.briefyou.brief.kagi.KagiStories.reveal(baseUrl, shown[0].orEmpty()) } },
             )
         }
         pageReady[0] = {

@@ -20,6 +20,8 @@ object WebViewLayout {
         onImageClick: ((imgUrl: String, altText: String) -> Unit)? = null,
         /** The page's fonts are loaded and its text drawn (see [PAGE_READY_SCRIPT]); on the main thread. */
         onPageReady: () -> Unit = {},
+        /** A Kagi News story behind the spoiler guard was shown (see KagiStyle); on the main thread. */
+        onStoryShown: () -> Unit = {},
     ) =
         // The spare one made ahead of time when there is one (see WebViewPool).
         WebViewPool.take(context).apply {
@@ -76,6 +78,11 @@ object WebViewLayout {
                         @JavascriptInterface
                         fun ready() {
                             android.os.Handler(android.os.Looper.getMainLooper()).post(onPageReady)
+                        }
+
+                        @JavascriptInterface
+                        fun storyShown() {
+                            android.os.Handler(android.os.Looper.getMainLooper()).post(onStoryShown)
                         }
                     },
                     "BriefPage",

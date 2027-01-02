@@ -518,7 +518,7 @@ constructor(
                     val item = rssService.get().findArticleById(id) ?: listItem
                     val read = android.os.SystemClock.uptimeMillis()
                     val content =
-                        if (item.feed.isFullContent) {
+                        if (item.feed.isFullContent && !com.ay.briefyou.brief.kagi.KagiStory.isStory(item.article.rawDescription)) { // Brief You: a Kagi News story is full already
                             // Only a full text already kept; one still to fetch is fetched on opening.
                             readerCacheHelper.readFullContent(id).getOrNull()?.let {
                                 ReaderState.FullContent(FeedContent.forReaderInBackground(it, item.article.link, item.article.title))
@@ -541,7 +541,7 @@ constructor(
 
     suspend fun ReaderState.renderContent(articleWithFeed: ArticleWithFeed): ReaderState {
         val contentState =
-            if (articleWithFeed.feed.isFullContent) {
+            if (articleWithFeed.feed.isFullContent && !com.ay.briefyou.brief.kagi.KagiStory.isStory(articleWithFeed.article.rawDescription)) { // Brief You: a Kagi News story is full already
                 val fullContent =
                     readerCacheHelper.readFullContent(articleWithFeed.article.id).getOrNull()
                 if (fullContent != null) ReaderState.FullContent(FeedContent.forReaderInBackground(fullContent, articleWithFeed.article.link, articleWithFeed.article.title)) // Brief You: tidied, off the main thread
