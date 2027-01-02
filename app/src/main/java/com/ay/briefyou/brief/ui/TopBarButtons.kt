@@ -70,6 +70,8 @@ fun TonalCircleButton(
     description: String,
     showBadge: Boolean = false,
     modifier: Modifier = Modifier,
+    /** On (searching): the soft accent tone. */
+    selected: Boolean = false,
     onClick: () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -88,7 +90,7 @@ fun TonalCircleButton(
         },
     ) {
         Segment(
-            action = TopBarAction(icon, description, onClick = onClick),
+            action = TopBarAction(icon, description, selected = selected, onClick = onClick),
             interaction = interaction,
             width = CircleSize,
             height = CircleSize,

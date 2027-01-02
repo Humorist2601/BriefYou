@@ -72,6 +72,14 @@ ul > li::before {
     border-radius: 50%;
     background: $a;
 }
+/* A point under another point: a ring instead of a dot. */
+li ul > li::before {
+    box-sizing: border-box;
+    width: 8px;
+    height: 8px;
+    background: transparent;
+    border: 1.8px solid $a;
+}
 ol { counter-reset: brief-n; }
 ol > li { padding-left: 34px !important; counter-increment: brief-n; }
 ol > li::before {

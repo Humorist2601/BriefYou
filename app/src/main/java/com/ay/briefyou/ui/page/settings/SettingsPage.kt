@@ -262,18 +262,13 @@ fun SettingsPage(
     BYScaffold(
         containerColor = MaterialTheme.colorScheme.surface onLight MaterialTheme.colorScheme.inverseOnSurface,
         actions = {
-            val lit by androidx.compose.animation.animateColorAsState(
-                if (searching) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent,
-                label = "searchLit",
+            // The same circle as the back button, lit while searching.
+            com.ay.briefyou.brief.ui.TonalCircleButton(
+                icon = Icons.Outlined.Search,
+                description = stringResource(R.string.search),
+                selected = searching,
+                onClick = { searching = !searching; if (!searching) query = "" },
             )
-            Box(Modifier.clip(CircleShape).background(lit)) {
-                FeedbackIconButton(
-                    imageVector = Icons.Outlined.Search,
-                    contentDescription = stringResource(R.string.search),
-                    tint = if (searching) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                    onClick = { searching = !searching; if (!searching) query = "" },
-                )
-            }
         },
         navigationIcon = {
             FeedbackIconButton(
