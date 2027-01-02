@@ -811,13 +811,13 @@ private fun SummaryCards(text: String, streaming: Boolean, themes: Boolean) {
                                     ClosingCard(
                                         heading = stringResource(R.string.ai_gist_also),
                                         icon = Icons.Outlined.Newspaper,
-                                        text = writingText(part.text, writing, MaterialTheme.colorScheme.onTertiaryContainer),
+                                        text = writingText(part.text, writing, MaterialTheme.colorScheme.onSecondaryContainer),
                                     )
                                 is SummaryPart.Why ->
                                     ClosingCard(
                                         heading = stringResource(R.string.ai_why_it_matters),
                                         icon = Icons.Outlined.Lightbulb,
-                                        text = writingText(part.text, writing, MaterialTheme.colorScheme.onTertiaryContainer),
+                                        text = writingText(part.text, writing, MaterialTheme.colorScheme.onSecondaryContainer),
                                     )
                                 is SummaryPart.Paragraph ->
                                     Text(
@@ -930,9 +930,9 @@ private fun ClosingCard(
     text: androidx.compose.ui.text.AnnotatedString,
 ) {
     Surface(
-        // Tertiary, so it stands apart from the key points.
-        color = MaterialTheme.colorScheme.tertiaryContainer,
-        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        // The colour of the buttons below: apart from the key points, without shouting.
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         shape = RoundedCornerShape(28.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -942,13 +942,13 @@ private fun ClosingCard(
                     modifier =
                         Modifier.size(24.dp)
                             .clip(MaterialShapes.Cookie9Sided.toShape())
-                            .background(MaterialTheme.colorScheme.tertiary),
+                            .background(MaterialTheme.colorScheme.primary),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         icon,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onTertiary,
+                        tint = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.size(15.dp),
                     )
                 }
