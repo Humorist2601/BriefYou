@@ -49,12 +49,16 @@ data class FilterLogEntry(
     val detailFeed: String? = null,
     val detailId: String? = null,
     val at: Long,
+    /** Another topic's version of the same Kagi News story, as Kagi says (not by its title). */
+    val sameStory: Boolean = false,
 )
 
 /**
  * Brief You's filters, applied after every sync:
  * - **Mute keywords**: unread articles whose title or description contains a muted word are
  *   marked as read.
+ * - **Kagi News**: one event in several of your topics keeps one row, the one Kagi calls the main
+ *   story (see KagiStories.repeats); the others are marked as read and listed as duplicates.
  * - **Duplicate stories**: when the same story is published again (very similar titles, the
  *   copy published within 48 hours after the first), only the first copy stays unread; later
  *   copies are marked as read. Across feeds, titles must be very similar; within one feed they
@@ -122,7 +126,8 @@ constructor(
             lock.withLock {
                 val keywords = _mutedKeywords.value
                 val dedupe = _hideDuplicates.value
-                if (keywords.isEmpty() && !dedupe && WatchedWords.words.isEmpty()) return@withLock 0
+                val kagi = articleDao.recentStories(accountId, Date(System.currentTimeMillis() - WINDOW_MS))
+                if (keywords.isEmpty() && !dedupe && WatchedWords.words.isEmpty() && kagi.size < 2) return@withLock 0
 
                 val exempt = prefs.getStringSet(KEY_EXEMPT, emptySet()).orEmpty()
                 val since = Date(System.currentTimeMillis() - WINDOW_MS)
@@ -157,6 +162,26 @@ constructor(
                                 reason = FilterReason.MutedKeyword,
                                 detail = hit.first,
                                 at = now,
+                            )
+                    }
+                }
+
+                for ((stays, others) in com.ay.briefyou.brief.kagi.KagiStories.repeats(kagi)) {
+                    // Muted itself: then nothing stands for the others.
+                    if (stays.id in found) continue
+                    for (other in others) {
+                        if (!other.isUnread || other.id in exempt || other.id in found) continue
+                        found[other.id] =
+                            FilterLogEntry(
+                                articleId = other.id,
+                                title = other.title,
+                                feedName = other.feedName,
+                                reason = FilterReason.Duplicate,
+                                detail = stays.title,
+                                detailFeed = stays.feedName,
+                                detailId = stays.id,
+                                at = now,
+                                sameStory = true,
                             )
                     }
                 }
@@ -341,6 +366,7 @@ constructor(
         runCatching { logFile.writeText(json.encodeToString(LOG_SERIALIZER, entries)) }
             .onFailure { Timber.w(it, "could not save filter log") }
         _log.value = entries
+        com.ay.briefyou.brief.kagi.KagiMerged.save(context, entries.mapNotNull { e -> e.detailId?.takeIf { e.sameStory }?.let { it to e.feedName } })
     }
 
     private companion object {

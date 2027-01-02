@@ -200,6 +200,8 @@ fun BYWebView(
         val pageIsReady = remember { booleanArrayOf(false) }
         val pageReady = remember { arrayOfNulls<() -> Unit>(1) }
         val scope = androidx.compose.runtime.rememberCoroutineScope()
+        // Another Kagi News story opens in the app when it is there.
+        val openKagiStory = androidx.compose.runtime.rememberUpdatedState(com.ay.briefyou.brief.kagi.LocalOpenKagiStory.current)
         val glide = remember { PageGlide(scope) }
         val webView = remember {
             WebViewLayout.get(
@@ -211,6 +213,8 @@ fun BYWebView(
                         refererDomain = refererDomain,
                         pageUrl = baseUrl,
                         onOpenLink = { url ->
+                            val openStory = openKagiStory.value
+                            if (openStory != null && com.ay.briefyou.brief.kagi.KagiStories.isStoryLink(url)) openStory(url) else
                             // A YouTube video (its card, or a link) opens in the YouTube app.
                             if (!(YouTubeCards.isVideoLink(url) && YouTubeCards.open(context, url))) uriHandler.openUri(url)
                         },

@@ -59,7 +59,7 @@ object KagiStyle {
 .bk-head[aria-expanded="true"]::after { transform: rotate(180deg); }
 /* Pressed: a light tint that fades in and, slower, out (a quick tap would only flash it). */
 .bk-head, .bk-chips .bk-chip, .bk-show { position: relative; }
-.bk-head::before, .bk-chips .bk-chip::after, .bk-show::after {
+.bk-head::before, .bk-chips .bk-chip::after, .bk-show::after, .bk-link::after {
     content: "";
     position: absolute;
     inset: 0;
@@ -69,7 +69,7 @@ object KagiStyle {
     transition: opacity 0.35s ease-out;
     pointer-events: none;
 }
-.bk-head:active::before, .bk-chips .bk-chip:active::after, .bk-show:active::after { opacity: 0.1; transition-duration: 0.12s; }
+.bk-head:active::before, .bk-link:active::after, .bk-chips .bk-chip:active::after, .bk-show:active::after { opacity: 0.1; transition-duration: 0.12s; }
 .bk-body { display: none; }
 .bk-in { padding: 2px 16px 14px; }
 
@@ -100,6 +100,24 @@ object KagiStyle {
 /* Not yet: a hollow dot. */
 .bk-event.bk-ahead::before { background: transparent; border: 2px solid $a; }
 .bk-event.bk-ahead .bk-date::after { content: " · still to come"; }
+
+/* Earlier stories and other angles: cards that open. */
+.bk-cards a.bk-link {
+    display: block !important;
+    position: relative;
+    color: var(--text-color) !important;
+    font-weight: inherit !important;
+    text-decoration: none !important;
+    line-height: inherit;
+    -webkit-tap-highlight-color: transparent;
+}
+.bk-link .bk-date { font-size: 0.78em; font-weight: 800; color: $a; margin-bottom: 3px !important; }
+.bk-link .bk-line { color: var(--bold-text-color); }
+.bk-fold { display: none; }
+.bk-unfold > * { display: none; }
+.bk-unfold[data-more] { font-size: 0.855em; font-weight: 700; color: var(--bold-text-color); justify-content: flex-start; }
+.bk-unfold > i { display: block; font-style: normal; flex: 1; }
+.bk-chips .bk-out::before { content: attr(aria-label) " ↗︎"; }
 
 .bk-count { font-size: 0.66em; font-weight: 400; color: var(--text-color); text-transform: none; }
 .bk-count::before { content: attr(data-n); }
@@ -229,6 +247,27 @@ object KagiStyle {
     }
     ahead(document);
 
+    // "Show 8 more" says "Show fewer" once they are there (the words are put in here: nothing to read aloud).
+    function label(head) { head.firstElementChild.textContent = head.getAttribute("aria-expanded") === "true" ? "Show fewer" : head.dataset.more; }
+    function labels(root) {
+        root.querySelectorAll(".bk-unfold").forEach(function (head) { head.innerHTML = "<i></i>"; label(head); });
+    }
+    labels(document);
+    // The rest of the earlier stories, uncovered above their button.
+    function fold(head) {
+        var row = head.parentElement, box = row.previousElementSibling;
+        var open = head.getAttribute("aria-expanded") !== "true";
+        head.setAttribute("aria-expanded", open ? "true" : "false");
+        label(head);
+        if (row.run) { row.run.turn(); return; }
+        if (open) box.style.display = "flow-root";
+        if (still()) { if (!open) box.style.display = "none"; return; }
+        row.run = unfold(box, box.offsetHeight, open, null, function (opened) {
+            if (!opened) box.style.display = "none";
+            row.run = null;
+        });
+    }
+
     function toggle(head) {
         var row = head.parentElement, body = head.nextElementSibling;
         var open = head.getAttribute("aria-expanded") !== "true";
@@ -280,6 +319,7 @@ object KagiStyle {
             img.onclick = function (e) { e.preventDefault(); JavaScriptInterface.onImgTagClick(img.src, img.alt); };
         });
         ahead(story);
+        labels(story);
         guard.after(story);
         if (document.body.getAttribute("br-mode") === "on") Array.from(story.childNodes).forEach(parseNode);
         try { BriefPage.storyShown(); } catch (e) {}
@@ -302,7 +342,8 @@ object KagiStyle {
     function act(target) {
         var el = target.closest && target.closest(".bk-head, .bk-more, .bk-show");
         if (!el) return false;
-        if (el.classList.contains("bk-head")) toggle(el);
+        if (el.classList.contains("bk-unfold")) fold(el);
+        else if (el.classList.contains("bk-head")) toggle(el);
         else if (el.classList.contains("bk-more")) more(el);
         else show(el);
         return true;

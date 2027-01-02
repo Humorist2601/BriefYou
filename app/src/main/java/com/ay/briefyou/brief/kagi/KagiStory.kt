@@ -21,18 +21,30 @@ object KagiStory {
     /** The start of a story's HTML. */
     const val MARK = "<!--kagi-story-->"
 
+    /** The end of it: raised when a story holds something new, so today's are fetched again. */
+    const val VERSION = "<!--v2-->"
+
+    /** The main story's address in a saved story's last part; empty when it is the main one itself. */
+    fun mainOf(tail: String): String = tail.substringAfterLast("data-main=\"", "").substringBefore('"').replace("&amp;", "&")
+
     /** How a story is saved: its HTML, and what the lists show. */
     class Saved(val title: String, val html: String, val short: String, val image: String?)
 
     fun isStory(html: String?): Boolean = html?.startsWith(MARK) == true
 
-    fun build(story: JSONObject, link: String): Saved {
+    /** An earlier story on the same event. [date]: the day of its edition (2027-01-01). */
+    class Past(val date: String, val title: String, val url: String)
+
+    /** [past]: the story so far, newest first. */
+    fun build(story: JSONObject, link: String, past: List<Past> = emptyList()): Saved {
         val title = story.text("title")
         val short = clean(story.text("short_summary")).replace(SPACES, " ").take(280)
         val image = story.optJSONObject("primary_image")?.text("url")?.let(::web)
         val spoiler = story.optJSONObject("spoiler")
-        val body = body(story, image)
-        val credit = "<p class=\"bk-credit\">From <a href=\"${esc(link)}\">Kagi News</a> · written by AI from its sources</p>"
+        val body = body(story, image, past)
+        val credit = "<p class=\"bk-credit\">From <a href=\"${esc(link)}\">Kagi News</a> · written by AI from its sources</p>" +
+            // The main story this one is a version of, for the lists (see BriefFilters), and the format.
+            "<div hidden data-main=\"${esc(story.optJSONObject("main_story")?.text("url").orEmpty())}\"></div>$VERSION"
         if (spoiler == null) return Saved(title, "$MARK$body$credit", short, image)
         // A story that spoils a film, show, book or game: the text, the picture and the lists' preview
         // are kept coded in the card until "Show the story" is tapped (see [reveal]), so nothing
@@ -88,7 +100,7 @@ object KagiStory {
 
     // ---- The story ----
 
-    private fun body(story: JSONObject, image: String?): String = buildString {
+    private fun body(story: JSONObject, image: String?, past: List<Past>): String = buildString {
         // First in the text: the reading page shows it large above the title.
         if (image != null) append("<img src=\"${esc(image)}\" alt=\"${esc(caption(story.optJSONObject("primary_image")))}\">")
         append(paragraphs(story.text("short_summary")))
@@ -136,6 +148,17 @@ object KagiStory {
             append("</div>")
         }
 
+        soFar(past)
+
+        // The same event in other topics. Which of them are in the app is known when the article is
+        // opened (see KagiStories.open), so they are only listed here.
+        val angles = listOfNotNull(story.optJSONObject("main_story")) + story.objects("other_angles")
+        if (angles.isNotEmpty()) {
+            val list = JSONArray()
+            angles.forEach { list.put(JSONArray().put(it.text("url")).put(clean(it.text("category_name")).replace(" | ", ", ")).put(clean(it.text("title")))) }
+            append("<div class=\"bk-angles\" data-angles=\"${encode(list.toString())}\"></div>")
+        }
+
         val rows = EXTRAS.mapNotNull { (title, keys) ->
             val inside = keys.joinToString("") { key -> extra(story, key, about) }
             if (inside.isEmpty()) null
@@ -154,6 +177,69 @@ object KagiStory {
         filled.forEach { append("<div class=\"bk-card\">$it</div>") }
         append("</div>")
     }
+
+    /** Earlier stories as joined cards, newest first; past [PAST], folded behind a row. */
+    private fun StringBuilder.soFar(past: List<Past>) {
+        if (past.isEmpty()) return
+        fun card(p: Past) =
+            "<a class=\"bk-card bk-link\" href=\"${esc(p.url)}\"><p class=\"bk-date\">${esc(day(p.date))}</p><p class=\"bk-line\">${esc(clean(p.title))}</p></a>"
+        // One more than fits is shown rather than folded alone.
+        val first = if (past.size <= PAST + 1) past else past.take(PAST)
+        val rest = past.drop(first.size)
+        append("<h2>The story so far</h2><div class=\"bk-cards\">")
+        first.forEach { append(card(it)) }
+        if (rest.isNotEmpty()) {
+            append("<div class=\"bk-fold\">")
+            rest.forEach { append(card(it)) }
+            append("</div><div class=\"bk-row\"><div class=\"bk-head bk-unfold\" role=\"button\" tabindex=\"0\" aria-expanded=\"false\" data-more=\"Show ${rest.size} more\"></div></div>")
+        }
+        append("</div>")
+    }
+
+    /** "2027-01-01" as "1 January", with the year when it is long ago. */
+    private fun day(date: String): String {
+        val d = runCatching { java.time.LocalDate.parse(date.take(10)) }.getOrNull() ?: return date
+        val month = d.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.ENGLISH)
+        return "${d.dayOfMonth} $month" + if (d.isAfter(java.time.LocalDate.now().minusMonths(9))) "" else " ${d.year}"
+    }
+
+    // ---- Other angles, when the article is opened ----
+
+    /** Another topic's story on the same event, as the story lists it. */
+    class Angle(val url: String, val topic: String, val title: String)
+
+    fun angles(html: String): List<Angle> {
+        val code = ANGLES.find(html)?.groupValues?.get(1) ?: return emptyList()
+        return runCatching {
+                val list = JSONArray(String(Base64.getDecoder().decode(code), Charsets.UTF_8))
+                (0 until list.length()).map { i -> list.getJSONArray(i).let { Angle(it.getString(0), it.getString(1), it.getString(2)) } }
+            }
+            .getOrDefault(emptyList())
+    }
+
+    /** [html] with its other angles: those in the app as cards with their first lines ([inApp], by address), the rest as chips. */
+    fun withAngles(html: String, angles: List<Angle>, inApp: Map<String, Pair<String, String>>): String {
+        val cards =
+            angles.mapNotNull { a ->
+                val (title, text) = inApp[a.url] ?: return@mapNotNull null
+                "<a class=\"bk-card bk-link\" href=\"${esc(SITE + a.url)}\"><p class=\"bk-date\">${esc(a.topic)}</p><p class=\"bk-t\">${esc(title)}</p><p>${esc(firstLines(text))}</p></a>"
+            }
+        val chips =
+            angles.filter { it.url !in inApp }.map { "<a class=\"bk-chip bk-out\" href=\"${esc(SITE + it.url)}\" aria-label=\"${esc(it.topic)}\"></a>" }
+        val section =
+            "<h2>Other angles</h2>" + (if (cards.isEmpty()) "" else "<div class=\"bk-cards\">${cards.joinToString("")}</div>") +
+                (if (chips.isEmpty()) "" else "<div class=\"bk-chips\">${chips.joinToString("")}</div>")
+        return ANGLES.replace(html, java.util.regex.Matcher.quoteReplacement(section))
+    }
+
+    /** The first sentence or so, never cut inside a word. */
+    private fun firstLines(text: String): String {
+        val sentence = Regex("""^.{60,220}?[.!?](?=\s)""").find(text)?.value
+        return sentence ?: if (text.length <= 200) text else text.take(200).substringBeforeLast(' ') + "…"
+    }
+
+    const val SITE = "https://news.kagi.com"
+    private val ANGLES = Regex("<div class=\"bk-angles\" data-angles=\"([^\"]*)\"></div>")
 
     /** One publisher each, in Kagi's order, going to its first article; past [CHIPS], behind a "+N more" chip. */
     private fun StringBuilder.sources(story: JSONObject) {
@@ -234,6 +320,9 @@ object KagiStory {
 
     private fun JSONObject.objects(key: String): List<JSONObject> =
         optJSONArray(key)?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()
+
+    /** Earlier stories shown before "Show N more". */
+    private const val PAST = 4
 
     /** Publishers shown before the "+N more" chip. */
     private const val CHIPS = 6

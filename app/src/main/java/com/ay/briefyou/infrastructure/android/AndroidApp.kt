@@ -103,6 +103,7 @@ class AndroidApp : Application(), Configuration.Provider {
         com.ay.briefyou.brief.reading.EmailContent.load(this) // Brief You: the Tidy newsletters setting
         com.ay.briefyou.brief.reading.ListReadingTime.start(this) { briefArticleDao.textOf(it) } // Brief You: the lists' reading times
         com.ay.briefyou.brief.feeds.FeedAccent.start(this) // Brief You: the feeds' colours, ready for the first list
+        com.ay.briefyou.brief.kagi.KagiMerged.start(this) // Brief You: "+ Pakistan" on merged rows
         com.ay.briefyou.brief.media.ArticleMedia.start(this, briefArticleDao) // Brief You: articles' episodes, videos and comments links
         if (BuildConfig.DEBUG) {
             Timber.plant(Timber.DebugTree())

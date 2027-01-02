@@ -630,6 +630,9 @@ constructor(
             items.indexOfFirst { item ->
                 item is ArticleFlowItem.Article && item.articleWithFeed.article.id == currentId
             }
+        // Brief You: opened from within another article (a Kagi News story's other angle), not in this
+        // list: what was next stays next.
+        if (index == -1 && currentId != null) return copy(nextArticle = nextArticle?.takeIf { it.articleId != currentId })
         var previousArticle: ReaderState.PrefetchResult? = null
         var nextArticle: ReaderState.PrefetchResult? = null
 

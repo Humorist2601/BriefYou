@@ -246,8 +246,15 @@ fun ReadingPage(
 
                                 BriefTrackReadingProgress(brief, scrollState, listState) // Brief You
 
+                                val kagiUriHandler = androidx.compose.ui.platform.LocalUriHandler.current // Brief You
                                 CompositionLocalProvider(
                                     com.ay.briefyou.brief.ai.LocalTranslation provides brief.translation, // Brief You
+                                    com.ay.briefyou.brief.kagi.LocalOpenKagiStory provides { url -> // Brief You
+                                        scope.launch {
+                                            val id = com.ay.briefyou.brief.kagi.KagiStories.articleAt(url)
+                                            if (id != null && id != articleId) onLoadArticle(id, -1) else kagiUriHandler.openUri(url)
+                                        }
+                                    },
                                     com.ay.briefyou.brief.player.LocalArticleExtras provides brief.extras, // Brief You: its episode, video and comments link
                                     LocalTextStyle provides
                                         LocalTextStyle.current.run {

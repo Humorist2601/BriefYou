@@ -133,6 +133,7 @@ fun ArticleItem(
         onClick = { onClick(articleWithFeed) },
         onLongClick = onLongClick,
         highlight = highlight,
+        mergedLabel = com.ay.briefyou.brief.kagi.KagiMerged.label(article.id), // Brief You
     )
 }
 
@@ -153,6 +154,7 @@ fun ArticleItem(
     onClick: () -> Unit = {},
     onLongClick: (() -> Unit)? = null,
     highlight: String? = null, // Brief You
+    mergedLabel: String? = null, // Brief You: "+ Pakistan", a Kagi News story that stands for two topics
 ) {
     if (com.ay.briefyou.brief.perf.PerfLog.enabled) androidx.compose.runtime.SideEffect { com.ay.briefyou.brief.perf.PerfLog.note("row built") } // Brief You: Nightly stutter log
     val articleListFeedIcon = LocalFlowArticleListFeedIcon.current
@@ -172,7 +174,7 @@ fun ArticleItem(
     val starredLabel = stringResource(R.string.starred) // Brief You
     val rowDescription = // Brief You
         listOfNotNull( // Brief You
-            feedName.takeIf { it.isNotBlank() }, title, shortDescription.takeIf { it.isNotBlank() }, // Brief You
+            listOfNotNull(feedName.takeIf { it.isNotBlank() }, mergedLabel).joinToString(" ").takeIf { it.isNotBlank() }, title, shortDescription.takeIf { it.isNotBlank() }, // Brief You
             timeLabel.takeIf { it.isNotBlank() }, unreadLabel.takeIf { isUnread }, starredLabel.takeIf { isStarred }, // Brief You
         ).joinToString(", ") // Brief You
     val rowClick = onClick // Brief You
@@ -227,6 +229,7 @@ fun ArticleItem(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                com.ay.briefyou.brief.kagi.KagiMergedLabel(mergedLabel) // Brief You
                 com.ay.briefyou.brief.filters.WatchedChip(title, isUnread) // Brief You: watched words
                 } // Brief You
 

@@ -61,7 +61,7 @@ object FeedContent {
         withContext(Dispatchers.Default) {
             val key = Triple(html, link, title)
             synchronized(tidiedCache) { tidiedCache[key] }?.let { return@withContext it }
-            forReader(html, link, title).also {
+            forReader(html, link, title).let { com.ay.briefyou.brief.kagi.KagiStories.open(it) }.also {
                 prepared(it)
                 synchronized(tidiedCache) { tidiedCache[key] = it }
             }

@@ -42,8 +42,28 @@ interface BriefArticleDao {
     suspend fun textOf(id: String): String?
 
     /** Which of a Kagi News feed's articles are saved, and whether with their full story (see KagiStories). */
-    @Query("SELECT id, link, title, (rawDescription LIKE '<!--kagi-story-->%') AS hasStory FROM article WHERE feedId = :feedId AND link IN (:links)")
+    @Query("SELECT id, link, title, (rawDescription LIKE '<!--kagi-story-->%<!--v2-->') AS hasStory FROM article WHERE feedId = :feedId AND link IN (:links)")
     suspend fun storyRows(feedId: String, links: List<String>): List<com.ay.briefyou.brief.kagi.KagiStoryRow>
+
+    /** A Kagi News story by its number ("%/2027010212/%") in its topic's feed. */
+    @Query("SELECT id, title, shortDescription FROM article WHERE feedId = :feedId AND link LIKE :number LIMIT 1")
+    suspend fun storyAt(feedId: String, number: String): com.ay.briefyou.brief.kagi.KagiSavedRow?
+
+    /** Every feed's id and address. */
+    @Query("SELECT id, url FROM feed")
+    suspend fun feedUrls(): List<com.ay.briefyou.brief.kagi.KagiFeedRow>
+
+    /** The recent Kagi News stories of an account, with the end of their text (the main story they belong to). */
+    @Query(
+        """
+        SELECT a.id AS id, a.title AS title, a.link AS link, a.isUnread AS isUnread, f.name AS feedName, a.date AS date,
+            substr(a.rawDescription, -600) AS tail
+        FROM article AS a JOIN feed AS f ON f.id = a.feedId
+        WHERE a.accountId = :accountId AND a.date >= :since AND f.url LIKE '%.kagi.com/%'
+            AND a.rawDescription LIKE '<!--kagi-story-->%'
+        """
+    )
+    suspend fun recentStories(accountId: Int, since: Date): List<com.ay.briefyou.brief.kagi.KagiRepeatRow>
 
     /** Gives a saved article its full Kagi News story. */
     @Query("UPDATE article SET title = :title, rawDescription = :html, shortDescription = :short, img = :img WHERE id = :id")
