@@ -53,6 +53,7 @@ fun SearchBar(
                 .padding(horizontal = 16.dp)
                 .padding(top = 6.dp, bottom = 10.dp),
         label = placeholder,
+        pill = true,
         singleLine = true,
         autoFocus = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),

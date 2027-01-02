@@ -292,6 +292,7 @@ fun SettingsPage(
                             onValueChange = { query = it },
                             modifier = Modifier.padding(horizontal = 16.dp),
                             label = stringResource(R.string.settings_search_hint),
+                            pill = true,
                         )
                     }
                 }

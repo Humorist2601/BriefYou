@@ -124,6 +124,8 @@ fun BYTextField2(
     autoFocus: Boolean = true,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     onKeyboardAction: KeyboardActionHandler? = null,
+    /** Fully rounded ends: a search. */
+    pill: Boolean = false,
 ) {
 
     val keyboardOptions =
@@ -148,6 +150,7 @@ fun BYTextField2(
         autoFocus = autoFocus,
         keyboardOptions = keyboardOptions,
         onKeyboardAction = onKeyboardAction,
+        pill = pill,
     )
 }
 
@@ -167,6 +170,8 @@ fun BYTextField2(
     fillHeight: Boolean = false,
     /** Replaces the default end button (paste, clear, show password), e.g. the search's close. */
     customTrailing: (@Composable () -> Unit)? = null,
+    /** Fully rounded ends: a search. */
+    pill: Boolean = false,
 ) {
     val focusRequester = remember { FocusRequester() }
 
@@ -198,6 +203,7 @@ fun BYTextField2(
         keyboardOptions = keyboardOptions,
         onKeyboardAction = onKeyboardAction,
         fillHeight = fillHeight,
+        pill = pill,
         trailing = customTrailing ?: {
             if (isPassword) {
                 PasswordVisibilityButton(showPassword = showPassword, onValueChange = { showPassword = it })
@@ -232,6 +238,7 @@ private fun ChipLabelField(
     onKeyboardAction: KeyboardActionHandler?,
     trailing: (@Composable () -> Unit)?,
     fillHeight: Boolean = false,
+    pill: Boolean = false,
 ) {
     val scheme = MaterialTheme.colorScheme
     var focused by remember { mutableStateOf(false) }
@@ -269,7 +276,11 @@ private fun ChipLabelField(
     )
     var boxHeight by remember { mutableIntStateOf(0) }
     var labelHeight by remember { mutableIntStateOf(0) }
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
+    val shape =
+        if (pill) androidx.compose.foundation.shape.CircleShape
+        else androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
+    // A pill's text and chip start further in, where its edge is straight.
+    val inset = if (pill) 24.dp else 16.dp
     val textStyle = MaterialTheme.typography.bodyLarge.copy(color = scheme.onSurface)
 
     Column(modifier.padding(top = 8.dp)) {
@@ -287,7 +298,7 @@ private fun ChipLabelField(
             Row(
                 Modifier.fillMaxWidth()
                     .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier)
-                    .padding(start = 16.dp, end = if (trailing != null) 4.dp else 16.dp),
+                    .padding(start = inset, end = if (trailing != null) 4.dp else inset),
                 verticalAlignment = if (fillHeight) Alignment.Top else Alignment.CenterVertically,
             ) {
                 Box(
@@ -338,7 +349,7 @@ private fun ChipLabelField(
                         // At rest the hint sits in the first row (60 dp), also in a tall editor.
                         val restY = (boxHeight.coerceAtMost(60.dp.roundToPx()) - labelHeight) / 2f
                         val upY = -labelHeight * 0.75f / 2f
-                        translationX = lerp(6.dp.toPx(), 14.dp.toPx(), rise)
+                        translationX = lerp((inset - 10.dp).toPx(), if (pill) inset.toPx() else 14.dp.toPx(), rise)
                         translationY = lerp(restY, upY, rise)
                         scaleX = lerp(1f, 0.75f, rise)
                         scaleY = scaleX
